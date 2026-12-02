@@ -118,7 +118,17 @@ const load = async () => {
   }
 };
 
-const openGame = (e: MouseEvent) => {
+/** Tell the expanded game what the player tapped (read once, valid 60 s). */
+const leaveIntent = (mode: 'play' | 'map') => {
+  try {
+    localStorage.setItem('hl:intent', JSON.stringify({ mode, at: Date.now() }));
+  } catch {
+    /* storage blocked: the game falls back to its start screen */
+  }
+};
+
+const openGame = (e: MouseEvent, mode: 'play' | 'map') => {
+  leaveIntent(mode);
   try {
     requestExpandedMode(e, 'game');
     return;
@@ -130,7 +140,9 @@ const openGame = (e: MouseEvent) => {
   a.click();
 };
 
-for (const id of ['sp-leap', 'sp-replay', 'sp-map']) $(id)?.addEventListener('click', (e) => openGame(e));
+$('sp-leap')?.addEventListener('click', (e) => openGame(e, 'play'));
+$('sp-replay')?.addEventListener('click', (e) => openGame(e, 'play'));
+$('sp-map')?.addEventListener('click', (e) => openGame(e, 'map'));
 
 let resizeRaf = 0;
 window.addEventListener('resize', () => {

@@ -29,6 +29,10 @@ export const parseClimbMsg = (v: JsonValue): ClimbMsg | null => {
       const invader = str(v.invader) ?? '';
       return x === null ? null : { t: 'strike', x, id: id ?? 0, invader };
     }
+    case 'hb': {
+      const invader = str(v.invader);
+      return invader === null ? null : { t: 'hb', invader };
+    }
     case 'end': {
       const falls = num(v.falls) ?? 0;
       return { t: 'end', reason: v.reason === 'left' ? 'left' : 'finished', falls };

@@ -62,6 +62,7 @@ export type ParsedSubmit = {
   falls: number;
   motes: number;
   climbId: string | undefined;
+  choice: number | undefined;
 };
 
 /** Validate the untrusted request body shape. Returns an error string on failure. */
@@ -79,7 +80,8 @@ export const parseSubmit = (body: unknown): ParsedSubmit | string => {
   const ambush = parseAmbush(body.ambush);
   if (typeof ambush === 'string') return ambush;
   const climbId = typeof body.climbId === 'string' && body.climbId.length <= 64 ? body.climbId : undefined;
-  return { day, inputs, strikes, ambush, claimedTick, falls, motes, climbId };
+  const choice = isInt(body.choice) && body.choice >= 0 && body.choice < 8 ? body.choice : undefined;
+  return { day, inputs, strikes, ambush, claimedTick, falls, motes, climbId, choice };
 };
 
 export type Verified = { ok: true; result: RunResult; ms: number } | { ok: false; reason: string };

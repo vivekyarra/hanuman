@@ -58,6 +58,8 @@ export type SubmitRequest = {
   motes: number;
   climbId?: string;
   invader?: string;
+  /** Day 6 speech choice: index of the option picked */
+  choice?: number;
 };
 
 export type SubmitOk = {
@@ -106,6 +108,11 @@ export type PresenceRequest = { day: number };
 export type PresenceResponse = { ok: true; liveNow: number };
 
 // ---- Become the Enemy (live invasion + async ambush)
+export type OpenClimbsResponse = { ok: true; climbs: OpenClimb[] };
+
+/** Invader keep-alive (every ~2 s) so an idle invader isn't mistaken for gone. */
+export type ClimbPingRequest = { climbId: string };
+
 export type ClimbStartRequest = { day: number; peace?: boolean };
 export type ClimbStartResponse = { ok: true; climbId: string; channel: string };
 
@@ -127,6 +134,7 @@ export type ClimbMsg =
   | { t: 'leave'; invader: string }
   | { t: 'pos'; x: number; y: number; tick: number; falls: number }
   | { t: 'strike'; x: number; invader: string; id: number }
-  | { t: 'end'; reason: 'finished' | 'left'; falls: number };
+  | { t: 'end'; reason: 'finished' | 'left'; falls: number }
+  | { t: 'hb'; invader: string };
 
 export const climbChannel = (climbId: string) => `climb_${climbId}`;

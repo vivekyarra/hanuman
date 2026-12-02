@@ -301,6 +301,13 @@ export class App {
             }
             live.lastInv = Date.now();
             c.queueStrike(m.x);
+          } else if (m.t === 'hb') {
+            live.lastInv = Date.now();
+            if (!live.invader) {
+              // back from a quiet spell: the human retakes the enemy
+              live.invader = live.everInvader = m.invader;
+              c.invaderJoined(m.invader, role);
+            }
           } else if (m.t === 'leave') {
             if (live.invader) c.invaderLeft();
             live.invader = null;
@@ -378,14 +385,14 @@ export class App {
     await this.show(host, choice ? 'fade' : 'ink');
     this.destroyGame();
     this.backdrop(level.day);
-    const submitting = this.submit(level, f, climbId, invader);
+    const submitting = this.submit(level, f, climbId, invader, choice ? choice.picked : null);
     await runStory(host, { day: level.day, phase: 'post', lines: level.post.slice(0, 2), muted: sfx.muted, reducedMotion: prefs.reducedMotion });
     const data = await submitting;
     if (choice?.correct) data.blessing = BLESSING;
     await this.showResult(data);
   }
 
-  private async submit(level: Level, f: ClimbFinish, climbId: string | null, invader: string | null): Promise<ResultData> {
+  private async submit(level: Level, f: ClimbFinish, climbId: string | null, invader: string | null, choice: number | null): Promise<ResultData> {
     const req: SubmitRequest = {
       day: level.day,
       inputs: f.inputs,
@@ -396,6 +403,7 @@ export class App {
       ...(f.ambush.length ? { ambush: f.ambush } : {}),
       ...(climbId ? { climbId } : {}),
       ...(invader ? { invader } : {}),
+      ...(choice !== null ? { choice } : {}),
     };
     const stats = level.day === this.init.todayDay ? this.init.today : this.init.postStats;
     const jaiBefore = Math.min(100, stats.jaiPct);
@@ -625,6 +633,7 @@ export class App {
       if (done) return;
       done = true;
       clearInterval(watchdog);
+      clearInterval(ping);
       sub.close();
       this.invasionClose = null;
       try {
@@ -663,6 +672,8 @@ export class App {
     const watchdog = window.setInterval(() => {
       if (Date.now() - lastPos > 8000) finish('left');
     }, 1000);
+    // keep-alive so the climber's 5 s silence rule only fires if we really left
+    const ping = window.setInterval(() => void api.climbPing({ climbId: res.climbId }), 2000);
     this.invasionClose = () => finish('left');
     this.invade = startInvade(
       this.game,
