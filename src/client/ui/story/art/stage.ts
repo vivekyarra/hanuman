@@ -1,0 +1,80 @@
+// Scene contract + renderer. Every scene is painted on a 400×240 "stage";
+// taller canvases extend the sky upward (negative y) and the ground downward,
+// so one composition serves the 400×240 chapter art and full-screen panels.
+import { C, Defs, n, rng, type RNG } from './core';
+import { frame, grain, vignette } from './frame';
+import { cloud, stars } from './sky';
+
+export type Layers = { sky: string; far?: string; mid?: string; near?: string; fx?: string };
+export type Kit = { d: Defs; r: RNG; top: number; bot: number; v: number; seed: number };
+export type SceneFn = (k: Kit) => Layers;
+
+export const STAGE_W = 400;
+export const STAGE_H = 240;
+
+/** decor for the extra sky above the stage on tall canvases */
+export const upperClouds = (k: Kit, fill: string = C.cream, shade = '#E4CFA4', line: string = C.ink) => {
+  if (k.top > -30) return '';
+  let out = '';
+  const r = rng(k.seed + 99);
+  for (let y = -40; y > k.top - 20; y -= 90) {
+    const x = r() * 260 - 20;
+    out += cloud(k.d, r, x, y, 90 + r() * 70, 30 + r() * 12, { fill, shade, line, drift: 20 + r() * 14 });
+  }
+  return out;
+};
+export const upperStars = (k: Kit, color: string = C.cream) => (k.top > -20 ? '' : stars(k.seed + 7, Math.round(-k.top / 8), 0, k.top, 400, 0, color));
+
+export type RenderOpts = {
+  /** visible viewBox */
+  x: number;
+  top: number;
+  w: number;
+  h: number;
+  /** add painted ornate border (chapter art) */
+  framed?: boolean;
+  /** wrap layers in parallax groups (panels) */
+  layered?: boolean;
+  grainOp?: number;
+  seed?: number;
+  v?: number;
+};
+
+export const renderScene = (fn: SceneFn, o: RenderOpts) => {
+  const d = new Defs();
+  const seed = o.seed ?? 1;
+  const k: Kit = { d, r: rng(seed), top: o.top, bot: o.top + o.h, v: o.v ?? 0, seed };
+  const L = fn(k);
+  const wrap = (cls: string, s: string | undefined) => (s ? (o.layered ? `<g class="hl-L hl-L-${cls}">${s}</g>` : s) : '');
+  let body = wrap('sky', L.sky) + wrap('far', L.far) + wrap('mid', L.mid) + wrap('near', L.near) + wrap('fx', L.fx);
+  if (o.framed) {
+    body += vignette(d, 0, 0, STAGE_W, STAGE_H, 0.35);
+    if (o.grainOp !== 0) body += grain(d, 0, 0, STAGE_W, STAGE_H, o.grainOp ?? 0.5);
+    body += frame(d, STAGE_W, STAGE_H);
+  } else if (o.grainOp) {
+    body += grain(d, o.x, o.top, o.w, o.h, o.grainOp);
+  }
+  const vb = `${n(o.x)} ${n(o.top)} ${n(o.w)} ${n(o.h)}`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" preserveAspectRatio="xMidYMid slice" class="hl-art" role="img" aria-hidden="true">${d.render()}${body}</svg>`;
+};
+
+/**
+ * Pick a viewBox for a screen of pixel size (pw × ph) so the stage fills it:
+ * landscape crops the stage, portrait narrows it and adds sky above.
+ * `anchor` = fraction of the screen height where the stage bottom sits.
+ */
+export const fitStage = (pw: number, ph: number, anchor = 0.74) => {
+  const aspect = ph / Math.max(1, pw);
+  if (aspect <= 1.1) {
+    // landscape: a slightly wider view; crop a little sky so the stage floor
+    // sits close to the caption strip
+    const w = Math.max(STAGE_W, Math.min(440, STAGE_H / anchor / aspect));
+    const h = w * aspect;
+    return { x: (STAGE_W - w) / 2, top: Math.max(0, Math.min(50, STAGE_H - anchor * h)), w, h };
+  }
+  const w = Math.max(320, STAGE_W - (aspect - 1.1) * 80);
+  const h = w * aspect;
+  if (h <= STAGE_H) return { x: (STAGE_W - w) / 2, top: (STAGE_H - h) * 0.45, w, h };
+  const top = Math.min(0, STAGE_H - anchor * h);
+  return { x: (STAGE_W - w) / 2, top, w, h };
+};
