@@ -246,11 +246,6 @@ export function playStory(root: HTMLElement, opts: StoryOpts): Promise<void> {
     requestAnimationFrame(() => {
       ov.classList.add('hs-in');
       show(0);
-      try {
-        skip.focus({ preventScroll: true });
-      } catch {
-        /* ignore */
-      }
     });
   });
 }

@@ -116,7 +116,7 @@ const d6reveal: SceneFn = (k) => ({
 });
 
 const d6praise: SceneFn = (k) => ({
-  sky: sky(k.d, 'sunrise', k.top, k.bot, 230) + upperClouds(k, '#FCE2C0', '#F0B070') + sun(k.d, 210, 120, 40, { face: false, halo: 1.6 }),
+  sky: sky(k.d, 'sunrise', k.top, k.bot, 230) + upperClouds(k, '#FCE2C0', '#F0B070') + lightRays(k.d, 200, 150, 340, 16, Math.PI, Math.PI * 2, '#FFF2C0', 0.35),
   far: hills(k.d, 82, 200, 20, '#3E6E44', { w: 2 }),
   mid: ground(216, k.d.dots('#4E7E36', '#3E6E2E', 9, 1.2), 9),
   near: vanara(k.d, 'hanuman', { x: 150, y: 230, s: 1.1, pose: 'namaste' }) + noble(k.d, 'rama', { x: 252, y: 230, s: 1.1, pose: blessing, facing: -1 }),
@@ -165,13 +165,13 @@ const d7grow: SceneFn = (k) => ({
 });
 
 const d7arrive: SceneFn = (k) => ({
-  sky: sky(k.d, 'dusk', k.top, k.bot, 240) + upperStars(k) + sun(k.d, 330, 176, 34, { face: false }),
+  sky: sky(k.d, 'dusk', k.top, k.bot, 240) + upperStars(k) + sun(k.d, 372, 150, 30, { face: false }),
   far: mountains(k.d, 90, 200, [{ x: 320, h: 50, w: 200 }], { fill: '#5A3460', stripe: '#8A4A72', w: 2 }),
   mid: ground(214, '#6A4A32', 12) + tree(k.d, 91, 60, 214, 1.1, 'banyan'),
   near:
-    vanara(k.d, 'sugriva', { x: 300, y: 228, s: 1.0, pose: 'bow', facing: -1 }) +
+    vanara(k.d, 'sugriva', { x: 290, y: 228, s: 1.0, pose: 'bow', facing: -1 }) +
     carrying(k, 160, 228, 1.05, 'carry'),
-  fx: glow(k.d, 330, 176, 160, '#F2B24A', 0.2),
+  fx: glow(k.d, 372, 150, 160, '#F2B24A', 0.2),
 });
 
 // ---- Days 8–10 (signature scenes) ------------------------------------------

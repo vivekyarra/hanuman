@@ -70,7 +70,7 @@ const d14deadline: SceneFn = (k) => {
     sky: sky(k.d, 'dusk', k.top, k.bot, 230) + upperStars(k) + moon(k.d, 300, 60, 18, true),
     far: mountains(k.d, 142, 196, [{ x: 90, h: 60, w: 200 }, { x: 300, h: 50, w: 200 }], { fill: '#4A2C58', stripe: '#6A3A6A', w: 2 }) + hourglass(k, 110, 90, 1.1),
     mid: cliff(k.d, 143, [[-30, 190], [80, 180], [160, 186], [210, 200], [230, 250]], k.bot + 20, { fill: '#6A4A3A', lump: '#8A6A4A' }) + rocks,
-    near: vanara(k.d, 'hanuman', { x: 160, y: 188, s: 0.9, pose: 'stand', facing: 1 }) + vanara(k.d, 'angada', { x: 100, y: 186, s: 0.85, pose: sad }),
+    near: vanara(k.d, 'hanuman', { x: 168, y: 190, s: 0.9, pose: 'stand', facing: 1 }) + vanara(k.d, 'angada', { x: 62, y: 186, s: 0.85, pose: sad }),
     fx: '',
   };
 };
@@ -104,19 +104,19 @@ const d18remember: SceneFn = (k) => ({
   far: mountains(k.d, 181, 240, [{ x: 260, h: 170, w: 260 }], { fill: '#5A6A9A', stripe: '#8A9AC8', snow: C.cream }),
   mid: ground(226, '#5A5A6A', 18),
   near:
-    vanara(k.d, 'hanuman', { x: 256, y: 186, s: 1.9, pose: 'raise', mace: false, glow: '#FFE38A' }) +
+    vanara(k.d, 'hanuman', { x: 262, y: 200, s: 1.4, pose: 'raise', glow: '#FFE38A' }) +
     vanara(k.d, 'jambavan', { x: 100, y: 236, s: 1.0, pose: { ...POSES.stand, fa: [110, 150] } }) +
     windCurl(160, 140, 8, C.cream),
   fx: motes(k.d, 182, 18, 140, 40, 380, 230),
 });
 
 const d19leap: SceneFn = (k) => ({
-  sky: sky(k.d, 'sunrise', k.top, k.bot, 210) + upperClouds(k, '#FCE2C0', '#F0B070') + sun(k.d, 330, 120, 36),
+  sky: sky(k.d, 'sunrise', k.top, k.bot, 210) + upperClouds(k, '#FCE2C0', '#F0B070') + sun(k.d, 350, 176, 30),
   far: ocean(k.d, 191, 196, { rows: 3, glint: '#FFF2C0' }),
   mid: cloud(k.d, rng(192), 30, 100, 110, 30, { fill: '#FCE2C0', shade: '#F0B070', drift: 12 }) + `<path d="M-30 250V214Q30 206 70 214L90 250Z" fill="#D9B47A" stroke="${C.ink}" stroke-width="2.4"/>` + army(k, 220, 4, 0.35, 193),
   near:
     `<path d="M60 170Q140 120 200 100" fill="none" stroke="${C.cream}" stroke-width="3" stroke-dasharray="8 10" opacity="0.8"/>` +
-    vanara(k.d, 'hanuman', { x: 226, y: 96, s: 1.15, pose: 'fly', mace: true, glow: '#FFE38A' }),
+    vanara(k.d, 'hanuman', { x: 214, y: 92, s: 1.1, pose: 'fly', mace: true, glow: '#FFE38A' }),
   fx: motes(k.d, 194, 12, 100, 60, 360, 200),
 });
 
@@ -135,14 +135,14 @@ const d21surasa: SceneFn = (k) => ({
   sky: sky(k.d, 'storm', k.top, k.bot, 220) + upperClouds(k, '#3A4E78', '#1F2E50', C.night),
   far: ocean(k.d, 211, 196, { rows: 2 }),
   mid: surasa(k.d, 170, 236, 0.78),
-  near: vanara(k.d, 'hanuman', { x: 194, y: 72, s: 0.32, pose: 'fly', glow: '#FFF2C0' }) + ocean(k.d, 212, 222, { rows: 1 }),
+  near: vanara(k.d, 'hanuman', { x: 286, y: 60, s: 0.5, pose: 'fly', facing: -1, glow: '#FFF2C0' }) + ocean(k.d, 212, 222, { rows: 1 }),
   fx: '',
 });
 
 const d22simhika: SceneFn = (k) => ({
   sky: sky(k.d, 'night', k.top, k.bot, 200) + upperStars(k) + moon(k.d, 320, 50, 18),
   far: ocean(k.d, 221, 150, { rows: 2, light: '#2A3A6A', mid: '#1A2A5A' }),
-  mid: simhika(k.d, 210, 250, 0.72) + `<ellipse cx="190" cy="176" rx="34" ry="6" fill="${C.ink}" opacity="0.55"/>`,
+  mid: simhika(k.d, 210, 226, 0.68) + `<ellipse cx="190" cy="176" rx="34" ry="6" fill="${C.ink}" opacity="0.55"/>`,
   near: vanara(k.d, 'hanuman', { x: 190, y: 62, s: 0.85, pose: 'fly', mace: true }) + ocean(k.d, 222, 226, { rows: 1, light: '#2A3A6A', mid: '#1A2A5A' }),
   fx: '',
 });
@@ -201,8 +201,8 @@ const d28fallen: SceneFn = (k) => ({
   far: hills(k.d, 281, 196, 18, '#1A2236', { w: 2 }) + tent(70, 198, 0.8, '#5A2A2A') + tent(330, 196, 0.7, '#5A2A2A'),
   mid: ground(216, '#22201E', 21) + `<rect x="120" y="214" width="150" height="10" rx="4" fill="${C.verm}" stroke="${C.ink}" stroke-width="2"/>`,
   near:
-    noble(k.d, 'lakshmana', { x: 146, y: 212, s: 0.9, pose: 'lie' }) +
-    noble(k.d, 'rama', { x: 252, y: 228, s: 1.0, pose: 'kneelGrieve', facing: -1 }) +
+    noble(k.d, 'lakshmana', { x: 138, y: 210, s: 1.15, pose: 'lie' }) +
+    noble(k.d, 'rama', { x: 262, y: 232, s: 1.25, pose: 'kneelGrieve', facing: -1 }) +
     lamp(k.d, 110, 226, 1.1) +
     (k.v > 0 ? vanara(k.d, 'hanuman', { x: 330, y: 70, s: 0.7, pose: 'soar', rot: -20, mace: true, glow: '#FFE38A' }) : ''),
   fx: '',
@@ -212,7 +212,7 @@ const d29mountain: SceneFn = (k) => ({
   sky: sky(k.d, 'predawn', k.top, k.bot, 240) + upperStars(k) + stars(k.seed, 30, 0, 0, 400, 120) + moon(k.d, 70, 46, 16, true),
   far: mountains(k.d, 291, 220, [{ x: 60, h: 150, w: 200 }, { x: 330, h: 170, w: 220 }, { x: 200, h: 120, w: 180 }], { fill: '#3A4E78', fill2: '#2A3E68', stripe: '#6A7EA8', snow: C.cream }),
   mid: mountains(k.d, 292, 250, [{ x: 120, h: 80, w: 220 }, { x: 320, h: 60, w: 200 }], { fill: '#24345A', stripe: '#4A5A88', snow: '#E8E8F0' }),
-  near: herbMountain(k.d, 236, 52, 0.9) + vanara(k.d, 'hanuman', { x: 200, y: 140, s: 1.1, pose: 'lift', mace: true }),
+  near: herbMountain(k.d, 226, 96, 0.78) + vanara(k.d, 'hanuman', { x: 200, y: 166, s: 1.1, pose: 'lift', mace: true }),
   fx: '',
 });
 
@@ -223,7 +223,7 @@ const d30dawn: SceneFn = (k) => ({
   near:
     k.v > 0
       ? noble(k.d, 'rama', { x: 230, y: 236, s: 1.1, pose: POSES.raise, facing: -1 }) + vanara(k.d, 'hanuman', { x: 170, y: 236, s: 1.1, pose: 'namaste' })
-      : herbMountain(k.d, 120, 62, 0.7, 8) + vanara(k.d, 'hanuman', { x: 96, y: 136, s: 0.9, pose: 'lift', mace: true }),
+      : herbMountain(k.d, 116, 98, 0.6, 8) + vanara(k.d, 'hanuman', { x: 96, y: 160, s: 0.85, pose: 'lift', mace: true }),
   fx: motes(k.d, 303, 16, 0, 40, 400, 220),
 });
 

@@ -65,7 +65,7 @@ export const renderScene = (fn: SceneFn, o: RenderOpts) => {
  */
 export const fitStage = (pw: number, ph: number, anchor = 0.74) => {
   const aspect = ph / Math.max(1, pw);
-  const w = aspect <= 1.1 ? STAGE_W : Math.max(270, STAGE_W - (aspect - 1.1) * 130);
+  const w = aspect <= 1.1 ? STAGE_W : Math.max(320, STAGE_W - (aspect - 1.1) * 80);
   const h = w * aspect;
   if (h <= STAGE_H) return { x: (STAGE_W - w) / 2, top: (STAGE_H - h) * 0.45, w, h };
   const top = Math.min(0, STAGE_H - anchor * h);

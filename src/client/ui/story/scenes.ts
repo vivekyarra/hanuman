@@ -38,7 +38,16 @@ const seedOf = (day: number, phase: Phase, index: number) => day * 31 + (phase =
 /** panel art sized for a screen (pw × ph px); `anchor` = where the stage floor sits */
 export const paintPanelFor = (day: number, phase: Phase, index: number, pw: number, ph: number, anchor = 0.72) => {
   const { fn, v } = sceneFor(day, phase, index);
-  return renderScene(fn, { ...fitStage(pw, ph, anchor), layered: true, grainOp: 0.45, seed: seedOf(day, phase, index), v });
+  const f = fitStage(pw, ph, anchor);
+  if (clampDay(day) > 7 && v > 0) {
+    // signature chapters: later lines get a closer "camera" on the same painting
+    const z = v % 2 ? 1.32 : 1.18;
+    const w = f.w / z;
+    const h = f.h / z;
+    const fx = v % 2 ? 0.5 : 0.3;
+    Object.assign(f, { x: f.x + (f.w - w) * fx, top: f.top + (f.h - h) * 0.72, w, h });
+  }
+  return renderScene(fn, { ...f, layered: true, grainOp: 0.45, seed: seedOf(day, phase, index), v });
 };
 
 /** 400×240 painted panel (no frame) */
