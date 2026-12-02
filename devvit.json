@@ -1,0 +1,31 @@
+{
+  "$schema": "https://developers.reddit.com/schema/config-file.v1.json",
+  "name": "hanuman-leap",
+  "post": {
+    "dir": "dist/client",
+    "entrypoints": {
+      "default": { "entry": "splash.html", "height": "tall" },
+      "game": { "entry": "game.html" }
+    }
+  },
+  "server": { "dir": "dist/server", "entry": "index.cjs" },
+  "permissions": {
+    "redis": true,
+    "realtime": true,
+    "reddit": { "enable": true, "scope": "user" }
+  },
+  "scheduler": {
+    "tasks": {
+      "daily-chapter": { "endpoint": "/internal/scheduler/daily-chapter", "cron": "1 0 * * *" }
+    }
+  },
+  "menu": {
+    "items": [
+      { "label": "Hanuman: post today's chapter", "description": "Create today's chapter post", "location": "subreddit", "forUserType": "moderator", "endpoint": "/internal/menu/post-today" },
+      { "label": "Hanuman: set season start", "description": "Change the date of Day 1", "location": "subreddit", "forUserType": "moderator", "endpoint": "/internal/menu/season-start" }
+    ]
+  },
+  "forms": { "seasonStartForm": "/internal/form/season-start" },
+  "triggers": { "onAppInstall": "/internal/triggers/on-app-install" },
+  "scripts": { "build": "vite build", "dev": "vite build --watch" }
+}

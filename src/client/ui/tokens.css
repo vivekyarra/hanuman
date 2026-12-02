@@ -1,0 +1,24 @@
+/* Shared design tokens — HANUMAN: THE LEAP (Pattachitra palette, spec §9.1) */
+@font-face {
+  font-family: 'Yatra One';
+  src: url('/fonts/YatraOne.woff2') format('woff2');
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Rozha One';
+  src: url('/fonts/RozhaOne.woff2') format('woff2');
+  font-display: swap;
+}
+:root {
+  --vermilion: #c8341e;
+  --turmeric: #e8a317;
+  --indigo: #1f3a6b;
+  --leaf: #3e7d3a;
+  --cream: #f3e3c3;
+  --ink: #2b1a12;
+  --gold: #d9a93b;
+  --night: #0e1a33;
+  --font-display: 'Yatra One', 'Rozha One', Georgia, serif;
+  --font-title: 'Rozha One', 'Yatra One', Georgia, serif;
+  --font-ui: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
