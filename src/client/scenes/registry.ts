@@ -26,6 +26,9 @@ export const switchTo = (game: Phaser.Game, key: string, data?: object) => {
     }
     game.scene.start(key, data);
   };
-  if (isReady) go();
+  // Always defer to a microtask: switches are often requested from inside a
+  // scene's own update (e.g. the finish hook), and stopping a scene mid-step
+  // makes Phaser read a torn-down `scene.sys`.
+  if (isReady) queueMicrotask(go);
   else void readyPromise.then(go);
 };
