@@ -204,7 +204,7 @@ const d28fallen: SceneFn = (k) => ({
     noble(k.d, 'lakshmana', { x: 138, y: 210, s: 1.15, pose: 'lie' }) +
     noble(k.d, 'rama', { x: 262, y: 232, s: 1.25, pose: 'kneelGrieve', facing: -1 }) +
     lamp(k.d, 110, 226, 1.1) +
-    (k.v > 0 ? vanara(k.d, 'hanuman', { x: 330, y: 70, s: 0.7, pose: 'soar', rot: -20, mace: true, glow: '#FFE38A' }) : ''),
+    (k.v > 0 ? vanara(k.d, 'hanuman', { x: 318, y: 120, s: 0.6, pose: 'soar', rot: -20, mace: true, glow: '#FFE38A' }) : ''),
   fx: '',
 });
 

@@ -121,7 +121,7 @@ export class AmbushScene extends Phaser.Scene {
     const L = this.st.L;
     const u = Math.max(0.7, Math.min(L.colW / 390, L.H / 700, 2.6));
     this.u = u;
-    this.title.setPosition(L.colX + L.colW / 2, 14 * u).setFontSize(Math.round(17 * u)).setWordWrapWidth(L.colW - 30 * u);
+    this.title.setPosition(L.colX + L.colW / 2, 14 * u).setFontSize(Math.round(16 * u)).setWordWrapWidth(L.colW - 30 * u);
     const bw = (L.colW - 48 * u) / 2;
     this.btnSet.setPosition(L.colX + L.colW / 2 + bw / 2 + 6 * u, L.H - 40 * u);
     this.btnCancel.setPosition(L.colX + L.colW / 2 - bw / 2 - 6 * u, L.H - 40 * u);
@@ -245,7 +245,7 @@ export class AmbushScene extends Phaser.Scene {
       m.band.setAlpha(0.22 + Math.sin(this.t * 5) * 0.08);
     }
     this.parts.update(dt);
-    const txt = `${this.session.opts.role}: tap to place traps (${this.mine.length}/${MAX_TRAPS}) · drag to scroll`;
+    const txt = `${this.session.opts.role}: tap to place traps (${this.mine.length}/${MAX_TRAPS})\nDrag to scroll`;
     if (this.title.text !== txt) this.title.setText(txt);
   }
 }

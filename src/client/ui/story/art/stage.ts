@@ -65,7 +65,14 @@ export const renderScene = (fn: SceneFn, o: RenderOpts) => {
  */
 export const fitStage = (pw: number, ph: number, anchor = 0.74) => {
   const aspect = ph / Math.max(1, pw);
-  const w = aspect <= 1.1 ? STAGE_W : Math.max(320, STAGE_W - (aspect - 1.1) * 80);
+  if (aspect <= 1.1) {
+    // landscape: a slightly wider view; crop a little sky so the stage floor
+    // sits close to the caption strip
+    const w = Math.max(STAGE_W, Math.min(440, STAGE_H / anchor / aspect));
+    const h = w * aspect;
+    return { x: (STAGE_W - w) / 2, top: Math.max(0, Math.min(50, STAGE_H - anchor * h)), w, h };
+  }
+  const w = Math.max(320, STAGE_W - (aspect - 1.1) * 80);
   const h = w * aspect;
   if (h <= STAGE_H) return { x: (STAGE_W - w) / 2, top: (STAGE_H - h) * 0.45, w, h };
   const top = Math.min(0, STAGE_H - anchor * h);

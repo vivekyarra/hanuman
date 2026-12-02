@@ -108,6 +108,7 @@ export const renderMap = (o: MapOpts): { el: HTMLElement; mount(): void; destroy
     node.addEventListener('click', () => {
       if (dragMoved) return;
       sfx.play('tap');
+      centerOn(ch.day, 450);
       openCard(ch, st);
     });
     nodes.push(node);
@@ -157,8 +158,8 @@ export const renderMap = (o: MapOpts): { el: HTMLElement; mount(): void; destroy
   let ys: number[] = [];
   const layout = () => {
     const ph = content.clientHeight || 480;
-    const mid = ph * 0.54;
-    const amp = Math.min(ph * 0.17, 120);
+    const mid = ph * 0.52;
+    const amp = Math.min(ph * 0.18, 120);
     ys = CHAPTERS.map((_, i) => mid + Math.sin(i * 0.95 + 0.4) * amp);
     nodes.forEach((n, i) => (n.style.top = `${ys[i]}px`));
     // winding path: smooth cubic through medallion centres (horizontal tangents)

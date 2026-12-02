@@ -12,7 +12,7 @@
 .hl-art .hl-driftR { animation-name: hl-driftR; animation-direction: alternate; }
 .hl-art .hl-bob { animation-name: hl-bob; animation-direction: alternate; }
 .hl-art .hl-twinkle { animation-name: hl-twinkle; }
-.hl-art .hl-flicker { animation-name: hl-flicker; transform-origin: 50% 100%; animation-timing-function: steps(1, end), ease-in-out; animation-timing-function: ease-in-out; }
+.hl-art .hl-flicker { animation-name: hl-flicker; transform-origin: 50% 100%; }
 .hl-art .hl-spin { animation-name: hl-spin; animation-timing-function: linear; }
 .hl-art .hl-pulse { animation-name: hl-pulse; }
 .hl-art .hl-breathe { animation-name: hl-breathe; }

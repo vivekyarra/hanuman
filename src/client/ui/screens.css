@@ -885,7 +885,7 @@
   display: flex;
   align-items: stretch;
   margin: 18px 0 14px;
-  padding: 0 4px;
+  padding: 0 8px;
 }
 .roller {
   position: relative;
@@ -1588,6 +1588,8 @@
 .lobby-card {
   width: min(440px, 100%);
   max-height: calc(100% - 50px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   margin-top: 40px;
   padding: 28px 16px 12px;
   display: flex;
@@ -1693,10 +1695,7 @@
 }
 .lobby-climb {
   display: grid;
-  grid-template-columns: 14px 1fr;
-  grid-template-areas:
-    'dot text'
-    'go go';
+  grid-template-columns: 14px 1fr auto;
   align-items: center;
   gap: 10px;
   padding: 8px 8px 8px 12px;
@@ -1706,8 +1705,7 @@
   text-align: left;
 }
 .lc-go {
-  grid-area: go;
-  width: 100%;
+  font-size: 16px;
 }
 .lc-live {
   width: 12px;
@@ -1779,5 +1777,47 @@
   }
   .scroll {
     margin-top: 16px;
+  }
+}
+
+@media (max-height: 760px) {
+  .rc-invaded ~ .rc-chapter .rc-day,
+  .rc-head:has(.rc-invaded) .rc-day {
+    display: none;
+  }
+}
+@media (max-width: 420px) {
+  .rc-actions.three .rc-join .btn-ico {
+    display: none;
+  }
+}
+@media (max-height: 720px) {
+  .ch-art {
+    height: 92px;
+  }
+  .ch-card .crest {
+    top: 54px;
+  }
+  .ch-prompt {
+    font-size: 19px;
+  }
+  .ch-opt {
+    min-height: 52px;
+    font-size: 15px;
+    padding: 8px 30px;
+  }
+  .ch-options.decided .ch-opt:not(.right):not(.wrong):not(.reveal) {
+    display: none;
+  }
+  .ch-praise,
+  .ch-lesson {
+    font-size: 15px;
+  }
+  .lobby-card {
+    padding-top: 22px;
+    gap: 4px;
+  }
+  .lobby-verb {
+    font-size: 14px;
   }
 }

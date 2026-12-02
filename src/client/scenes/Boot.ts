@@ -22,7 +22,10 @@ export class BootScene extends Phaser.Scene {
     void loadFonts().then(() => {
       RES.ready = true;
       markReady();
-      if (!requested.any) this.scene.start(KEYS.backdrop, { theme: 'sky' });
+      // give the shell a beat to ask for its own scene (whenReady().then(...)) so the two starts never race
+      window.setTimeout(() => {
+        if (!requested.any) this.game.scene.start(KEYS.backdrop, { theme: 'sky' });
+      }, 150);
       if (painted > 1200) console.warn(`[hanuman] boot painting took ${Math.round(painted)} ms`);
     });
   }

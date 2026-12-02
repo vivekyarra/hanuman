@@ -97,7 +97,7 @@ export type SkyName = keyof typeof SKIES;
 /** full-bleed sky from `top` (may be negative for tall canvases) to `bot` */
 export const sky = (d: Defs, name: SkyName, top: number, bot: number, horizon = 240) => {
   const fill = d.vgrad(SKIES[name], Math.min(top, -60), horizon);
-  return `<rect x="-40" y="${n(top - 40)}" width="480" height="${n(bot - top + 80)}" fill="${fill}"/>`;
+  return `<rect x="-80" y="${n(top - 40)}" width="560" height="${n(bot - top + 80)}" fill="${fill}"/>`;
 };
 
 /** faint concentric "painted" bands across the sky (brush texture) */

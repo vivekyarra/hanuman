@@ -41,7 +41,7 @@ export const renderLobby = (o: LobbyOpts): HTMLElement => {
           { class: 'lobby-climb' },
           h('span', { class: 'lc-live', 'aria-hidden': 'true' }),
           h('div', { class: 'lc-text' }, h('b', null, uName(c.name)), h('span', null, `climbing for ${ago(c.startedAt)}`)),
-          btn(`Become ${role.name}`, () => o.onInvade(c), { kind: 'primary', size: 'sm', cls: 'lc-go' }),
+          btn('Invade ⚡', () => o.onInvade(c), { kind: 'primary', size: 'sm', cls: 'lc-go', aria: `Become ${role.name} in ${uName(c.name)}'s climb` }),
         ),
       );
     }

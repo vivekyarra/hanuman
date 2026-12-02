@@ -71,7 +71,7 @@ const showStats = (s: TodayStats) => {
 const fallbackStats = () => {
   const st = $('sp-stats');
   if (st) st.classList.add('sp-stats-off');
-  setText('sp-live', 'The vanara army gathers — be among the first to climb.');
+  setText('sp-live', 'The vanara army gathers — be among the first.');
   const live = $('sp-live');
   if (live) live.hidden = false;
 };

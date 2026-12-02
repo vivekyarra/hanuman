@@ -5,7 +5,7 @@
 import '../tokens.css';
 import './story.css';
 import { chapter } from '../../../shared/story';
-import { C, rng } from './art/core';
+import { C, rng, smooth, type Pt } from './art/core';
 import { borderStripUri } from './art/frame';
 import { paintChapterArt, paintPanel, paintPanelFor, type Phase } from './scenes';
 
@@ -28,23 +28,26 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, parent?:
 /** ink-wash blot: an irregular splash with spatter drops */
 const inkBlot = (seed: number) => {
   const r = rng(seed);
-  const pts: string[] = [];
-  const count = 22;
+  const core: Pt[] = [];
+  const halo: Pt[] = [];
+  const count = 16;
   for (let i = 0; i < count; i++) {
     const a = (i / count) * Math.PI * 2;
-    const rad = 40 + r() * 9 + (i % 3 === 0 ? r() * 8 : 0);
-    pts.push(`${(50 + Math.cos(a) * rad).toFixed(1)},${(50 + Math.sin(a) * rad).toFixed(1)}`);
+    const rad = 38 + r() * 10 + (i % 4 === 0 ? r() * 7 : 0);
+    core.push([50 + Math.cos(a) * rad, 50 + Math.sin(a) * rad]);
+    const hr = rad + 4 + r() * 6;
+    halo.push([50 + Math.cos(a + 0.1) * hr, 50 + Math.sin(a + 0.1) * hr]);
   }
   let drops = '';
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < 10; i++) {
     const a = r() * Math.PI * 2;
     const rad = 52 + r() * 14;
-    drops += `<circle cx="${(50 + Math.cos(a) * rad).toFixed(1)}" cy="${(50 + Math.sin(a) * rad).toFixed(1)}" r="${(1 + r() * 3).toFixed(1)}"/>`;
+    drops += `<circle cx="${(50 + Math.cos(a) * rad).toFixed(1)}" cy="${(50 + Math.sin(a) * rad).toFixed(1)}" r="${(0.8 + r() * 2.6).toFixed(1)}"/>`;
   }
   return (
     `<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true">` +
-    `<g fill="${C.indigo}" opacity="0.55"><polygon points="${pts.map((p, i) => (i % 2 ? p : p.replace(/[\d.]+/, (x) => String(Number(x) * 1.06 - 3)))).join(' ')}"/></g>` +
-    `<g fill="${C.ink}"><polygon points="${pts.join(' ')}" transform="translate(50 50) scale(0.9) translate(-50 -50)" stroke="${C.ink}" stroke-width="3" stroke-linejoin="round"/>${drops}</g></svg>`
+    `<path d="${smooth(halo, true)}" fill="${C.indigo}" opacity="0.5"/>` +
+    `<g fill="${C.ink}"><path d="${smooth(core, true)}"/>${drops}</g></svg>`
   );
 };
 

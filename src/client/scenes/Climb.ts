@@ -528,6 +528,7 @@ export class ClimbScene extends Phaser.Scene {
   }
 
   private ensureFoe(key: string, human: boolean) {
+    this.bd.hideElephant();
     if (this.foe) {
       if (this.foe.body.texture.key !== key) {
         this.foe.body.setTexture(key);

@@ -159,7 +159,7 @@ export class InvadeScene extends Phaser.Scene {
       this.nope();
       return;
     }
-    let ok = false;
+    let ok: boolean;
     try {
       ok = ses.hooks.onStrike(w.x);
     } catch {

@@ -133,7 +133,7 @@ export const renderResult = (d: ResultData, a: ResultActions): { el: HTMLElement
     const below = s.neighbors.filter((n) => n.ms > s.ms && !n.me).sort((x, y) => x.ms - y.ms)[0];
     const neigh = h('div', { class: 'rc-neigh' });
     if (above) neigh.append(h('p', null, h('b', null, uName(above.name)), ` beat you by ${secs(s.ms - above.ms)} — `, btn('try again?', () => a.onReplay(), { kind: 'link', cls: 'inline-link' })));
-    if (below && !above) neigh.append(h('p', null, 'You beat ', h('b', null, uName(below.name)), ` by ${secs(below.ms - s.ms)}`));
+    if (below && !above && s.rank !== 1) neigh.append(h('p', null, 'You beat ', h('b', null, uName(below.name)), ` by ${secs(below.ms - s.ms)}`));
     if (!above && s.rank === 1) neigh.append(h('p', { class: 'rc-first' }, '👑 Fastest vanara today!'));
     armyLeft = h(
       'div',

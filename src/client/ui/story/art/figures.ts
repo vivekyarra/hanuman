@@ -284,7 +284,7 @@ export const vanara = (d: Defs, kind: VanaraKind, o: FigOpts) => {
   }
   // head last, so raised arms never cover the face
   out += `<g transform="translate(${n(j.head[0])} ${n(j.head[1])}) rotate(${n(j.headDeg * 0.6)})">${vanaraHead(st, b.headR)}</g>`;
-  if (o.mace) out += mace(j.fh, pose === POSES.fly ? -10 : pose === POSES.lift ? 200 : 20, b.headR * 1.1);
+  if (o.mace) out += pose === POSES.lift ? mace(j.bh, 150, b.headR * 1.0) : mace(j.fh, pose === POSES.fly ? -10 : 20, b.headR * 1.1);
   const s = o.s ?? 1;
   const f = o.facing ?? 1;
   const minY = pose.root === 'hip' ? 0 : Math.max(j.ff[1], j.bf[1]) + b.leg * 0.4;

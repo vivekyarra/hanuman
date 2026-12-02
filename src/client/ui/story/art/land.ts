@@ -62,22 +62,22 @@ export const mountains = (_d: Defs, seed: number, base: number, peaks: readonly 
 export const hills = (_d: Defs, seed: number, base: number, amp: number, fill: string, o: { line?: string; w?: number; ext?: number; lumps?: number } = {}) => {
   const r = rng(seed);
   const count = o.lumps ?? 5;
-  const pts: Pt[] = [[-30, base]];
+  const pts: Pt[] = [[-70, base]];
   for (let i = 0; i <= count * 2; i++) {
-    const x = -30 + (460 / (count * 2)) * i;
+    const x = -70 + (540 / (count * 2)) * i;
     const y = base - (i % 2 ? amp * (0.6 + r() * 0.4) : amp * 0.15 * r());
     pts.push([x, y]);
   }
   const ext = o.ext ?? 700;
-  return `<path d="${smooth(pts, false, 1)}L430 ${n(base + ext)}L-30 ${n(base + ext)}Z" fill="${fill}" ${ink(o.w ?? 2.4, o.line ?? C.ink)}/>`;
+  return `<path d="${smooth(pts, false, 1)}L470 ${n(base + ext)}L-70 ${n(base + ext)}Z" fill="${fill}" ${ink(o.w ?? 2.4, o.line ?? C.ink)}/>`;
 };
 
 /** ground band with a gently wavy top edge */
 export const ground = (top: number, fill: string, seed = 1, amp = 3, line: string = C.ink, w = 2.6) => {
   const r = rng(seed);
   const pts: Pt[] = [];
-  for (let x = -30; x <= 430; x += 40) pts.push([x, top + (r() - 0.5) * amp * 2]);
-  return `<path d="${smooth(pts)}L430 ${n(top + 900)}L-30 ${n(top + 900)}Z" fill="${fill}" ${ink(w, line)}/>`;
+  for (let x = -70; x <= 470; x += 40) pts.push([x, top + (r() - 0.5) * amp * 2]);
+  return `<path d="${smooth(pts)}L470 ${n(top + 900)}L-70 ${n(top + 900)}Z" fill="${fill}" ${ink(w, line)}/>`;
 };
 
 /**

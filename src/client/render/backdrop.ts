@@ -27,6 +27,7 @@ export class Backdrop {
   private flashT = 0;
   private lastFlash = -10;
   private elephantT = -1;
+  private elephantGone = false;
   reducedMotion = false;
   /** extra warm glow overlay driven by the sun (day 1) */
   readonly warm: Phaser.GameObjects.Image;
@@ -122,6 +123,11 @@ export class Backdrop {
     this.layer.moveBelow(this.elephant, this.mid);
   }
 
+  /** The distant cameo bows out once the real figure takes the stage. */
+  hideElephant() {
+    this.elephantGone = true;
+  }
+
   /**
    * @param camY world-units y of the view centre
    * @param prog climb progress 0..1
@@ -199,7 +205,8 @@ export class Backdrop {
     if (this.elephant && this.elephantT >= 0) {
       this.elephantT += dt;
       const k = Math.min(1, this.elephantT / 3);
-      this.elephant.setPosition(w * (1.2 - 0.55 * k), h * 0.42 + Math.sin(this.t) * 4).setScale((ppu * 0.9) / RES.T).setAlpha(Math.min(0.55, k * 0.6));
+      const fade = this.elephantGone ? Math.max(0, this.elephant.alpha - dt * 0.8) : Math.min(0.55, k * 0.6);
+      this.elephant.setPosition(w * (1.2 - 0.55 * k), h * 0.42 + Math.sin(this.t) * 4).setScale((ppu * 0.9) / RES.T).setAlpha(fade);
     }
   }
 }
