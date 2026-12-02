@@ -1,5 +1,5 @@
 @import './ui/tokens.css';
-@import './ui/screens.css';
+/* screen styles live in ui/screens.css (linked after this file so they win) */
 
 /* ================================================================ base */
 :root {

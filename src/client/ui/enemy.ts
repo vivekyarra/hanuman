@@ -41,7 +41,7 @@ export const renderLobby = (o: LobbyOpts): HTMLElement => {
           { class: 'lobby-climb' },
           h('span', { class: 'lc-live', 'aria-hidden': 'true' }),
           h('div', { class: 'lc-text' }, h('b', null, uName(c.name)), h('span', null, `climbing for ${ago(c.startedAt)}`)),
-          btn(`Become ${role.name}`, () => o.onInvade(c), { kind: 'primary', size: 'sm' }),
+          btn(`Become ${role.name}`, () => o.onInvade(c), { kind: 'primary', size: 'sm', cls: 'lc-go' }),
         ),
       );
     }
@@ -49,10 +49,10 @@ export const renderLobby = (o: LobbyOpts): HTMLElement => {
   return h(
     'section',
     { class: 'screen lobby', 'aria-label': `Become ${role.name}` },
-    btn('Back', () => o.onBack(), { kind: 'icon', icon: backSvg(), cls: 'lobby-back', aria: 'Back' }),
+    btn('', () => o.onBack(), { kind: 'icon', icon: backSvg(), cls: 'lobby-back', aria: 'Back' }),
     h(
       'div',
-      { class: 'lobby-card paper framed indigo' },
+      { class: 'lobby-card framed indigo' },
       h('div', { class: 'crest', html: lotusCrest(96) }),
       h('div', { class: 'lobby-hero' }, h('div', { class: 'lobby-mandala', html: mandala(180) }), h('div', { class: 'lobby-icon', html: roleIconSvg(role.icon, 84) })),
       h('p', { class: 'lobby-kicker' }, `Day ${o.day} · ${ch.title}`),
@@ -78,7 +78,7 @@ export const renderInvaderResult = (o: { day: number; climber: string; falls: nu
     { class: 'screen lobby', 'aria-label': 'Invasion result' },
     h(
       'div',
-      { class: 'lobby-card paper framed indigo inv-result' },
+      { class: 'lobby-card framed indigo inv-result' },
       h('div', { class: 'crest', html: lotusCrest(96) }),
       h('div', { class: 'lobby-hero' }, h('div', { class: 'lobby-mandala', html: mandala(180) }), h('div', { class: 'lobby-icon', html: roleIconSvg(role.icon, 84) })),
       h('p', { class: 'lobby-kicker' }, o.reason === 'left' ? 'Hanuman left the battle' : `${uName(o.climber)} reached the top`),

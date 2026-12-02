@@ -4,7 +4,7 @@ import type { FallsResponse, LbEntry, Medal, SubmitOk } from '../../shared/api';
 import type { Level } from '../../shared/types';
 import { formatTime } from '../../shared/sim/engine';
 import { chapter } from '../../shared/story';
-import { conchSvg, flagSvg, flameSvg, joinSvg, mapSvg, medalSvg, roleIconSvg, shareSvg, swordsSvg } from './art';
+import { conchSvg, flagSvg, flameSvg, joinSvg, mapSvg, medalSvg, shareSvg, swordsSvg } from './art';
 import { chapterArt } from './chapter';
 import { h, sleep, uName } from './dom';
 import { fallMapSvg } from './fallmap';
@@ -83,7 +83,7 @@ export const renderResult = (d: ResultData, a: ResultActions): { el: HTMLElement
   );
 
   // ---------------- hero: medal · time · streak
-  const medalEl = h('div', { class: `rc-medal m-${d.medal}`, html: medalSvg(d.medal, 92) });
+  const medalEl = h('div', { class: `rc-medal m-${d.medal}`, html: medalSvg(d.medal, 84) });
   const timeVal = h('div', { class: 'rc-time-val', 'aria-live': 'polite' }, '0:00.00');
   const fallsVal = h('b', null, '0');
   const motesVal = h('b', null, '0');
@@ -113,7 +113,7 @@ export const renderResult = (d: ResultData, a: ResultActions): { el: HTMLElement
     h(
       'div',
       { class: 'jai-body' },
-      h('div', { class: 'jai-top' }, h('span', null, "Today's army · ", h('b', null, String(d.players)), ' vanaras'), h('span', null, 'Jai ', pctEl)),
+      h('div', { class: 'jai-top' }, h('span', { class: 'jai-army' }, h('b', null, String(d.players)), ' vanaras today'), h('span', { class: 'jai-label' }, 'Jai ', pctEl)),
       h('div', { class: 'jai-track' }, fill, flag, h('div', { class: 'jai-ticks' })),
     ),
   );
@@ -129,11 +129,11 @@ export const renderResult = (d: ResultData, a: ResultActions): { el: HTMLElement
   let rankNum: HTMLElement | null = null;
   if (s) {
     rankNum = h('b', { class: 'rk-num' }, `#${s.of}`);
-    const above = s.neighbors.filter((n) => n.ms <= s.ms && !n.me).sort((x, y) => y.ms - x.ms)[0];
+    const above = s.neighbors.filter((n) => n.ms < s.ms && !n.me).sort((x, y) => y.ms - x.ms)[0];
     const below = s.neighbors.filter((n) => n.ms > s.ms && !n.me).sort((x, y) => x.ms - y.ms)[0];
     const neigh = h('div', { class: 'rc-neigh' });
     if (above) neigh.append(h('p', null, h('b', null, uName(above.name)), ` beat you by ${secs(s.ms - above.ms)} — `, btn('try again?', () => a.onReplay(), { kind: 'link', cls: 'inline-link' })));
-    if (below) neigh.append(h('p', null, 'You beat ', h('b', null, uName(below.name)), ` by ${secs(below.ms - s.ms)}`));
+    if (below && !above) neigh.append(h('p', null, 'You beat ', h('b', null, uName(below.name)), ` by ${secs(below.ms - s.ms)}`));
     if (!above && s.rank === 1) neigh.append(h('p', { class: 'rc-first' }, '👑 Fastest vanara today!'));
     armyLeft = h(
       'div',
@@ -183,9 +183,9 @@ export const renderResult = (d: ResultData, a: ResultActions): { el: HTMLElement
   const links = h(
     'nav',
     { class: 'rc-links', 'aria-label': 'More' },
-    btn('↻ Replay', () => a.onReplay(), { kind: 'link' }),
+    btn('↻ Replay', () => a.onReplay(), { kind: 'link', aria: 'Replay this chapter' }),
     btn("▶ Today's best", () => a.onWatchBest(), { kind: 'link', aria: "Watch today's best climb" }),
-    btn(`Become ${role.name}`, () => a.onEnemy(), { kind: 'link', icon: roleIconSvg(role.icon, 20) }),
+    btn(`Become ${role.name}`, () => a.onEnemy(), { kind: 'link' }),
   );
 
   const blessing = d.blessing ? h('div', { class: 'rc-blessing' }, d.blessing) : null;

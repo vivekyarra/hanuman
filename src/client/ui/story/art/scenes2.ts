@@ -63,7 +63,7 @@ const d5fear: SceneFn = (k) => ({
   sky: sky(k.d, 'dusk', k.top, k.bot, 240) + upperStars(k) + stars(k.seed, 12, 0, 0, 400, 80),
   far: rishyamukha(k, 250),
   mid: mist(200, 230, 600, 40, '#B8452E', 0.25),
-  near: vanara(k.d, 'sugriva', { x: 140, y: 226, s: 1.15, pose: point }) + vanara(k.d, 'hanuman', { x: 250, y: 226, s: 1.15, pose: 'stand', facing: -1 }),
+  near: vanara(k.d, 'sugriva', { x: 140, y: 226, s: 1.15, pose: point }) + vanara(k.d, 'hanuman', { x: 282, y: 226, s: 1.15, pose: 'stand', facing: -1 }),
   fx: '',
 });
 
@@ -165,13 +165,13 @@ const d7grow: SceneFn = (k) => ({
 });
 
 const d7arrive: SceneFn = (k) => ({
-  sky: sky(k.d, 'dusk', k.top, k.bot, 240) + upperStars(k) + sun(k.d, 372, 150, 30, { face: false }),
+  sky: sky(k.d, 'dusk', k.top, k.bot, 240) + upperStars(k) + sun(k.d, 226, 196, 26, { face: false }),
   far: mountains(k.d, 90, 200, [{ x: 320, h: 50, w: 200 }], { fill: '#5A3460', stripe: '#8A4A72', w: 2 }),
   mid: ground(214, '#6A4A32', 12) + tree(k.d, 91, 60, 214, 1.1, 'banyan'),
   near:
     vanara(k.d, 'sugriva', { x: 290, y: 228, s: 1.0, pose: 'bow', facing: -1 }) +
     carrying(k, 160, 228, 1.05, 'carry'),
-  fx: glow(k.d, 372, 150, 160, '#F2B24A', 0.2),
+  fx: glow(k.d, 226, 196, 160, '#F2B24A', 0.2),
 });
 
 // ---- Days 8–10 (signature scenes) ------------------------------------------

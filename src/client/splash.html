@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Hanuman: The Leap</title>
+    <link rel="preload" href="/fonts/YatraOne.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="./splash.css" />
+  </head>
+  <body>
+    <main id="sp" class="sp is-loading">
+      <div class="sp-art" id="sp-art" aria-hidden="true"></div>
+      <div class="sp-scrim" aria-hidden="true"></div>
+
+      <header class="sp-head">
+        <h1 class="sp-title">
+          <span class="sp-title-main">Hanuman</span>
+          <span class="sp-title-sub"><i class="sp-orn" aria-hidden="true"></i>The Leap<i class="sp-orn" aria-hidden="true"></i></span>
+        </h1>
+        <p class="sp-chapter" id="sp-chapter">Day 1 of 30 — The Fruit in the Sky</p>
+        <p class="sp-date" id="sp-date">&nbsp;</p>
+      </header>
+
+      <section class="sp-card" aria-live="polite">
+        <p class="sp-live" id="sp-live" hidden></p>
+        <p class="sp-teaser" id="sp-teaser">A hungry child mistakes the rising sun for a ripe fruit.</p>
+        <div class="sp-stats" id="sp-stats">
+          <span class="sp-stat"><b class="sp-dot" aria-hidden="true"></b><span id="sp-livenow">—</span> climbing right now</span>
+          <span class="sp-sep" aria-hidden="true">·</span>
+          <span class="sp-stat"><span id="sp-players">—</span> climbed today</span>
+          <span class="sp-sep" aria-hidden="true">·</span>
+          <span class="sp-stat sp-jai">
+            Jai <span id="sp-pct">—</span>
+            <span class="sp-meter" aria-hidden="true"><span class="sp-meter-fill" id="sp-meter"></span></span>
+          </span>
+        </div>
+        <div class="sp-actions" id="sp-actions">
+          <button type="button" class="sp-leap" id="sp-leap"><span>Leap</span></button>
+        </div>
+        <div class="sp-done" id="sp-done" hidden>
+          <p class="sp-done-line" id="sp-done-line">✓ You climbed today</p>
+          <div class="sp-done-btns">
+            <button type="button" class="sp-btn" id="sp-replay">Replay</button>
+            <button type="button" class="sp-btn sp-btn-gold" id="sp-map">Story Map</button>
+          </div>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="./splash.ts"></script>
+  </body>
+</html>

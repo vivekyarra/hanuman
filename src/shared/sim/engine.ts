@@ -808,7 +808,10 @@ export const step = (c: Compiled, s: SimState, feed: Feed = NO_FEED) => {
   for (let i = 0; i < c.shrines.length; i++) {
     const sh = c.shrines[i];
     if (!sh || i <= s.shrine) continue;
-    if (overlap(hb.x0, hb.x1, hb.y0, hb.y1, sh.x - 0.5, sh.x + 0.5, sh.y, sh.y + 1.4)) {
+    // touching the shrine, or standing on any ledge at/past its height, lights it —
+    // so an off-route checkpoint can never be missed
+    const passed = s.grounded && (down ? s.y <= sh.y + 0.05 : s.y >= sh.y - 0.05);
+    if (passed || overlap(hb.x0, hb.x1, hb.y0, hb.y1, sh.x - 0.5, sh.x + 0.5, sh.y, sh.y + 1.4)) {
       s.shrine = i;
       s.checkpoint = { x: sh.x, y: sh.y };
       s.ev.push('shrine');
@@ -817,7 +820,8 @@ export const step = (c: Compiled, s: SimState, feed: Feed = NO_FEED) => {
   for (const seal of c.seals) {
     if ((s.sealCd[seal.i] ?? 0) > 0) continue;
     if (!overlap(hb.x0, hb.x1, hb.y0, hb.y1, seal.x - 0.55, seal.x + 0.55, seal.y - 0.55, seal.y + 0.55)) continue;
-    s.sealCd[seal.i] = 90;
+    // the flicker of old strength (Day 7) answers only once
+    s.sealCd[seal.i] = seal.always && c.level.shakti === 'flicker' ? 1e9 : 90;
     if (!sealWorks(c, s, seal)) {
       s.ev.push('sealDull');
       continue;

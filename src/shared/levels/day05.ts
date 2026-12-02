@@ -46,7 +46,7 @@ const t: Tile[] = [
   { k: 'block', x: 5.6, y: 39.4, w: 3.4, h: 0.8, type: 'stone' },
   { k: 'mote', x: 1.4, y: 42.4 },
   { k: 'block', x: 0.0, y: 42.0, w: 3.6, h: 0.8, type: 'stone' },
-  { k: 'shrine', x: 1.8, y: 42.8 },
+  { k: 'shrine', x: 2.8, y: 42.8 },
 
   // ---- 4. THE ROCKSLIDE GULLY (44–70): set-piece. Walls of rock either side,
   // three columns of stones falling in turn, ledges that crumble under you.
@@ -91,9 +91,9 @@ const t: Tile[] = [
   { k: 'block', x: 5.4, y: 86.6, w: 3.6, h: 0.8, type: 'stone' },
   { k: 'mote', x: 7.2, y: 88.4 },
   { k: 'plat', x: 2.0, y: 89.4, w: 2.4, type: 'crumble' },
-  { k: 'shrine', x: 3.2, y: 89.4 },
   { k: 'block', x: 0.0, y: 91.6, w: 1.6, h: 0.8, type: 'stone' },
   { k: 'plat', x: 5.0, y: 92.0, w: 2.6 },
+  { k: 'shrine', x: 6.6, y: 92.0 },
   { k: 'mote', x: 0.8, y: 93.4 },
   { k: 'enemy', x: 6.6, y: 112.0, type: 'boulder', path: [16], period: 140, phase: 0 },
   { k: 'plat', x: 2.6, y: 94.4, w: 2.4, type: 'crumble' },
@@ -124,7 +124,7 @@ export const day05: Level = {
   heroForm: 'adult',
   start: { x: 4.5, y: 0 },
   tiles: t,
-  parTimeSec: 70,
+  parTimeSec: 48,
   shakti: 'empty',
   pre: [
     'Years pass. The child has grown, and remembers nothing of his strength.',

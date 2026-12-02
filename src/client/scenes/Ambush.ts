@@ -8,7 +8,7 @@ import { Particles } from '../render/fx';
 import { LevelView } from '../render/levelview';
 import { FONT_DISPLAY, FONT_UI, INK } from '../render/paint';
 import { Stage } from '../render/stage';
-import { buttonTex, panelTex } from '../render/textures';
+import { buttonTex } from '../render/textures';
 import { KEYS, switchTo } from './registry';
 
 const MAX_TRAPS = 3;

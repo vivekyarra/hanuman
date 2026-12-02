@@ -598,20 +598,20 @@ export class LevelView {
     const g = this.c.goal;
     const L = this.st.L;
     if (this.sun) {
-      const lvl = this.c.level;
       const prog = Math.max(0, Math.min(1, (this.st.cy - 6) / Math.max(1, g.y - 8)));
       this.sunProg = prog;
       const sc = this.st.toScreen(g.x + g.w / 2, g.y + g.h * 0.75);
-      const parked = L.H * (0.1 - prog * 0.06);
-      const y = Math.max(sc.y, parked);
       const k = (L.ppu / RES.T) * (0.42 + 0.58 * Math.pow(prog, 1.4)) * (s.done ? 1.08 : 1);
+      // park the face just below the HUD strip so the timer plaque never covers it
+      const faceR = k * RES.T * 2.2;
+      const parked = Math.max(L.H * 0.12 + faceR * 0.9, L.H * 0.2) - prog * L.H * 0.05;
+      const y = Math.max(sc.y, parked);
       const x = sc.x - L.colX;
       const { glow, rays, face, halo } = this.sun;
       rays.setPosition(x, y).setScale(k).setRotation(rays.rotation + dt * 0.05);
       face.setPosition(x, y).setScale(k * (1 + Math.sin(this.t * 1.2) * 0.01));
       glow.setPosition(x, y).setScale((k * RES.T * 9) / 128).setAlpha(0.35 + prog * 0.55);
       halo.setPosition(x, y).setScale((k * RES.T * 22) / 128).setAlpha(0.15 + prog * 0.45);
-      void lvl;
     } else if (this.gate) {
       this.gate.glow.setAlpha(0.6 + Math.sin(this.t * 2) * 0.15).setScale((U * (6 + Math.sin(this.t * 2) * 0.3)) / 128);
     }

@@ -37,6 +37,8 @@ export type ThemeSpec = {
   stone: [string, string, string]; // solid ledge top, body, carving
   frame: [string, string, string]; // side border base, accent, motif
   midAlpha: number;
+  /** multiply tint on the mid layer so it never competes with platforms */
+  midTint: number;
   nearAlpha: number;
   extras: Extra[];
   /** world-space style for 'solid' plats */
@@ -59,6 +61,7 @@ export const THEMES: Record<Theme, ThemeSpec> = {
     stone: T3('#E9C98A', '#B98A52', '#7A4E2A'),
     frame: T3('#1F3A6B', '#D9A93B', '#C8341E'),
     midAlpha: 0.55,
+    midTint: 0x7c84bc,
     nearAlpha: 0.55,
     extras: ['stars', 'birds', 'motes'],
     solid: 'stone',
@@ -76,6 +79,7 @@ export const THEMES: Record<Theme, ThemeSpec> = {
     stone: T3('#9AA0BC', '#5D6488', '#2E3458'),
     frame: T3('#121A3A', '#D9A93B', '#6F7FC0'),
     midAlpha: 0.75,
+    midTint: 0x9098c8,
     nearAlpha: 0.35,
     extras: ['rain', 'lightning'],
     solid: 'stone',
@@ -93,6 +97,7 @@ export const THEMES: Record<Theme, ThemeSpec> = {
     stone: T3('#E3D3A8', '#A88E62', '#6E5434'),
     frame: T3('#2E5A7A', '#D9A93B', '#F3E3C3'),
     midAlpha: 0.6,
+    midTint: 0xa8c0d8,
     nearAlpha: 0.55,
     extras: ['birds', 'leaves'],
     solid: 'stone',
@@ -110,6 +115,7 @@ export const THEMES: Record<Theme, ThemeSpec> = {
     stone: T3('#B98A52', '#7A522E', '#4A2E18'),
     frame: T3('#1E3E24', '#D9A93B', '#C8341E'),
     midAlpha: 0.9,
+    midTint: 0x9ab890,
     nearAlpha: 0.8,
     extras: ['fireflies', 'leaves'],
     solid: 'wood',
@@ -127,6 +133,7 @@ export const THEMES: Record<Theme, ThemeSpec> = {
     stone: T3('#D9A86A', '#9A6236', '#5A341C'),
     frame: T3('#4A2A16', '#D9A93B', '#C8341E'),
     midAlpha: 0.95,
+    midTint: 0xc8a888,
     nearAlpha: 0.85,
     extras: ['birds'],
     solid: 'stone',
@@ -144,6 +151,7 @@ export const THEMES: Record<Theme, ThemeSpec> = {
     stone: T3('#C9A97A', '#8A6A48', '#4A3422'),
     frame: T3('#173A5A', '#D9A93B', '#F3E3C3'),
     midAlpha: 0.9,
+    midTint: 0xb8b0a8,
     nearAlpha: 0.4,
     extras: ['spray', 'birds'],
     solid: 'stone',
@@ -161,6 +169,7 @@ export const THEMES: Record<Theme, ThemeSpec> = {
     stone: T3('#D9C08A', '#9A7A4A', '#5A4226'),
     frame: T3('#0E2A4A', '#D9A93B', '#4F86A8'),
     midAlpha: 0.6,
+    midTint: 0x8aa8c8,
     nearAlpha: 0.45,
     extras: ['spray', 'stars'],
     solid: 'stone',
@@ -178,6 +187,7 @@ export const THEMES: Record<Theme, ThemeSpec> = {
     stone: T3('#E8B84A', '#B8822A', '#6A3A14'),
     frame: T3('#3A0E14', '#D9A93B', '#C8341E'),
     midAlpha: 0.85,
+    midTint: 0xb88878,
     nearAlpha: 0.6,
     extras: ['embers', 'stars'],
     solid: 'roof',
@@ -195,6 +205,7 @@ export const THEMES: Record<Theme, ThemeSpec> = {
     stone: T3('#EEF3F8', '#8A96B0', '#4A5470'),
     frame: T3('#1A2A4A', '#D9A93B', '#E8EEF6'),
     midAlpha: 0.85,
+    midTint: 0xa8b8d8,
     nearAlpha: 0.6,
     extras: ['snow', 'stars'],
     solid: 'snow',

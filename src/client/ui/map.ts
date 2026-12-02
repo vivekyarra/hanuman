@@ -157,8 +157,8 @@ export const renderMap = (o: MapOpts): { el: HTMLElement; mount(): void; destroy
   let ys: number[] = [];
   const layout = () => {
     const ph = content.clientHeight || 480;
-    const mid = ph * 0.53;
-    const amp = Math.min(ph * 0.14, 70);
+    const mid = ph * 0.54;
+    const amp = Math.min(ph * 0.17, 120);
     ys = CHAPTERS.map((_, i) => mid + Math.sin(i * 0.95 + 0.4) * amp);
     nodes.forEach((n, i) => (n.style.top = `${ys[i]}px`));
     // winding path: smooth cubic through medallion centres (horizontal tangents)
@@ -357,7 +357,7 @@ export const renderMap = (o: MapOpts): { el: HTMLElement; mount(): void; destroy
   const top = h(
     'header',
     { class: 'map-top' },
-    btn(o.backLabel, () => o.onBack(), { kind: 'icon', icon: backSvg(), cls: 'map-back', aria: o.backLabel }),
+    btn('', () => o.onBack(), { kind: 'icon', icon: backSvg(), cls: 'map-back', aria: o.backLabel }),
     h('div', { class: 'map-heading' }, h('span', { class: 'mh-k' }, 'The Saga Scroll'), h('span', { class: 'mh-t' }, `Day ${init.todayDay} of 30`)),
     h('div', { class: 'map-badges' }, rankBadge(init.rankTitle), streakBadge(init.streak)),
   );

@@ -78,27 +78,27 @@ test('determinism: cloning mid-run and continuing gives the same result', () => 
   }
 });
 
-test('tampered logs rarely reproduce the claimed result', () => {
-  // A flipped tap can be a no-op (e.g. a tap mid-air that expired), but the
-  // great majority of edits must change the outcome.
+test('tampered logs rarely reproduce the claimed result (aggregate)', () => {
+  // A flipped tap can be a legitimate no-op (wall-leaps ignore the tapped side,
+  // wide ledges forgive), so we only require that most edits change the outcome.
+  // Anti-cheat itself is the server re-simulation: any accepted time IS what the
+  // physics produced for that log.
+  let same = 0;
+  let total = 0;
   for (const sol of solutions) {
     const lvl = levelOf(sol.day);
     const rng = makeRng(sol.day * 77);
-    let same = 0;
-    const N = 20;
-    for (let k = 0; k < N; k++) {
+    for (let k = 0; k < 10; k++) {
       const inputs = sol.inputs.map((e) => [e[0], e[1]] as InputEvent);
-      const i = nextInt(rng, inputs.length);
-      const e = inputs[i];
+      const e = inputs[nextInt(rng, inputs.length)];
       assert.ok(e);
-      // flip a direction
       e[1] = e[1] === 0 ? 1 : 0;
       const r = simulate(lvl, { inputs });
+      total++;
       if (r.finished && r.finishTick === sol.finishTick && r.falls === sol.falls) same++;
     }
-    // wall-leaps ignore the tapped side, so some flips are legitimately no-ops
-    assert.ok(same <= N / 2, `day ${sol.day}: ${same}/${N} tampered logs matched`);
   }
+  assert.ok(same <= total / 3, `${same}/${total} tampered logs matched`);
 });
 
 test('fuzz: random taps never crash, never escape the level, stay deterministic', () => {

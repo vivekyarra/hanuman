@@ -1,7 +1,7 @@
 // Size-dependent tile textures (platforms, blocks, hedges, hazards), cached by key.
 import type * as Phaser from 'phaser';
 import type { HazardType, PlatType, Theme } from '../../shared/types';
-import { addTex, circle, CREAM, ellipse, fillInk, GOLD, ink, INK, makeCanvas, mix, rgba, rng, scallopPath, shade, swirl, TURM, VERM, type Ctx } from './paint';
+import { addTex, circle, CREAM, ellipse, fillInk, GOLD, ink, INK, makeCanvas, mix, rgba, rng, scallopPath, shade, swirl, TURM, VERM } from './paint';
 import { paintCloud, THEMES } from './themes';
 
 export type TexInfo = { key: string; ox: number; oy: number; w: number; h: number };
@@ -336,7 +336,7 @@ export const blockTex = (scene: Phaser.Scene, T: number, theme: Theme, type: 'st
       }
     }
     // thorns
-    for (let i = 0; i < (w * h * 14) | 0; i++) {
+    for (let i = 0; i < Math.floor(w * h * 14); i++) {
       const tx = x0 + r() * bw;
       const ty = y0 + r() * bh;
       const a = r() * Math.PI * 2;
@@ -346,7 +346,7 @@ export const blockTex = (scene: Phaser.Scene, T: number, theme: Theme, type: 'st
       ink(g, lw * 0.5, '#E3D3A0');
     }
     // little leaf clusters
-    for (let i = 0; i < (w * h * 4) | 0; i++) {
+    for (let i = 0; i < Math.floor(w * h * 4); i++) {
       ellipse(g, x0 + r() * bw, y0 + r() * bh, T * 0.07, T * 0.035, r() * 3);
       fillInk(g, '#5E9A4A', lw * 0.35);
     }

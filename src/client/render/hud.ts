@@ -113,8 +113,8 @@ export class Hud {
     this.gather.setPosition(L.colX + L.colW / 2, L.H * 0.42).setFontSize(Math.round(22 * u));
     this.hands.forEach((h, i) => {
       const x = L.colX + L.colW * (i ? 0.78 : 0.22);
-      h.img.setPosition(x, L.H * 0.74);
-      h.txt.setPosition(x, L.H * 0.74 + 56 * u).setFontSize(Math.round(24 * u));
+      h.img.setPosition(x, L.H * 0.86);
+      h.txt.setPosition(x, L.H * 0.86 - 62 * u).setFontSize(Math.round(24 * u));
     });
     if (this.menu) this.buildMenu();
   }

@@ -146,7 +146,7 @@ export const day04: Level = {
   heroForm: 'child',
   start: { x: 4.5, y: 0 },
   tiles: t,
-  parTimeSec: 70,
+  parTimeSec: 57,
   shakti: 'drain',
   pre: [
     'Full of power and play, the child tumbles through the forest of the sages.',

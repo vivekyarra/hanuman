@@ -95,6 +95,7 @@ const t: Tile[] = [
   { k: 'mote', x: 1.0, y: 99.4 },
   { k: 'plat', x: 4.4, y: 100.6, w: 4.6, type: 'cloud' },
   { k: 'plat', x: 0.0, y: 103.0, w: 4.6, type: 'cloud' },
+  { k: 'shrine', x: 3.4, y: 103.0 },
   { k: 'mote', x: 8.0, y: 104.2 },
   { k: 'plat', x: 4.4, y: 105.4, w: 4.6, type: 'moving', move: { dx: -1.2, dy: 0, period: 160 } },
   { k: 'plat', x: 0.2, y: 107.8, w: 4.4, type: 'cloud' },
@@ -118,7 +119,7 @@ export const day02: Level = {
   start: { x: 4.5, y: 0 },
   boss: { kind: 'vajra', lanes: 6, startY: 40, endY: 117, intervals: [110, 85, 65], telegraph: 48, strike: 15 },
   tiles: t,
-  parTimeSec: 60,
+  parTimeSec: 53,
   shakti: 'half',
   pre: [
     'The child still climbs toward the burning fruit.',

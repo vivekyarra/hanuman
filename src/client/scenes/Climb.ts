@@ -599,7 +599,8 @@ export class ClimbScene extends Phaser.Scene {
     const y = lerp(p.y, s.y);
     const camY = lerp(p.camY, s.camY);
     if (this.finishT < 0) {
-      this.st.cy = camY + VIEW_H / 2;
+      // lift the frame slightly so Hanuman's feet never kiss the bottom edge
+      this.st.cy = camY + VIEW_H / 2 - 0.8;
       this.st.zoomMul = 1;
     }
     this.updateFinish(dt);

@@ -41,9 +41,9 @@ export class Backdrop {
     for (let i = 0; i < 3; i++) this.sky.push(this.add(scene.add.image(0, 0, themeKey(theme, `sky${i}`)).setOrigin(0, 0)));
     if (this.spec.extras.includes('stars')) this.stars = this.add(scene.add.tileSprite(0, 0, 4, 4, 'bg_stars').setOrigin(0, 0));
     this.far = this.add(scene.add.image(0, 0, themeKey(theme, 'far')).setOrigin(0.5, 1));
-    this.mid = this.add(scene.add.tileSprite(0, 0, 4, 4, themeKey(theme, 'mid')).setOrigin(0, 0).setAlpha(this.spec.midAlpha));
+    this.mid = this.add(scene.add.tileSprite(0, 0, 4, 4, themeKey(theme, 'mid')).setOrigin(0, 0).setAlpha(this.spec.midAlpha).setTint(this.spec.midTint));
     this.warm = this.add(scene.add.image(0, 0, 'glow_soft').setBlendMode(Phaser.BlendModes.ADD).setTint(0xffb040).setAlpha(0));
-    this.near = this.add(scene.add.tileSprite(0, 0, 4, 4, themeKey(theme, 'near')).setOrigin(0, 0).setAlpha(this.spec.nearAlpha));
+    this.near = this.add(scene.add.tileSprite(0, 0, 4, 4, themeKey(theme, 'near')).setOrigin(0, 0).setAlpha(this.spec.nearAlpha * 0.8).setTint(this.spec.midTint));
     if (this.spec.extras.includes('rain')) {
       if (!scene.textures.exists('bg_rain')) {
         const c = document.createElement('canvas');

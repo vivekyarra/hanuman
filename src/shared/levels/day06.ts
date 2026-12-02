@@ -135,7 +135,7 @@ export const day06: Level = {
   heroForm: 'adult',
   start: { x: 1.2, y: 129.2 },
   tiles: t,
-  parTimeSec: 70,
+  parTimeSec: 60,
   shakti: 'empty',
   pre: [
     'Two archers in bark garments walk through the forest below.',

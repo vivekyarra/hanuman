@@ -113,6 +113,7 @@ const t: Tile[] = [
   { k: 'plat', x: 4.8, y: 88.6, w: 3.8, type: 'cloud' },
   { k: 'mote', x: 4.5, y: 92.0 },
   { k: 'plat', x: 0.2, y: 92.2, w: 3.8, type: 'cloud' },
+  { k: 'shrine', x: 2.4, y: 92.2 },
   { k: 'mote', x: 4.5, y: 95.6 },
   { k: 'mote', x: 0.6, y: 96.6 },
   { k: 'plat', x: 4.8, y: 95.8, w: 3.8, type: 'cloud' },
@@ -133,7 +134,7 @@ export const day03: Level = {
   heroForm: 'child',
   start: { x: 4.5, y: 0 },
   tiles: t,
-  parTimeSec: 60,
+  parTimeSec: 50,
   shakti: 'empty',
   pre: [
     'The child lies still. Grieving, the Wind God stops all breath in the world.',
