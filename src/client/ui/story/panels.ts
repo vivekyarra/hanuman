@@ -2,6 +2,7 @@
 // a chapter's pre/post lines over Pattachitra scenes, with Ken-Burns drift,
 // parallax, ink-wash transitions, optional narrator voice, tap / auto-advance
 // and an always-visible Skip.
+import { voiceFile } from './voice';
 import '../tokens.css';
 import './story.css';
 import { chapter } from '../../../shared/story';
@@ -51,7 +52,6 @@ const inkBlot = (seed: number) => {
   );
 };
 
-const pad2 = (v: number) => String(v).padStart(2, '0');
 
 export function playStory(root: HTMLElement, opts: StoryOpts): Promise<void> {
   const items: Item[] = [];
@@ -144,8 +144,10 @@ export function playStory(root: HTMLElement, opts: StoryOpts): Promise<void> {
     const playVoice = (it: Item) => {
       stopVoice();
       if (opts.muted || it.kind !== 'line') return;
+      const src = voiceFile(opts.day, opts.phase, it.index + 1);
+      if (!src) return;
       try {
-        const a = new Audio(`/voice/day${pad2(opts.day)}_${opts.phase}${it.index + 1}.mp3`);
+        const a = new Audio(src);
         a.preload = 'auto';
         audio = a;
         voiceLive = true;
