@@ -414,9 +414,10 @@ export class App {
       toast(res.reason || 'This climb could not be verified.');
     }
     const medal = server?.medal ?? medalFor(ms, f.falls, level.parTimeSec);
-    const newBest = server ? server.newBest : !prevBest || ms < prevBest.ms;
+    const newBest = server ? server.newBest : res === null && (!prevBest || ms < prevBest.ms);
     const best: MyBest = { ms: server?.bestMs ?? ms, falls: f.falls, motes: f.motes, medal };
-    if (newBest || !prevBest) {
+    const rejected = res !== null && !res.ok;
+    if (!rejected && (newBest || !prevBest)) {
       this.bests[level.day] = best;
       prefs.saveLocalBest(level.day, best);
     }
@@ -432,6 +433,7 @@ export class App {
       newBest,
       streak: server?.streak ?? this.init.streak,
       server,
+      status: server ? 'ok' : res === null ? 'offline' : 'rejected',
       jaiBefore,
       jaiAfter: server ? Math.min(100, server.jaiPct) : jaiBefore,
       jaiAdded,

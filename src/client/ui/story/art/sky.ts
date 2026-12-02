@@ -210,7 +210,7 @@ export const moon = (d: Defs, cx: number, cy: number, r: number, crescent = fals
 };
 
 /** four-point stars and dots, twinkling */
-export const stars = (seed: number, count: number, x0: number, y0: number, x1: number, y1: number, color = C.cream) => {
+export const stars = (seed: number, count: number, x0: number, y0: number, x1: number, y1: number, color: string = C.cream) => {
   const r = rng(seed);
   let out = '';
   for (let i = 0; i < count; i++) {

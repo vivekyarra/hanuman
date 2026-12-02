@@ -274,8 +274,6 @@ export const vanara = (d: Defs, kind: VanaraKind, o: FigOpts) => {
   // front leg
   out += limb([j.fhip, j.fk, j.ff], b.leg, st.body);
   out += foot(j.fk, j.ff, b.leg, st.body);
-  // head
-  out += `<g transform="translate(${n(j.head[0])} ${n(j.head[1])}) rotate(${n(j.headDeg * 0.6)})">${vanaraHead(st, b.headR)}</g>`;
   // front arm + armlet + mace
   out += limb([j.fs, j.fe, j.fh], b.arm, st.body);
   out += `<circle cx="${n(j.fh[0])}" cy="${n(j.fh[1])}" r="${n(b.arm * 0.66)}" fill="${st.body}" ${ink(2)}/>`;
@@ -284,6 +282,8 @@ export const vanara = (d: Defs, kind: VanaraKind, o: FigOpts) => {
     const ay = (j.fs[1] + j.fe[1]) / 2;
     out += `<circle cx="${n(ax)}" cy="${n(ay)}" r="${n(b.arm * 0.48)}" fill="none" stroke="${C.gold}" stroke-width="2.4"/>`;
   }
+  // head last, so raised arms never cover the face
+  out += `<g transform="translate(${n(j.head[0])} ${n(j.head[1])}) rotate(${n(j.headDeg * 0.6)})">${vanaraHead(st, b.headR)}</g>`;
   if (o.mace) out += mace(j.fh, pose === POSES.fly ? -10 : pose === POSES.lift ? 200 : 20, b.headR * 1.1);
   const s = o.s ?? 1;
   const f = o.facing ?? 1;

@@ -22,8 +22,9 @@ export type ResultData = {
   medal: Medal;
   newBest: boolean;
   streak: number;
-  /** null when the run could not be uploaded (saved locally) */
+  /** null when the run could not be uploaded (saved locally) or was rejected */
   server: SubmitOk | null;
+  status: 'ok' | 'offline' | 'rejected';
   /** jai % before this run (for the meter animation) */
   jaiBefore: number;
   jaiAfter: number;
@@ -64,7 +65,6 @@ const lbRow = (e: LbEntry, i: number) =>
 export const renderResult = (d: ResultData, a: ResultActions): { el: HTMLElement; play(): Promise<void> } => {
   const ch = chapter(d.day);
   const s = d.server;
-  const myMs = s ? s.ms : Math.round((d.ticks * 1000) / 60);
   const role = roleFor(d.day);
 
   // ---------------- header: painted chapter art in a gold frame
@@ -148,9 +148,15 @@ export const renderResult = (d: ResultData, a: ResultActions): { el: HTMLElement
     armyLeft = h(
       'div',
       { class: 'rc-rankcol rc-offline' },
-      h('div', { class: 'rc-offline-ico', 'aria-hidden': 'true' }, '☁'),
-      h('p', { class: 'rc-offline-title' }, 'Time saved locally — will sync'),
-      h('p', { class: 'rc-offline-sub' }, 'Your climb is safe on this device. Rank and the army appear once you are back online.'),
+      h('div', { class: 'rc-offline-ico', 'aria-hidden': 'true' }, d.status === 'rejected' ? '✧' : '☁'),
+      h('p', { class: 'rc-offline-title' }, d.status === 'rejected' ? 'This climb could not be verified' : 'Time saved locally — will sync'),
+      h(
+        'p',
+        { class: 'rc-offline-sub' },
+        d.status === 'rejected'
+          ? 'Every time on the board is re-checked by the server. Leap again to join the ranks!'
+          : 'Your climb is safe on this device. Rank and the army appear once you are back online.',
+      ),
     );
   }
   const mapBox = h('div', { class: 'fallmap-box' });

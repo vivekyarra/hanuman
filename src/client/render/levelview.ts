@@ -3,9 +3,10 @@ import * as Phaser from 'phaser';
 import { enemyPos, hazardOn, hazardWarn, platPos, VIEW_W, type Compiled, type SimState, type Strike } from '../../shared/sim/engine';
 import type { AmbushTrap, Theme } from '../../shared/types';
 import type { Particles } from './fx';
-import { addTex, CREAM, ink, INK, makeCanvas, rgba, rng, swirl } from './paint';
+import { addTex, ink, INK, makeCanvas, rgba, rng, swirl } from './paint';
 import { RES } from './res';
 import type { Stage } from './stage';
+import { decoTex } from './decos';
 import { blockTex, hazardTex, platTex, ribbonTex } from './tiles';
 
 type Ent = { y0: number; y1: number; objs: Phaser.GameObjects.Components.Visible[] };
@@ -266,10 +267,12 @@ export class LevelView {
         this.hints.push({ o, x: t.x, y: t.y });
         this.ent(t.y - 3, t.y + 3, o);
       } else if (t.k === 'deco') {
-        const map: Record<string, string> = { lotus: 'mote_lotus', herb: 'mote_herb', flame: 'flame0', lamp: 'flame0', shrine: 'shrine', temple: 'shrine', rock: 'boulder', boulder: 'boulder', cloud: 'p_puff', gate: 'gate', bird: 'crow1', ornament: 'mote_ornament', sun: 'mote_sun' };
-        const key = map[t.kind] ?? 'p_puff';
-        const o = this.img(t.x * U, -t.y * U, key).setScale((t.s ?? 1) * (key === 'p_puff' ? (U * 1.6) / 48 : 1)).setAlpha(0.85);
-        this.ent(t.y - 2, t.y + 2, o);
+        const d = decoTex(this.scene, T, t.kind);
+        const sc = t.s ?? 1;
+        const objs: Phaser.GameObjects.Components.Visible[] = [];
+        if (d.glow) objs.push(this.img(t.x * U, -(t.y + 0.6 * sc) * U, 'glow').setBlendMode(ADD).setTint(d.glow).setScale((U * 2.6 * sc) / 128).setAlpha(0.55));
+        objs.push(this.img(t.x * U, -t.y * U, d.key).setOrigin(d.ox, d.oy).setScale(sc));
+        this.ent(t.y - 3 * sc, t.y + 3 * sc, ...objs);
       }
     }
     // rising doom
@@ -440,7 +443,7 @@ export class LevelView {
         ox = Math.sin(this.t * 60) * U * 0.04 * k * (this.opts.reducedMotion ? 0.3 : 1);
         alpha = pv.type === 'dissolve' ? 1 - k * 0.7 : 1;
       } else if (t < 0) {
-        alpha = t > -20 ? (20 + t) / 20 : 0; // fades back in near the end of respawn
+        // broken: fades back in during the last 20 ticks before it returns
         alpha = -t < 20 ? 1 - -t / 20 : 0;
       }
       if (this.c.level.shimmer) alpha *= 0.55 + 0.45 * Math.abs(Math.sin(this.t * 0.9 + pv.i));
@@ -695,4 +698,3 @@ export class LevelView {
   }
 }
 
-export const CREAM_TXT = CREAM;

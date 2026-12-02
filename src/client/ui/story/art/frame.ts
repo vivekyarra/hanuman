@@ -24,7 +24,7 @@ const band = (x0: number, x1: number, y: number, size: number, petal: string) =>
 };
 
 /** ornate Pattachitra border around (0,0)-(w,h). Content should be drawn first. */
-export const frame = (d: Defs, w: number, h: number, o: { size?: number; color?: string; petal?: string } = {}) => {
+export const frame = (_d: Defs, w: number, h: number, o: { size?: number; color?: string; petal?: string } = {}) => {
   const s = o.size ?? 11;
   const color = o.color ?? C.verm;
   const petal = o.petal ?? C.turm;

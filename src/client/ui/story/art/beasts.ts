@@ -83,7 +83,7 @@ export const airavata = (d: Defs, x: number, y: number, s: number, o: { rider?: 
   if (o.rider !== false) {
     rider += `<path d="M-30 -88Q-10 -98 14 -90L12 -84Q-10 -90 -28 -82Z" fill="${C.gold}" ${ink(2)}/>`; // howdah seat
     rider += noble(d, 'indra', { x: -8, y: -86, s: 0.62, pose: 'bless' });
-    rider += o.vajraUp === false ? '' : vajra(d, 6, -150, 0.7, 20);
+    rider += o.vajraUp === false ? '' : vajra(d, 4, -142, 0.5, 20);
   }
   const f = o.facing ?? 1;
   return `<g transform="translate(${n(x)} ${n(y)}) scale(${n(s * f)} ${n(s)})">${e}${rider}</g>`;

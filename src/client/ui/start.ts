@@ -87,18 +87,13 @@ export const renderStart = (o: StartOpts): HTMLElement => {
     aria: o.playable ? `Leap — play Day ${day}` : 'Open the story map',
   });
 
-  const invasion = init.openClimbs.find((c) => c.day === day);
+  const invasion = init.openClimbs.find((c) => c.day === day && c.name !== init.user.name);
   const invadeBox = invasion
     ? h(
         'div',
         { class: 'invade-offer' },
-        h('p', { class: 'invade-text' }, h('span', { class: 'bolt' }, '⚡'), h('b', null, uName(invasion.name)), ' is climbing now'),
-        h(
-          'div',
-          { class: 'invade-btns' },
-          btn('Play as Hanuman', () => o.onLeap(day), { kind: 'paper', size: 'sm' }),
-          btn(`Become ${role.name}`, () => o.onInvade(invasion), { kind: 'indigo', size: 'sm', icon: roleIconSvg(role.icon, 22) }),
-        ),
+        h('p', { class: 'invade-text' }, h('span', { class: 'bolt', 'aria-hidden': 'true' }, '⚡'), h('b', null, uName(invasion.name)), ' is climbing now'),
+        btn(`Become ${role.name}`, () => o.onInvade(invasion), { kind: 'gold', size: 'sm', icon: roleIconSvg(role.icon, 24), cls: 'invade-go' }),
       )
     : null;
 
@@ -106,7 +101,7 @@ export const renderStart = (o: StartOpts): HTMLElement => {
     'div',
     { class: 'start-row' },
     btn('Story Map', () => o.onMap(), { kind: 'paper', size: 'sm', icon: mapSvg(22) }),
-    btn(`Become ${role.name}`, () => o.onEnemy(), { kind: 'indigo', size: 'sm', icon: roleIconSvg(role.icon, 22) }),
+    invadeBox ? null : btn(`Become ${role.name}`, () => o.onEnemy(), { kind: 'indigo', size: 'sm', icon: roleIconSvg(role.icon, 24), cls: 'become' }),
   );
 
   const todayLink =
@@ -120,6 +115,7 @@ export const renderStart = (o: StartOpts): HTMLElement => {
     h('div', { class: 'crest', html: lotusCrest(110) }),
     h('div', { class: 'chap-kicker' }, h('span', { class: 'chap-emblem', html: emblemSvg(ch.emblem, 26) }), `Chapter ${day} · Act ${roman(ch.act)}`),
     h('h2', { class: 'chap-title' }, ch.title),
+    h('p', { class: 'chap-date' }, `Day ${day} of 30 · ${chapterDate(day, init.seasonStart)}`),
     h('p', { class: 'chap-teaser' }, ch.teaser),
     statsLine,
     climbed,

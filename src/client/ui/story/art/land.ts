@@ -21,7 +21,7 @@ const peakPts = (r: RNG, p: Peak, base: number): Pt[] => {
 };
 
 /** striped folk mountains, drawn back to front in the given order */
-export const mountains = (d: Defs, seed: number, base: number, peaks: readonly Peak[], o: MtnOpts) => {
+export const mountains = (_d: Defs, seed: number, base: number, peaks: readonly Peak[], o: MtnOpts) => {
   const r = rng(seed);
   const ext = o.ext ?? 700;
   let out = '';
@@ -59,7 +59,7 @@ export const mountains = (d: Defs, seed: number, base: number, peaks: readonly P
 };
 
 /** soft rolling hills with a patterned fill */
-export const hills = (d: Defs, seed: number, base: number, amp: number, fill: string, o: { line?: string; w?: number; ext?: number; lumps?: number } = {}) => {
+export const hills = (_d: Defs, seed: number, base: number, amp: number, fill: string, o: { line?: string; w?: number; ext?: number; lumps?: number } = {}) => {
   const r = rng(seed);
   const count = o.lumps ?? 5;
   const pts: Pt[] = [[-30, base]];

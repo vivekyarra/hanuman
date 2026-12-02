@@ -98,6 +98,11 @@ export class Particles {
     }
   }
 
+  /** Draw particles above everything else in their layer. */
+  toTop(layer: Phaser.GameObjects.Layer) {
+    for (const p of this.pool) layer.bringToTop(p.o);
+  }
+
   clear() {
     for (const p of this.pool) {
       p.alive = false;

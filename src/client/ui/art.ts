@@ -104,34 +104,50 @@ export const installArtVars = (root: HTMLElement) => {
 
 // ------------------------------------------------------------------ ornaments
 
-/** Rotating sun-mandala used behind titles and medals. */
+/** Rotating sun-mandala used behind titles and medals: fine rays, a lotus
+ *  ring, pearl ring and dotted inner rings — drawn like temple-ceiling paint. */
 export const mandala = (size = 300, color: string = C.gold) => {
   const c = 150;
-  let rings = '';
-  for (let i = 0; i < 24; i++) {
-    const a = (i / 24) * Math.PI * 2;
-    const [x1, y1] = polar(c, c, 96, a - 0.09);
-    const [x2, y2] = polar(c, c, 146, a);
-    const [x3, y3] = polar(c, c, 96, a + 0.09);
-    rings += `<path d='M${x1} ${y1}L${x2} ${y2}L${x3} ${y3}Z'/>`;
+  const gid = nid('md');
+  let rays = '';
+  for (let i = 0; i < 48; i++) {
+    const a = (i / 48) * Math.PI * 2;
+    const long = i % 2 === 0;
+    const [x1, y1] = polar(c, c, 112, a - 0.028);
+    const [x2, y2] = polar(c, c, long ? 149 : 134, a);
+    const [x3, y3] = polar(c, c, 112, a + 0.028);
+    rays += `<path d='M${x1} ${y1}L${x2} ${y2}L${x3} ${y3}Z'/>`;
   }
-  let petals = '';
+  const petal = (r1: number, r2: number, w: number, a: number) => {
+    const [bx, by] = polar(c, c, r1, a);
+    const [tx, ty] = polar(c, c, r2, a);
+    const [lx, ly] = polar(c, c, (r1 + r2) / 2, a - w);
+    const [rx, ry] = polar(c, c, (r1 + r2) / 2, a + w);
+    return `<path d='M${bx} ${by}Q${lx} ${ly} ${tx} ${ty}Q${rx} ${ry} ${bx} ${by}Z'/>`;
+  };
+  let outer = '';
+  let inner = '';
   for (let i = 0; i < 16; i++) {
     const a = (i / 16) * Math.PI * 2;
-    const [x, y] = polar(c, c, 80, a);
-    petals += `<ellipse cx='${x}' cy='${y}' rx='9' ry='17' transform='rotate(${pt((a * 180) / Math.PI + 90)} ${x} ${y})'/>`;
+    outer += petal(70, 108, 0.2, a);
+    inner += petal(72, 96, 0.1, a);
   }
-  let dots = '';
-  for (let i = 0; i < 36; i++) {
-    const [x, y] = polar(c, c, 104, (i / 36) * Math.PI * 2);
-    dots += `<circle cx='${x}' cy='${y}' r='2.2'/>`;
+  let pearls = '';
+  for (let i = 0; i < 40; i++) {
+    const [x, y] = polar(c, c, 113, (i / 40) * Math.PI * 2);
+    pearls += `<circle cx='${x}' cy='${y}' r='2'/>`;
   }
+  let small = '';
+  for (let i = 0; i < 12; i++) small += petal(36, 60, 0.26, (i / 12) * Math.PI * 2 + 0.26);
   return `<svg viewBox='0 0 300 300' width='${size}' height='${size}' aria-hidden='true' class='mandala'>
-  <g fill='${color}' opacity='.55'>${rings}</g>
-  <circle cx='150' cy='150' r='100' fill='none' stroke='${color}' stroke-width='2' opacity='.7'/>
-  <g fill='${color}' opacity='.5'>${dots}</g>
-  <g fill='none' stroke='${color}' stroke-width='2.2' opacity='.75'>${petals}</g>
-  <circle cx='150' cy='150' r='62' fill='none' stroke='${color}' stroke-width='1.5' stroke-dasharray='3 5' opacity='.7'/></svg>`;
+  <defs><radialGradient id='${gid}'><stop offset='.3' stop-color='${color}' stop-opacity='.0'/><stop offset='.75' stop-color='${color}' stop-opacity='.55'/><stop offset='1' stop-color='${color}' stop-opacity='0'/></radialGradient></defs>
+  <g fill='url(#${gid})'>${rays}</g>
+  <g fill='${color}' fill-opacity='.14' stroke='${color}' stroke-opacity='.7' stroke-width='1.4'>${outer}</g>
+  <g fill='none' stroke='${color}' stroke-opacity='.5' stroke-width='1'>${inner}</g>
+  <g fill='${color}' opacity='.65'>${pearls}</g>
+  <circle cx='150' cy='150' r='118' fill='none' stroke='${color}' stroke-opacity='.45' stroke-width='1.2'/>
+  <circle cx='150' cy='150' r='66' fill='none' stroke='${color}' stroke-opacity='.6' stroke-width='1.2' stroke-dasharray='2 4'/>
+  <g fill='${color}' fill-opacity='.12' stroke='${color}' stroke-opacity='.55' stroke-width='1'>${small}</g></svg>`;
 };
 
 /** Lotus crest (sits on top of cards). */
