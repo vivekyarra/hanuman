@@ -1,0 +1,133 @@
+// Start screen (expanded view): title lockup over the Phaser backdrop, today's
+// chapter, live stats, one big LEAP. Optional live-invasion offer.
+import type { InitResponse, OpenClimb } from '../../shared/api';
+import { formatTime } from '../../shared/sim/engine';
+import { chapter, unlockDate } from '../../shared/story';
+import { emblemSvg, gearSvg, lotusCrest, mandala, mapSvg, roleIconSvg, soundSvg } from './art';
+import { h, uName } from './dom';
+import { btn, rankBadge, streakBadge } from './kit';
+import { roleFor } from './roles';
+
+export type StartOpts = {
+  init: InitResponse;
+  day: number;
+  /** today's playable chapter if this post is older */
+  todayPlayable: number | null;
+  playable: boolean;
+  muted: boolean;
+  onLeap(day: number): void;
+  onMap(): void;
+  onEnemy(): void;
+  onInvade(c: OpenClimb): void;
+  onSettings(): void;
+  onMute(muted: boolean): void;
+};
+
+const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+export const chapterDate = (day: number, seasonStart: string) => {
+  const d = new Date(unlockDate(day, seasonStart));
+  return `${DOW[d.getUTCDay()]}, ${MON[d.getUTCMonth()]} ${d.getUTCDate()}`;
+};
+
+const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
+export const roman = (n: number) => ROMAN[n] ?? String(n);
+
+export const renderStart = (o: StartOpts): HTMLElement => {
+  const { init, day } = o;
+  const ch = chapter(day);
+  const stats = day === init.todayDay ? init.today : init.postStats;
+  const role = roleFor(day);
+  const jai = Math.max(0, Math.min(100, Math.round(stats.jaiPct)));
+
+  let muted = o.muted;
+  const soundBtn = btn('', () => {
+    muted = !muted;
+    const ico = soundBtn.querySelector('.btn-ico');
+    if (ico) ico.innerHTML = soundSvg(!muted);
+    soundBtn.setAttribute('aria-label', muted ? 'Sound off' : 'Sound on');
+    o.onMute(muted);
+  }, { kind: 'icon', icon: soundSvg(!muted), aria: muted ? 'Sound off' : 'Sound on' });
+
+  const top = h(
+    'div',
+    { class: 'start-top' },
+    h('div', { class: 'start-badges' }, rankBadge(init.rankTitle), streakBadge(init.streak)),
+    h('div', { class: 'start-icons' }, soundBtn, btn('', () => o.onSettings(), { kind: 'icon', icon: gearSvg(), aria: 'Settings' })),
+  );
+
+  const lockup = h(
+    'div',
+    { class: 'lockup' },
+    h('div', { class: 'lockup-mandala', html: mandala(340) }),
+    h('div', { class: 'lockup-kicker' }, `Day ${day} of 30 · ${chapterDate(day, init.seasonStart)}`),
+    h('h1', { class: 'lockup-title' }, h('span', { class: 'lt-han' }, 'HANUMAN'), h('span', { class: 'lt-leap' }, h('i', null, '❖'), 'THE LEAP', h('i', null, '❖'))),
+  );
+
+  const statsLine = h(
+    'p',
+    { class: 'stats-line' },
+    h('span', { class: 'live-dot', 'aria-hidden': 'true' }),
+    h('b', null, String(stats.liveNow)),
+    ' climbing now · ',
+    h('b', null, String(stats.players)),
+    ' climbed today · Jai ',
+    h('b', null, `${jai}%`),
+  );
+
+  const climbed = init.climbed && day === init.postDay
+    ? h('p', { class: 'climbed-line' }, '✓ You climbed today · ', h('b', null, formatTime(Math.round((init.climbed.ms * 60) / 1000))), ` · rank #${init.climbed.rank}`)
+    : null;
+
+  const leap = btn(h('span', { class: 'leap-label' }, o.playable ? (init.climbed && day === init.postDay ? 'LEAP AGAIN' : 'LEAP') : 'STORY MAP'), () => (o.playable ? o.onLeap(day) : o.onMap()), {
+    kind: 'primary',
+    size: 'xl',
+    cls: 'leap-btn',
+    aria: o.playable ? `Leap — play Day ${day}` : 'Open the story map',
+  });
+
+  const invasion = init.openClimbs.find((c) => c.day === day);
+  const invadeBox = invasion
+    ? h(
+        'div',
+        { class: 'invade-offer' },
+        h('p', { class: 'invade-text' }, h('span', { class: 'bolt' }, '⚡'), h('b', null, uName(invasion.name)), ' is climbing now'),
+        h(
+          'div',
+          { class: 'invade-btns' },
+          btn('Play as Hanuman', () => o.onLeap(day), { kind: 'paper', size: 'sm' }),
+          btn(`Become ${role.name}`, () => o.onInvade(invasion), { kind: 'indigo', size: 'sm', icon: roleIconSvg(role.icon, 22) }),
+        ),
+      )
+    : null;
+
+  const row = h(
+    'div',
+    { class: 'start-row' },
+    btn('Story Map', () => o.onMap(), { kind: 'paper', size: 'sm', icon: mapSvg(22) }),
+    btn(`Become ${role.name}`, () => o.onEnemy(), { kind: 'indigo', size: 'sm', icon: roleIconSvg(role.icon, 22) }),
+  );
+
+  const todayLink =
+    o.todayPlayable !== null && o.todayPlayable !== day
+      ? btn(`Play today's chapter · Day ${o.todayPlayable} →`, () => o.onLeap(o.todayPlayable ?? day), { kind: 'link', cls: 'today-link' })
+      : null;
+
+  const card = h(
+    'div',
+    { class: 'start-card paper framed' },
+    h('div', { class: 'crest', html: lotusCrest(110) }),
+    h('div', { class: 'chap-kicker' }, h('span', { class: 'chap-emblem', html: emblemSvg(ch.emblem, 26) }), `Chapter ${day} · Act ${roman(ch.act)}`),
+    h('h2', { class: 'chap-title' }, ch.title),
+    h('p', { class: 'chap-teaser' }, ch.teaser),
+    statsLine,
+    climbed,
+    leap,
+    invadeBox,
+    row,
+    todayLink,
+  );
+
+  return h('section', { class: 'screen start', 'aria-label': 'Start' }, top, lockup, card);
+};

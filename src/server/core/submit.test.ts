@@ -15,7 +15,6 @@ const sol = loadSolution(1);
 const realBody = () => ({ day: 1, inputs: sol.inputs, claimedTick: sol.finishTick, falls: sol.falls, motes: sol.motes });
 
 const okOf = (r: SubmitResponse): SubmitOk => {
-  assert.equal(r.ok, true, r.ok ? '' : r.reason);
   if (!r.ok) throw new Error(r.reason);
   return r;
 };

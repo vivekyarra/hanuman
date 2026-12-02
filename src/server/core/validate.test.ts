@@ -4,10 +4,12 @@ import { PHYS, ticksToMs } from '../../shared/sim/engine';
 import { LEVELS } from '../../shared/levels/index';
 import { parseSubmit, strikesWithinRecorded, verifyRun } from './validate';
 import { loadSolution } from './testkit';
+import type { InputEvent } from '../../shared/types';
 
 const sol = loadSolution(1);
 const level = LEVELS[1]!;
-const good = () => ({ day: 1, inputs: sol.inputs.map((i) => [...i]), claimedTick: sol.finishTick, falls: sol.falls, motes: sol.motes });
+const flip = (d: 0 | 1): 0 | 1 => (d === 0 ? 1 : 0);
+const good = () => ({ day: 1, inputs: sol.inputs.map((i): InputEvent => [i[0], i[1]]), claimedTick: sol.finishTick, falls: sol.falls, motes: sol.motes });
 
 const check = (body: unknown) => {
   const p = parseSubmit(body);
@@ -40,7 +42,7 @@ test('rejects tampered logs', () => {
   let rejected = 0;
   for (let i = 2; i < 40; i += 3) {
     const b = good();
-    b.inputs.splice(i, 0, [b.inputs[i]![0] + 9, 1 - b.inputs[i]![1]]);
+    b.inputs.splice(i, 0, [b.inputs[i]![0] + 9, flip(b.inputs[i]![1])]);
     if (!check(b).ok) rejected++;
   }
   assert.ok(rejected > 5, `extra inputs should break most runs (rejected ${rejected})`);
@@ -48,7 +50,7 @@ test('rejects tampered logs', () => {
   c.inputs = c.inputs.slice(0, 20); // truncated: never finishes
   assert.equal(check(c).ok, false);
   const d = good();
-  d.inputs[3] = [d.inputs[3]![0], 1 - d.inputs[3]![1]]; // flipped direction
+  d.inputs[3] = [d.inputs[3]![0], flip(d.inputs[3]![1])]; // flipped direction
   assert.equal(check(d).ok, false);
 });
 

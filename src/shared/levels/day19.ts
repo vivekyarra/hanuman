@@ -43,6 +43,7 @@ const t: Tile[] = [
   { k: 'plat', x: 4.8, y: 54.2, w: 3, type: 'moving', move: { dx: -2, dy: 0, period: 200, phase: 60 } },
   { k: 'plat', x: 5.2, y: 56.6, w: 3, type: 'cloud' },
   { k: 'mote', x: 7, y: 57.6 },
+  { k: 'shrine', x: 6.6, y: 56.6 },
   { k: 'plat', x: 1, y: 59, w: 3, type: 'dissolve' },
   { k: 'mote', x: 7, y: 61.5 },
   { k: 'enemy', x: 4.5, y: 62, type: 'bird', path: [8, 1], period: 260, phase: 80 },
@@ -50,7 +51,6 @@ const t: Tile[] = [
   { k: 'mote', x: 5.6, y: 62.4 },
   { k: 'plat', x: 0.6, y: 63.8, w: 3, type: 'cloud' },
   { k: 'plat', x: 4.6, y: 66.2, w: 3, type: 'moving', move: { dx: 2.4, dy: 0, period: 220 } },
-  { k: 'shrine', x: 5.2, y: 66.2 },
 
   // ---- 4. The great gale (70-104): a mighty current, chained leaps
   { k: 'wind', x: 0, y: 71, w: 9, h: 32, fx: 0, fy: 19 },
@@ -58,6 +58,7 @@ const t: Tile[] = [
   { k: 'plat', x: 1, y: 69.2, w: 3.4, type: 'cloud' },
   { k: 'plat', x: 5.2, y: 75.2, w: 3.4, type: 'cloud' },
   { k: 'mote', x: 2, y: 78.2 },
+  { k: 'shrine', x: 6.4, y: 75.2 },
   { k: 'plat', x: 1, y: 81.2, w: 3.4, type: 'cloud' },
   { k: 'mote', x: 7, y: 84.7 },
   { k: 'plat', x: 5.2, y: 87.2, w: 3.4, type: 'dissolve' },

@@ -8,7 +8,6 @@ import { K } from './util';
 
 const start = async (w: World, uid: string, name: string, extra: Record<string, unknown> = {}) => {
   const r = await startClimb(w.as(uid, { name }), { day: 1, ...extra });
-  assert.equal(r.ok, true);
   if (!r.ok) throw new Error(r.reason);
   return r;
 };
