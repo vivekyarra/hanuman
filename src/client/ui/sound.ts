@@ -1,5 +1,5 @@
 // Safe facade over the synth (audio/synth.ts). UI never crashes on audio.
-import { audio } from '../audio/synth';
+import { audio, type SfxName } from '../audio/synth';
 import { prefs } from './prefs';
 
 type Mood = Parameters<typeof audio.music>[0];
@@ -17,7 +17,7 @@ export const sfx = {
       /* no audio */
     }
   },
-  play(name: string) {
+  play(name: SfxName) {
     try {
       audio.play(name);
     } catch {

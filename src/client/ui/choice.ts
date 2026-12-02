@@ -43,7 +43,7 @@ export const renderChoice = (level: Level, onDone: (r: ChoiceResult) => void): H
       const ok = i === correct;
       b.classList.add(ok ? 'right' : 'wrong');
       opts.classList.add('decided');
-      sfx.play(ok ? 'medal' : 'tick');
+      sfx.play(ok ? 'medal' : 'sealDull');
       feedback.innerHTML = '';
       if (ok) {
         const r = b.getBoundingClientRect();

@@ -19,9 +19,9 @@ export type Pose = {
 
 export const POSES = {
   stand: { torso: 3, head: 0, fa: [14, 22], ba: [-12, -4], fl: [6, -2], bl: [-6, 2], tail: [-100, 34] },
-  gaze: { torso: -6, head: -26, fa: [140, 168], ba: [-18, -6], fl: [8, 0], bl: [-10, 2], tail: [-110, 38] },
+  gaze: { torso: -6, head: -24, fa: [118, 138], ba: [-18, -6], fl: [8, 0], bl: [-10, 2], tail: [-110, 38] },
   crouch: { torso: 32, head: -30, fa: [60, 20], ba: [40, 10], fl: [95, -10], bl: [70, -30], tail: [-120, 40] },
-  leap: { torso: 38, head: -22, fa: [158, 172], ba: [128, 150], fl: [-24, -62], bl: [-52, -92], tail: [-112, -30], root: 'hip' },
+  leap: { torso: 52, head: -34, fa: [140, 150], ba: [118, 132], fl: [-50, -70], bl: [-78, -100], tail: [-120, -34], root: 'hip' },
   soar: { torso: 18, head: -14, fa: [170, 178], ba: [150, 170], fl: [-6, -30], bl: [-24, -50], tail: [-140, -40], root: 'hip' },
   fall: { torso: 150, head: 30, fa: [212, 250], ba: [150, 110], fl: [168, 130], bl: [-168, -130], tail: [30, 50], root: 'hip' },
   sit: { torso: 2, head: 0, fa: [20, 70], ba: [10, 60], fl: [84, 4], bl: [78, 10], tail: [-90, 40] },
@@ -47,7 +47,7 @@ export type PoseName = keyof typeof POSES;
 type Bones = { torso: number; neck: number; ua: number; fa: number; th: number; sh: number; headR: number; arm: number; leg: number; torsoW: number; tail: number; tailSeg: number };
 
 const BONES = {
-  child: { torso: 15, neck: 3, ua: 9, fa: 8, th: 9, sh: 9, headR: 13, arm: 7, leg: 9, torsoW: 22, tail: 6, tailSeg: 9 },
+  child: { torso: 16, neck: 3, ua: 9, fa: 8, th: 9, sh: 9, headR: 12.5, arm: 6, leg: 7.5, torsoW: 21, tail: 6, tailSeg: 9 },
   adult: { torso: 30, neck: 4, ua: 17, fa: 16, th: 19, sh: 19, headR: 13, arm: 10, leg: 12, torsoW: 28, tail: 6, tailSeg: 12 },
   human: { torso: 34, neck: 5, ua: 19, fa: 18, th: 25, sh: 25, headR: 8.5, arm: 7, leg: 9, torsoW: 20, tail: 0, tailSeg: 0 },
 } as const satisfies Record<string, Bones>;
@@ -267,15 +267,13 @@ export const vanara = (d: Defs, kind: VanaraKind, o: FigOpts) => {
     `<path d="M${n(-tw * 0.5)} ${n(clothTop)}Q${n(0)} ${n(clothTop - 3)} ${n(tw * 0.58)} ${n(clothTop)}L${n(tw * 0.6)} ${n(L * 0.28)}Q${n(tw * 0.1)} ${n(L * 0.16)} ${n(-tw * 0.52)} ${n(L * 0.3)}Z" fill="${d.flowers(st.cloth, st.cloth2, C.cream, 9)}" ${ink(2.2)}/>` +
     `<path d="M${n(-tw * 0.5)} ${n(clothTop)}Q${n(0)} ${n(clothTop - 3)} ${n(tw * 0.58)} ${n(clothTop)}" fill="none" stroke="${C.ink}" stroke-width="${n(b.arm * 0.6 + 2)}"/>` +
     `<path d="M${n(-tw * 0.5)} ${n(clothTop)}Q${n(0)} ${n(clothTop - 3)} ${n(tw * 0.58)} ${n(clothTop)}" fill="none" stroke="${C.gold}" stroke-width="${n(b.arm * 0.6)}"/>` +
-    `<path d="M${n(-tw * 0.44)} ${n(clothTop + 2)}q${n(-tw * 0.3)} ${n(L * 0.3)} ${n(-tw * 0.1)} ${n(L * 0.55)}" fill="none" stroke="${C.ink}" stroke-width="${n(b.arm * 0.5 + 2)}" stroke-linecap="round"/>` +
-    `<path d="M${n(-tw * 0.44)} ${n(clothTop + 2)}q${n(-tw * 0.3)} ${n(L * 0.3)} ${n(-tw * 0.1)} ${n(L * 0.55)}" fill="none" stroke="${st.cloth2}" stroke-width="${n(b.arm * 0.5)}" stroke-linecap="round"/>`;
+    `<path d="M${n(-tw * 0.44)} ${n(clothTop + 2)}q${n(-tw * 0.2)} ${n(L * 0.2)} ${n(-tw * 0.12)} ${n(L * 0.38)}" fill="none" stroke="${C.ink}" stroke-width="${n(b.arm * 0.36 + 2)}" stroke-linecap="round"/>` +
+    `<path d="M${n(-tw * 0.44)} ${n(clothTop + 2)}q${n(-tw * 0.2)} ${n(L * 0.2)} ${n(-tw * 0.12)} ${n(L * 0.38)}" fill="none" stroke="${st.cloth2}" stroke-width="${n(b.arm * 0.36)}" stroke-linecap="round"/>`;
   const tdeg = (Math.atan2(j.neck[1] - j.hip[1], j.neck[0] - j.hip[0]) * 180) / Math.PI + 90;
   out += `<g transform="rotate(${n(tdeg)})">${torso}</g>`;
   // front leg
   out += limb([j.fhip, j.fk, j.ff], b.leg, st.body);
   out += foot(j.fk, j.ff, b.leg, st.body);
-  // anklets
-  out += `<circle cx="${n(j.ff[0])}" cy="${n(j.ff[1])}" r="${n(b.leg * 0.55)}" fill="none" stroke="${C.gold}" stroke-width="2" opacity="0.9"/>`;
   // head
   out += `<g transform="translate(${n(j.head[0])} ${n(j.head[1])}) rotate(${n(j.headDeg * 0.6)})">${vanaraHead(st, b.headR)}</g>`;
   // front arm + armlet + mace

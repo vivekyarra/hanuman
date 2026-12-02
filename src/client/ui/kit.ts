@@ -21,7 +21,7 @@ export const btn = (
   b.addEventListener('click', (e) => {
     if (b.disabled) return;
     sfx.unlock();
-    sfx.play(kind === 'link' ? 'tick' : 'tap');
+    sfx.play('tap');
     press(b);
     onClick(e, b);
   });
@@ -33,7 +33,7 @@ export const toggle = (label: string, hint: string, value: boolean, onChange: (v
   const input = h('input', { type: 'checkbox', id, role: 'switch', class: 'tg-input' });
   input.checked = value;
   input.addEventListener('change', () => {
-    sfx.play('tick');
+    sfx.play('tap');
     onChange(input.checked);
   });
   return h(

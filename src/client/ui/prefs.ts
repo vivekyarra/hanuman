@@ -3,7 +3,7 @@
 import type { MyBest } from '../../shared/api';
 
 const K = {
-  muted: 'hl:muted',
+  muted: 'hl.muted', // shared with audio/engine.ts
   peace: 'hl:peace',
   calm: 'hl:calm',
   seen: 'hl:seen',

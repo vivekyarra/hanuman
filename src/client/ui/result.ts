@@ -208,7 +208,7 @@ export const renderResult = (d: ResultData, a: ResultActions): { el: HTMLElement
     if (d.medal === 'gold' || d.newBest) {
       const r = medalEl.getBoundingClientRect();
       petalBurst(r.left + r.width / 2, r.top + r.height / 2, d.medal === 'gold' && d.newBest ? 64 : 44);
-      sfx.play('fanfare');
+      sfx.play('finish');
     }
     ribbon?.classList.add('in');
     flame.classList.add('pop');
