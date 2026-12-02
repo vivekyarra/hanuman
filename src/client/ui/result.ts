@@ -5,7 +5,7 @@ import type { Level } from '../../shared/types';
 import { formatTime } from '../../shared/sim/engine';
 import { chapter } from '../../shared/story';
 import { conchSvg, flagSvg, flameSvg, joinSvg, mapSvg, medalSvg, shareSvg, swordsSvg } from './art';
-import { chapterArt } from './chapter';
+import { chapterArt, fillArt } from './chapter';
 import { h, sleep, uName } from './dom';
 import { fallMapSvg } from './fallmap';
 import { countUp, flyText, isReduced, petalBurst } from './fx';
@@ -72,10 +72,12 @@ export const renderResult = (d: ResultData, a: ResultActions): { el: HTMLElement
   const invBadge = d.invader
     ? h('div', { class: 'rc-invaded', title: `Invaded by ${uName(d.invader)}` }, h('span', { html: swordsSvg(18) }), 'Survived an invader')
     : null;
+  const artEl = h('div', { class: 'rc-art', html: chapterArt(d.day) });
+  fillArt(artEl);
   const head = h(
     'header',
     { class: 'rc-head' },
-    h('div', { class: 'rc-art', html: chapterArt(d.day) }),
+    artEl,
     h('div', { class: 'rc-art-shade' }),
     h('div', { class: 'rc-chapter' }, h('span', { class: 'rc-day' }, `Day ${d.day} · Chapter complete`), h('h2', { class: 'rc-title' }, ch.title)),
     ribbon,

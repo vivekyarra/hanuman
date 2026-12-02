@@ -412,9 +412,17 @@ export class ClimbScene extends Phaser.Scene {
           this.play('strike');
           if (!rm) this.shake = Math.max(this.shake, 10);
           if (this.time0 - this.lastStrikeFlash > 0.34) {
+            // ≤ 3 flashes/s. Only the thunderbolt lights the sky; other foes get a soft tint.
             this.lastStrikeFlash = this.time0;
-            this.hud.flashScreen(0xfff6d0, rm ? 0.15 : 0.5, 0.18);
-            this.bd.lightning(1);
+            const kind = this.session.c.level.boss?.kind ?? 'vajra';
+            const bolt = kind === 'vajra' || this.session.s.strikes.some((k) => k.human);
+            if (bolt) {
+              this.hud.flashScreen(0xfff6d0, rm ? 0.15 : 0.5, 0.18);
+              this.bd.lightning(1);
+            } else {
+              const tint = kind === 'shadow' ? 0x1a0828 : kind === 'serpent' ? 0x3aa86a : kind === 'lankini' ? 0xd8462a : 0xffd060;
+              this.hud.flashScreen(tint, rm ? 0.08 : kind === 'shadow' ? 0.35 : 0.22, 0.22);
+            }
           }
           break;
         case 'drain':

@@ -103,6 +103,9 @@ export type LevelViewOpts = {
   onMote?: (wx: number, wy: number) => void;
 };
 
+
+/** Telegraph lane colour per scripted foe (human strikes are always crimson). */
+const LANE_TINT: Record<string, number> = { vajra: 0xfff0b0, serpent: 0x7affb0, lankini: 0xff8a4a, indrajit: 0xffd84a, shadow: 0xa060ff };
 export class LevelView {
   private scene: Phaser.Scene;
   private st: Stage;
@@ -643,7 +646,8 @@ export class LevelView {
       const lw = k.x1 - k.x0;
       const prog = Math.max(0, Math.min(1, (tickF - k.start) / k.telegraph));
       const pulse = 0.5 + 0.5 * Math.sin(tickF * (0.25 + prog * 0.5));
-      const col = k.human ? 0xff3a2a : 0xfff0b0;
+      const bk = this.c.level.boss?.kind ?? 'vajra';
+      const col = k.human ? 0xff3a2a : (LANE_TINT[bk] ?? 0xfff0b0);
       v.band
         .setPosition(cx * U, -midY * U)
         .setDisplaySize(lw * U * 1.2, hgt * U)

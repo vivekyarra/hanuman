@@ -14,6 +14,16 @@ const fallbackArt = (day: number) => {
     <path d='M0 190Q100 160 200 186T400 176V220H0Z' fill='${C.ink}' opacity='.55'/></svg>`;
 };
 
+/** Make a painted SVG fill its frame (crop rather than letterbox). */
+export const fillArt = (host: Element) => {
+  const s = host.querySelector('svg');
+  if (s) {
+    s.setAttribute('preserveAspectRatio', 'xMidYMid slice');
+    s.setAttribute('width', '100%');
+    s.setAttribute('height', '100%');
+  }
+};
+
 export const chapterArt = (day: number): string => {
   try {
     const s = paintChapterArt(day);

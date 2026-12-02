@@ -423,7 +423,17 @@ const paintSideCliffs = (g: Ctx, cols: string[], r: () => number, opts: { snow?:
     g.lineTo(x0, BH);
     g.closePath();
     g.save();
-    fillInk(g, body ?? '#8A5226', LW);
+    g.fillStyle = body ?? '#8A5226';
+    g.fill();
+    // ink only the cliff face, never the tile's top/bottom edges (they wrap)
+    g.beginPath();
+    pts.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])));
+    ink(g, LW);
+    g.beginPath();
+    g.moveTo(x0, 0);
+    for (const p of pts) g.lineTo(p[0], p[1]);
+    g.lineTo(x0, BH);
+    g.closePath();
     g.clip();
     // strata bands
     for (let y = 20; y < BH; y += 46 + r() * 30) {
@@ -725,6 +735,8 @@ const paintStarsTile = (g: Ctx, r: () => number) => {
 
 export const themeKey = (theme: Theme, layer: string) => `bg_${theme}_${layer}`;
 
+const FAR_PAD = 12;
+
 /** Paint all parallax textures for a theme (idempotent, ~20–40 ms). */
 export const ensureTheme = (scene: Phaser.Scene, theme: Theme) => {
   if (scene.textures.exists(themeKey(theme, 'far'))) return;
@@ -734,7 +746,10 @@ export const ensureTheme = (scene: Phaser.Scene, theme: Theme) => {
 
   // far: bottom-anchored silhouette
   {
-    const { c, g } = makeCanvas(1024, 512);
+    // 12 px transparent apron on top: keeps the texture non-power-of-two (clamped, no
+    // wrap bleed of the opaque bottom row into the sky) and leaves a clean top edge.
+    const { c, g } = makeCanvas(1024, 512 + FAR_PAD);
+    g.translate(0, FAR_PAD);
     switch (theme) {
       case 'lanka':
         paintCityFar(g, 1024, 512, spec.far, r);

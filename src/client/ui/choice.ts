@@ -2,7 +2,7 @@
 // greeting earns Rama's praise; any other choice gets a gentle lesson.
 import type { Level } from '../../shared/types';
 import { C, lotusCrest } from './art';
-import { chapterArt } from './chapter';
+import { chapterArt, fillArt } from './chapter';
 import { h, sleep } from './dom';
 import { isReduced, petalBurst } from './fx';
 import { btn } from './kit';
@@ -62,13 +62,15 @@ export const renderChoice = (level: Level, onDone: (r: ChoiceResult) => void): H
     opts.append(b);
   });
 
+  const art = h('div', { class: 'ch-art', html: chapterArt(level.day) });
+  fillArt(art);
   return h(
     'section',
     { class: 'screen choice', 'aria-label': 'Choose your words' },
     h(
       'div',
       { class: 'ch-card paper framed' },
-      h('div', { class: 'ch-art', html: chapterArt(level.day) }),
+      art,
       h('div', { class: 'crest', html: lotusCrest(96) }),
       h('p', { class: 'ch-kicker' }, 'Choose your words'),
       h('h2', { class: 'ch-prompt' }, prompt),

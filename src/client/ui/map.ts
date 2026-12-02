@@ -4,7 +4,7 @@ import type { InitResponse, MyBest } from '../../shared/api';
 import { formatTime } from '../../shared/sim/engine';
 import { ACTS, CHAPTERS, formatUnlock, type Chapter } from '../../shared/story';
 import { C, VIGNETTES, backSvg, brushSvg, closeSvg, emblemSvg, lockSvg, medalSvg } from './art';
-import { chapterArt } from './chapter';
+import { chapterArt, fillArt } from './chapter';
 import { h } from './dom';
 import { isReduced } from './fx';
 import { btn, rankBadge, streakBadge } from './kit';
@@ -189,9 +189,12 @@ export const renderMap = (o: MapOpts): { el: HTMLElement; mount(): void; destroy
   let vel = 0;
   let raf = 0;
   let dragMoved = false;
+  // vertical lift so a tapped medallion stays visible above the info card
+  let lift = 0;
+  let liftRaf = 0;
   const clampPos = (p: number) => Math.max(minPos, Math.min(0, p));
   const apply = () => {
-    content.style.transform = `translate3d(${pos}px,0,0)`;
+    content.style.transform = `translate3d(${pos}px,${lift}px,0)`;
     // parallax: vignettes drift a touch slower than the paper
     vignHost.style.transform = `translate3d(${-pos * 0.06}px,0,0)`;
   };
@@ -332,10 +335,12 @@ export const renderMap = (o: MapOpts): { el: HTMLElement; mount(): void; destroy
         : h('p', { class: 'mc-status new' }, ch.day === today ? "✦ Today's chapter" : '✦ Not yet climbed');
       action = btn(b ? 'LEAP AGAIN' : 'LEAP', () => o.onPlay(ch.day), { kind: 'primary', size: 'lg', cls: 'mc-leap' });
     }
+    const artEl = h('div', { class: `mc-art ${st === 'locked' ? 'sepia' : ''}`, html: art });
+    if (st !== 'locked') fillArt(artEl);
     const card = h(
       'div',
       { class: `map-card paper framed st-${st}`, role: 'dialog', 'aria-label': `Day ${ch.day}: ${ch.title}` },
-      h('div', { class: `mc-art ${st === 'locked' ? 'sepia' : ''}`, html: art }),
+      artEl,
       h(
         'div',
         { class: 'mc-text' },
@@ -349,10 +354,41 @@ export const renderMap = (o: MapOpts): { el: HTMLElement; mount(): void; destroy
     );
     cards.append(card);
     cards.classList.add('open');
+    requestAnimationFrame(() => liftFor(ch.day));
+  };
+  const liftTo = (target: number) => {
+    cancelAnimationFrame(liftRaf);
+    const from = lift;
+    if (isReduced() || Math.abs(target - from) < 1) {
+      lift = target;
+      apply();
+      return;
+    }
+    const t0 = performance.now();
+    const step = (now: number) => {
+      const k = Math.min(1, (now - t0) / 360);
+      lift = from + (target - from) * (1 - Math.pow(1 - k, 3));
+      apply();
+      if (k < 1) liftRaf = requestAnimationFrame(step);
+    };
+    liftRaf = requestAnimationFrame(step);
+  };
+  const liftFor = (day: number) => {
+    const node = nodes[day - 1];
+    if (!node) return;
+    const n = node.getBoundingClientRect();
+    const hostTop = cards.getBoundingClientRect().top + 8;
+    const topLimit = top.getBoundingClientRect().bottom + 8;
+    const baseTop = n.top - lift;
+    const baseBottom = n.bottom - lift + 22;
+    // only lift as much as needed, never past the header
+    const need = Math.min(0, hostTop - baseBottom);
+    liftTo(Math.max(need, Math.min(0, topLimit - baseTop)));
   };
   const closeCard = () => {
     cards.classList.remove('open');
     cards.innerHTML = '';
+    liftTo(0);
   };
 
   const top = h(
@@ -396,6 +432,7 @@ export const renderMap = (o: MapOpts): { el: HTMLElement; mount(): void; destroy
     },
     destroy() {
       stopAnim();
+      cancelAnimationFrame(liftRaf);
       window.removeEventListener('resize', onResize);
     },
   };
