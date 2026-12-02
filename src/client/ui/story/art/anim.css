@@ -1,0 +1,49 @@
+/* Painted-art micro-animations (used inside inline SVG strings). */
+.hl-art { display: block; width: 100%; height: 100%; }
+.hl-art .hl-drift, .hl-art .hl-driftR, .hl-art .hl-bob, .hl-art .hl-twinkle, .hl-art .hl-flicker,
+.hl-art .hl-spin, .hl-art .hl-pulse, .hl-art .hl-sway, .hl-art .hl-rain, .hl-art .hl-wave,
+.hl-art .hl-breathe, .hl-art .hl-rise, .hl-art .hl-flash, .hl-art .hl-glint {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation-iteration-count: infinite;
+  animation-timing-function: ease-in-out;
+}
+.hl-art .hl-drift { animation-name: hl-drift; animation-direction: alternate; }
+.hl-art .hl-driftR { animation-name: hl-driftR; animation-direction: alternate; }
+.hl-art .hl-bob { animation-name: hl-bob; animation-direction: alternate; }
+.hl-art .hl-twinkle { animation-name: hl-twinkle; }
+.hl-art .hl-flicker { animation-name: hl-flicker; transform-origin: 50% 100%; animation-timing-function: steps(1, end), ease-in-out; animation-timing-function: ease-in-out; }
+.hl-art .hl-spin { animation-name: hl-spin; animation-timing-function: linear; }
+.hl-art .hl-pulse { animation-name: hl-pulse; }
+.hl-art .hl-breathe { animation-name: hl-breathe; }
+.hl-art .hl-sway { animation-name: hl-sway; transform-origin: 50% 100%; animation-direction: alternate; }
+.hl-art .hl-rain { animation-name: hl-rain; animation-timing-function: linear; }
+.hl-art .hl-wave { animation-name: hl-wave; animation-direction: alternate; }
+.hl-art .hl-rise { animation-name: hl-rise; animation-timing-function: linear; }
+.hl-art .hl-flash { animation-name: hl-flash; animation-timing-function: linear; }
+.hl-art .hl-glint { animation-name: hl-glint; }
+
+@keyframes hl-drift { from { transform: translateX(-10px); } to { transform: translateX(12px); } }
+@keyframes hl-driftR { from { transform: translateX(8px); } to { transform: translateX(-12px); } }
+@keyframes hl-bob { from { transform: translateY(-3px); } to { transform: translateY(3px); } }
+@keyframes hl-twinkle { 0%, 100% { opacity: 0.25; } 50% { opacity: 1; } }
+@keyframes hl-flicker {
+  0%, 100% { transform: scale(1, 1) skewX(0deg); opacity: 1; }
+  25% { transform: scale(0.94, 1.08) skewX(-3deg); }
+  50% { transform: scale(1.04, 0.93) skewX(2deg); opacity: 0.92; }
+  75% { transform: scale(0.97, 1.05) skewX(-1deg); }
+}
+@keyframes hl-spin { to { transform: rotate(360deg); } }
+@keyframes hl-pulse { 0%, 100% { transform: scale(1); opacity: 0.85; } 50% { transform: scale(1.07); opacity: 1; } }
+@keyframes hl-breathe { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+@keyframes hl-sway { from { transform: rotate(-1.6deg); } to { transform: rotate(1.6deg); } }
+@keyframes hl-rain { from { transform: translate(0, -24px); } to { transform: translate(-8px, 24px); } }
+@keyframes hl-wave { from { transform: translateX(-6px); } to { transform: translateX(6px); } }
+@keyframes hl-rise { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: 1; } 100% { transform: translateY(-40px); opacity: 0; } }
+@keyframes hl-flash { 0%, 62%, 70%, 100% { opacity: 0; } 64%, 68% { opacity: 1; } }
+@keyframes hl-glint { 0%, 100% { opacity: 0; } 45%, 55% { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .hl-art * { animation: none !important; }
+}
+.hl-still .hl-art * { animation: none !important; }
