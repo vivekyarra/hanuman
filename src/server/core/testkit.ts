@@ -1,6 +1,6 @@
 // Helpers for tests: reference solution + fake simulation for varied run times.
 import { readFileSync } from 'node:fs';
-import type { InputEvent, RunResult } from '../../shared/types';
+import type { InputEvent } from '../../shared/types';
 import type { SimFn } from './types';
 
 export type Solution = { day: number; finishTick: number; ticks: number; falls: number; motes: number; inputs: InputEvent[] };
@@ -36,7 +36,6 @@ export const fakeReq = (day: number, f: Fake, extra: Record<string, unknown> = {
   ...extra,
 });
 
-export const unusedResult: RunResult = { finished: false, finishTick: -1, ticks: -1, falls: 0, motes: 0, fallYs: [], ambushHits: [] };
 
 export const DAY1_NOON = Date.UTC(2026, 11, 2, 12, 0, 0);
 export const DAY_MS = 86_400_000;

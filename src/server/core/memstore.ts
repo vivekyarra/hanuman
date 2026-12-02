@@ -122,9 +122,10 @@ export class MemStore implements Store {
     return keys.filter((k) => this.live(k) !== undefined).length;
   }
   async incrBy(key: string, value: number) {
-    const cur = await this.get(key);
-    const n = (cur === undefined ? 0 : Number(cur)) + value;
+    // no awaits: must be atomic like Redis INCRBY
     const e = this.live(key);
+    if (e && e.t !== 'str') throw new Error('WRONGTYPE');
+    const n = (e ? Number(e.v) : 0) + value;
     const entry: Entry = { t: 'str', v: String(n) };
     if (e?.exp !== undefined) entry.exp = e.exp;
     this.data.set(key, entry);

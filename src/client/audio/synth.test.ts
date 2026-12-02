@@ -12,10 +12,45 @@ interface AudioLike {
   setIntensity(x: number): void;
 }
 
-const SFX = ['leap', 'land', 'bigLand', 'mote', 'fall', 'respawn', 'grow', 'shrink', 'break', 'shrine', 'finish', 'strikeWarn', 'strike', 'drain', 'fill', 'thunder', 'knock', 'crumble', 'tap', 'awaken', 'boon', 'flicker', 'sealDull', 'medal', 'whoosh'];
-const MOODS = ['dawn', 'tension', 'boss', 'quiet', 'rise', 'triumph', 'night', null];
+const SFX = [
+  'leap',
+  'land',
+  'bigLand',
+  'mote',
+  'fall',
+  'respawn',
+  'grow',
+  'shrink',
+  'break',
+  'shrine',
+  'finish',
+  'strikeWarn',
+  'strike',
+  'drain',
+  'fill',
+  'thunder',
+  'knock',
+  'crumble',
+  'tap',
+  'awaken',
+  'boon',
+  'flicker',
+  'sealDull',
+  'medal',
+  'whoosh',
+];
+const MOODS = [
+  'dawn',
+  'tension',
+  'boss',
+  'quiet',
+  'rise',
+  'triumph',
+  'night',
+  null,
+];
 
-test('audio API is a safe no-op without an AudioContext', async () => {
+void test('audio API is a safe no-op without an AudioContext', async () => {
   const spec = './synth.ts';
   const mod = (await import(spec)) as { audio: AudioLike };
   const audio = mod.audio;

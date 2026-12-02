@@ -92,8 +92,8 @@ export const bestRun = async (deps: Deps, day: number): Promise<BestRunResponse>
 // ---- presence
 
 export const presenceCount = async (deps: Deps, day: number): Promise<number> => {
-  const cutoff = deps.now() - PRESENCE_WINDOW_MS;
-  // entries with score <= cutoff are stale
+  // stale = older than the window (an entry exactly 60 s old still counts); scores are integer ms
+  const cutoff = deps.now() - PRESENCE_WINDOW_MS - 1;
   await deps.redis.zRemRangeByScore(K.live(day), 0, cutoff);
   return deps.redis.zCard(K.live(day));
 };
