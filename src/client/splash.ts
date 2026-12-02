@@ -1,3 +1,142 @@
+// Inline feed card (spec §8.1). Must stay tiny: no Phaser, no panels —
+// only @devvit/web/client, shared/story and the light splash painting.
 import { requestExpandedMode } from '@devvit/web/client';
+import type { InitResponse, TodayStats } from '../shared/api';
+import { chapter, dayFor, DEFAULT_SEASON_START, SEASON_DAYS, unlockDate } from '../shared/story';
+import { paintSplash } from './ui/story/splash-art';
 
-document.getElementById('leap')?.addEventListener('click', (e) => requestExpandedMode(e, 'game'));
+const $ = (id: string) => document.getElementById(id);
+const root = $('sp');
+const artEl = $('sp-art');
+
+let day = dayFor(Date.now(), DEFAULT_SEASON_START);
+let seasonStart = DEFAULT_SEASON_START;
+
+const isWide = () => window.innerWidth >= 560 && window.innerWidth / Math.max(1, window.innerHeight) > 1.05;
+
+const paint = () => {
+  if (!artEl) return;
+  const w = artEl.clientWidth || window.innerWidth;
+  const h = artEl.clientHeight || window.innerHeight;
+  const wide = isWide();
+  const head = document.querySelector('.sp-head')?.getBoundingClientRect();
+  const card = document.querySelector('.sp-card')?.getBoundingClientRect();
+  const bandTop = wide ? h * 0.12 : (head?.bottom ?? h * 0.3);
+  const bandBottom = wide ? h - 20 : (card?.top ?? h * 0.55);
+  artEl.innerHTML = paintSplash(day, w, h, { wide, bandTop, bandBottom });
+};
+
+const setText = (id: string, text: string) => {
+  const e = $(id);
+  if (e) e.textContent = text;
+};
+
+const fmtDate = (d: number, start: string) => {
+  try {
+    return new Date(unlockDate(d, start)).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
+  } catch {
+    return '';
+  }
+};
+
+const fmtTime = (ms: number) => {
+  const cs = Math.max(0, Math.round(ms / 10));
+  const m = Math.floor(cs / 6000);
+  const s = Math.floor((cs % 6000) / 100);
+  return `${m}:${String(s).padStart(2, '0')}.${String(cs % 100).padStart(2, '0')}`;
+};
+
+const fmtNum = (v: number) => (v >= 10000 ? `${(v / 1000).toFixed(v >= 100000 ? 0 : 1)}k` : v.toLocaleString('en-US'));
+
+const showChapter = (d: number) => {
+  day = Math.max(1, Math.min(SEASON_DAYS, d));
+  const ch = chapter(day);
+  setText('sp-chapter', `Day ${day} of ${SEASON_DAYS} — ${ch.title}`);
+  setText('sp-date', fmtDate(day, seasonStart));
+  setText('sp-teaser', ch.teaser);
+  root?.style.setProperty('--sp-act', String(ch.act));
+  paint();
+};
+
+const showStats = (s: TodayStats) => {
+  const pct = Math.max(0, Math.min(100, Math.round(s.jaiPct)));
+  setText('sp-livenow', fmtNum(Math.max(0, s.liveNow)));
+  setText('sp-players', fmtNum(Math.max(0, s.players)));
+  setText('sp-pct', `${pct}%`);
+  const m = $('sp-meter');
+  if (m) m.style.width = `${Math.max(4, pct)}%`;
+  root?.classList.toggle('jai-full', pct >= 100);
+};
+
+const fallbackStats = () => {
+  const st = $('sp-stats');
+  if (st) st.classList.add('sp-stats-off');
+  setText('sp-live', 'The vanara army gathers — be among the first.');
+  const live = $('sp-live');
+  if (live) live.hidden = false;
+};
+
+const apply = (init: InitResponse) => {
+  seasonStart = init.seasonStart || DEFAULT_SEASON_START;
+  showChapter(init.postDay || init.todayDay || day);
+  showStats(init.postDay && init.postDay !== init.todayDay ? init.postStats : init.today);
+  const live = $('sp-live');
+  const climber = init.openClimbs.find((c) => c.name && c.name !== init.user.name);
+  if (live) {
+    if (climber) {
+      live.textContent = `⚡ u/${climber.name} is climbing now`;
+      live.hidden = false;
+    } else if (init.postDay < init.todayDay) {
+      live.textContent = `Today is Day ${init.todayDay} — this chapter stays open to climb.`;
+      live.hidden = false;
+    }
+  }
+  if (init.climbed) {
+    setText('sp-done-line', `✓ You climbed today · ${fmtTime(init.climbed.ms)} · rank #${init.climbed.rank}`);
+    const done = $('sp-done');
+    const actions = $('sp-actions');
+    if (done) done.hidden = false;
+    if (actions) actions.hidden = true;
+  }
+};
+
+const load = async () => {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 4000);
+  try {
+    const res = await fetch('/api/init', { signal: ctrl.signal, headers: { accept: 'application/json' } });
+    if (!res.ok) throw new Error(String(res.status));
+    const json = (await res.json()) as InitResponse;
+    if (!json || json.ok !== true) throw new Error('bad init');
+    apply(json);
+  } catch {
+    fallbackStats();
+  } finally {
+    clearTimeout(t);
+    root?.classList.remove('is-loading');
+    paint();
+  }
+};
+
+const openGame = (e: MouseEvent) => {
+  try {
+    requestExpandedMode(e, 'game');
+    return;
+  } catch {
+    /* outside Reddit: fall through to a plain link */
+  }
+  const a = document.createElement('a');
+  a.href = 'game.html';
+  a.click();
+};
+
+for (const id of ['sp-leap', 'sp-replay', 'sp-map']) $(id)?.addEventListener('click', (e) => openGame(e));
+
+let resizeRaf = 0;
+window.addEventListener('resize', () => {
+  cancelAnimationFrame(resizeRaf);
+  resizeRaf = requestAnimationFrame(paint);
+});
+
+showChapter(day);
+void load();
