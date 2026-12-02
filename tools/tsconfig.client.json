@@ -3,12 +3,18 @@
   "compilerOptions": {
     "outDir": "../dist/types/client",
     "tsBuildInfoFile": "../dist/types/client/tsconfig.tsbuildinfo",
-    "customConditions": ["browser"],
+    "customConditions": [
+      "browser"
+    ],
     "rootDir": "../src/client",
     "strictPropertyInitialization": false
   },
-  "include": ["../src/client/**/*"],
-  "exclude": [],
+  "include": [
+    "../src/client/**/*"
+  ],
+  "exclude": [
+    "../src/**/*.test.ts"
+  ],
   "references": [
     {
       "path": "./tsconfig.shared.json"

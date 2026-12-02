@@ -1,0 +1,959 @@
+// Deterministic fixed-step simulation for HANUMAN: THE LEAP.
+//
+// Rules for determinism (client JSC/V8 and server V8 must agree bit-for-bit):
+//  * integer tick counter, fixed dt
+//  * only + - * / and comparisons on floats (no Math.sin/cos/pow/exp)
+//  * seeded integer RNG (rng.ts)
+// No Phaser / DOM imports here: this file runs on the server for validation.
+
+import type { AmbushTrap, InputEvent, Level, RunInput, RunResult, StrikeEvent, Tile } from '../types';
+import { makeRng, nextInt, type Rng } from './rng';
+
+export const TICK_HZ = 60;
+export const DT = 1 / TICK_HZ;
+export const VIEW_W = 9;
+export const VIEW_H = 16;
+
+export const PHYS = {
+  gravity: 38,
+  leapVy: 15.5,
+  leapVx: 4.2,
+  coyote: 6,
+  buffer: 6,
+  maxFall: 22,
+  wallSlide: 5,
+  hw: 0.4,
+  h: 0.9,
+  respawnTicks: 36,
+  growScale: 2.2,
+  growTicks: 120,
+  shrinkScale: 0.4,
+  shrinkTicks: 180,
+  scaleAnim: 10,
+  crumbleDelay: 30,
+  dissolveDelay: 45,
+  crumbleRespawn: 180,
+  knockTicks: 30,
+  maxTicks: 60 * 60 * 15,
+  maxInputs: 5000,
+} as const;
+
+// ---------------------------------------------------------------- compiled level
+
+type Plat = Extract<Tile, { k: 'plat' }> & { i: number };
+type Block = { i: number; x: number; y: number; w: number; h: number; brittle: boolean; gap: boolean; storm: boolean };
+type Hazard = Extract<Tile, { k: 'hazard' }> & { i: number };
+type Enemy = Extract<Tile, { k: 'enemy' }> & { i: number };
+type Seal = Extract<Tile, { k: 'seal' }> & { i: number };
+type Trigger = Extract<Tile, { k: 'trigger' }> & { i: number };
+type Wind = Extract<Tile, { k: 'wind' }>;
+
+export type Compiled = {
+  level: Level;
+  plats: Plat[];
+  blocks: Block[];
+  hazards: Hazard[];
+  enemies: Enemy[];
+  motes: { x: number; y: number }[];
+  shrines: { x: number; y: number }[];
+  seals: Seal[];
+  winds: Wind[];
+  triggers: Trigger[];
+  goal: { x: number; y: number; w: number; h: number };
+  seed: number;
+};
+
+export const compile = (level: Level): Compiled => {
+  const c: Compiled = {
+    level,
+    plats: [],
+    blocks: [],
+    hazards: [],
+    enemies: [],
+    motes: [],
+    shrines: [],
+    seals: [],
+    winds: [],
+    triggers: [],
+    goal: { x: 0, y: level.height, w: 9, h: 2 },
+    seed: (level.day * 2654435761) >>> 0,
+  };
+  level.tiles.forEach((t) => {
+    switch (t.k) {
+      case 'plat':
+        c.plats.push({ ...t, i: c.plats.length });
+        break;
+      case 'block':
+        c.blocks.push({
+          i: c.blocks.length,
+          x: t.x,
+          y: t.y,
+          w: t.w,
+          h: t.h,
+          brittle: t.type !== 'stone',
+          gap: false,
+          storm: t.type === 'storm',
+        });
+        break;
+      case 'gap':
+        c.blocks.push({ i: c.blocks.length, x: t.x, y: t.y, w: t.w, h: t.h, brittle: false, gap: true, storm: false });
+        break;
+      case 'hazard':
+        c.hazards.push({ ...t, i: c.hazards.length });
+        break;
+      case 'enemy':
+        c.enemies.push({ ...t, i: c.enemies.length });
+        break;
+      case 'mote':
+        c.motes.push({ x: t.x, y: t.y });
+        break;
+      case 'shrine':
+        c.shrines.push({ x: t.x, y: t.y });
+        break;
+      case 'seal':
+        c.seals.push({ ...t, i: c.seals.length });
+        break;
+      case 'wind':
+        c.winds.push(t);
+        break;
+      case 'trigger':
+        c.triggers.push({ ...t, i: c.triggers.length });
+        break;
+      case 'goal':
+        c.goal = { x: t.x, y: t.y, w: t.w, h: t.h };
+        break;
+      default:
+        break;
+    }
+  });
+  c.shrines.sort((a, b) => (level.dir === 'down' ? b.y - a.y : a.y - b.y));
+  return c;
+};
+
+// ---------------------------------------------------------------- periodic motion
+
+/** Smooth ping-pong 0→1→0 over `period` ticks; polynomial only (deterministic). */
+export const pingPong = (tick: number, period: number, phase = 0): number => {
+  const p = ((tick + phase) % period + period) % period;
+  const half = period / 2;
+  const f = p < half ? p / half : 2 - p / half;
+  return f * f * (3 - 2 * f);
+};
+
+export const platPos = (p: { x: number; y: number; move?: { dx: number; dy: number; period: number; phase?: number } }, tick: number) => {
+  if (!p.move) return { x: p.x, y: p.y };
+  const f = pingPong(tick, p.move.period, p.move.phase ?? 0);
+  return { x: p.x + p.move.dx * f, y: p.y + p.move.dy * f };
+};
+
+export const enemyPos = (e: Extract<Tile, { k: 'enemy' }>, tick: number) => {
+  const period = e.period ?? 240;
+  if (e.type === 'boulder') {
+    const fall = e.path?.[0] ?? 8;
+    const p = ((tick + (e.phase ?? 0)) % period + period) % period;
+    // falls during the first 60% of its cycle, then "rests" off-screen
+    const active = p < period * 0.6;
+    const f = active ? p / (period * 0.6) : 0;
+    return { x: e.x, y: e.y - fall * f * f, active };
+  }
+  const x1 = e.path?.[0] ?? e.x;
+  const x2 = e.path?.[1] ?? e.x;
+  const f = pingPong(tick, period, e.phase ?? 0);
+  const prev = pingPong(tick - 1, period, e.phase ?? 0);
+  return { x: x1 + (x2 - x1) * f, y: e.y, active: true, dirX: f >= prev ? 1 : -1 };
+};
+
+// ---------------------------------------------------------------- state
+
+export type Power = 'none' | 'grow' | 'shrink';
+
+/** src: -2 scripted boss, -1 live invader, >=0 ambush trap index */
+export type Strike = { x0: number; x1: number; start: number; telegraph: number; dur: number; human: boolean; src: number };
+
+/** Pre-sorted run inputs handed to `step`. */
+export type Feed = { inputs: readonly InputEvent[]; strikes: readonly StrikeEvent[]; ambush: readonly AmbushTrap[] };
+
+export const makeFeed = (run: RunInput): Feed => ({
+  inputs: sortInputs(run.inputs.slice(0, PHYS.maxInputs)),
+  strikes: (run.strikes ?? []).slice().sort((a, b) => a[0] - b[0]),
+  ambush: run.ambush ?? [],
+});
+
+export type SimEvent =
+  | 'leap'
+  | 'wallLeap'
+  | 'land'
+  | 'bigLand'
+  | 'mote'
+  | 'fall'
+  | 'respawn'
+  | 'grow'
+  | 'shrink'
+  | 'powerEnd'
+  | 'sealDull'
+  | 'break'
+  | 'shrine'
+  | 'finish'
+  | 'strikeWarn'
+  | 'strike'
+  | 'drain'
+  | 'flicker'
+  | 'fill'
+  | 'thunder'
+  | 'elephant'
+  | 'boon'
+  | 'knock'
+  | 'crumble'
+  | 'firstInput';
+
+export type SimState = {
+  tick: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  grounded: boolean;
+  ground: number; // plat index, or -(blockIndex+2) for block tops, -1 none
+  coyote: number;
+  buffer: number;
+  bufferDir: 0 | 1;
+  wall: -1 | 0 | 1;
+  facing: -1 | 1;
+  power: Power;
+  powerT: number;
+  scale: number;
+  knock: number;
+  dead: number;
+  done: boolean;
+  camY: number;
+  doomY: number;
+  falls: number;
+  fallYs: number[];
+  motes: boolean[];
+  moteCount: number;
+  shrine: number; // index into shrines, -1 = start
+  checkpoint: { x: number; y: number };
+  platT: number[]; // crumble timers: 0 idle, >0 counting down to break, <0 broken (counts up to 0)
+  broken: boolean[]; // brittle blocks
+  sealCd: number[];
+  trig: boolean[];
+  shakti: number; // 0..1 shown on HUD
+  powersOn: boolean;
+  firstInput: number;
+  finishTick: number;
+  rng: Rng;
+  strikes: Strike[];
+  bossNext: number;
+  inputIdx: number;
+  strikeIdx: number;
+  ambFired: boolean[];
+  ambushHits: number[];
+  ev: SimEvent[];
+  peakY: number;
+};
+
+const shaktiStart = (lvl: Level): { shakti: number; on: boolean } => {
+  switch (lvl.shakti) {
+    case 'half':
+      return { shakti: 0.5, on: true };
+    case 'full':
+    case 'drain':
+      return { shakti: 1, on: true };
+    default:
+      return { shakti: 0, on: false };
+  }
+};
+
+export const initState = (c: Compiled): SimState => {
+  const lvl = c.level;
+  const sh = shaktiStart(lvl);
+  const s: SimState = {
+    tick: 0,
+    x: lvl.start.x,
+    y: lvl.start.y,
+    vx: 0,
+    vy: 0,
+    grounded: false,
+    ground: -1,
+    coyote: 0,
+    buffer: 0,
+    bufferDir: 1,
+    wall: 0,
+    facing: 1,
+    power: 'none',
+    powerT: 0,
+    scale: 1,
+    knock: 0,
+    dead: 0,
+    done: false,
+    camY: lvl.dir === 'down' ? lvl.start.y - VIEW_H * 0.6 : Math.max(0, lvl.start.y - VIEW_H * 0.4),
+    doomY: -1e9,
+    falls: 0,
+    fallYs: [],
+    motes: c.motes.map(() => false),
+    moteCount: 0,
+    shrine: -1,
+    checkpoint: { x: lvl.start.x, y: lvl.start.y },
+    platT: c.plats.map(() => 0),
+    broken: c.blocks.map(() => false),
+    sealCd: c.seals.map(() => 0),
+    trig: c.triggers.map(() => false),
+    shakti: sh.shakti,
+    powersOn: sh.on,
+    firstInput: -1,
+    finishTick: -1,
+    rng: makeRng(c.seed),
+    strikes: [],
+    bossNext: 0,
+    inputIdx: 0,
+    strikeIdx: 0,
+    ambFired: [],
+    ambushHits: [],
+    ev: [],
+    peakY: lvl.start.y,
+  };
+  if (lvl.rising) s.doomY = lvl.start.y - 8;
+  return s;
+};
+
+export const cloneState = (s: SimState): SimState => ({
+  ...s,
+  fallYs: s.fallYs.slice(),
+  motes: s.motes.slice(),
+  checkpoint: { ...s.checkpoint },
+  platT: s.platT.slice(),
+  broken: s.broken.slice(),
+  sealCd: s.sealCd.slice(),
+  trig: s.trig.slice(),
+  rng: { s: s.rng.s },
+  strikes: s.strikes.map((k) => ({ ...k })),
+  ambFired: s.ambFired.slice(),
+  ambushHits: s.ambushHits.slice(),
+  ev: [],
+});
+
+// ---------------------------------------------------------------- helpers
+
+export const hitbox = (s: SimState) => {
+  const hw = PHYS.hw * s.scale;
+  const h = PHYS.h * s.scale;
+  return { x0: s.x - hw, x1: s.x + hw, y0: s.y, y1: s.y + h, hw, h };
+};
+
+const overlap = (ax0: number, ax1: number, ay0: number, ay1: number, bx0: number, bx1: number, by0: number, by1: number) =>
+  ax0 < bx1 && ax1 > bx0 && ay0 < by1 && ay1 > by0;
+
+export const platActive = (s: SimState, i: number) => (s.platT[i] ?? 0) >= 0;
+
+export const blockSolid = (s: SimState, b: Block) => {
+  if (b.gap) return s.power !== 'shrink';
+  return !s.broken[b.i];
+};
+
+export const hazardOn = (hz: Hazard, tick: number) => {
+  if (!hz.blink) return true;
+  const per = hz.blink.on + hz.blink.off;
+  const p = ((tick + (hz.blink.phase ?? 0)) % per + per) % per;
+  return p < hz.blink.on;
+};
+
+/** Hazard is in its pre-strike glow (render hint): `off` window's last 48 ticks. */
+export const hazardWarn = (hz: Hazard, tick: number) => {
+  if (!hz.blink) return false;
+  const per = hz.blink.on + hz.blink.off;
+  const p = ((tick + (hz.blink.phase ?? 0)) % per + per) % per;
+  return p >= per - 48;
+};
+
+const hazardBox = (hz: Hazard, tick: number) => {
+  const p = platPos(hz, tick);
+  return { x0: p.x, x1: p.x + hz.w, y0: p.y, y1: p.y + hz.h };
+};
+
+const smallHazard = (t: Hazard['type']) => t === 'ember' || t === 'thorn';
+
+// ---------------------------------------------------------------- step
+
+const die = (c: Compiled, s: SimState) => {
+  if (s.dead > 0 || s.done) return;
+  s.dead = PHYS.respawnTicks;
+  s.falls += 1;
+  s.fallYs.push(Math.round(s.y * 10) / 10);
+  s.ev.push('fall');
+  void c;
+};
+
+const respawn = (c: Compiled, s: SimState) => {
+  const lvl = c.level;
+  s.x = s.checkpoint.x;
+  s.y = s.checkpoint.y + 0.001;
+  s.vx = 0;
+  s.vy = 0;
+  s.grounded = false;
+  s.ground = -1;
+  s.coyote = 0;
+  s.buffer = 0;
+  s.wall = 0;
+  s.power = 'none';
+  s.powerT = 0;
+  s.scale = 1;
+  s.knock = 0;
+  s.strikes = [];
+  if (lvl.dir === 'down') s.camY = s.checkpoint.y - VIEW_H * 0.6;
+  else s.camY = Math.max(0, s.checkpoint.y - VIEW_H * 0.4);
+  if (lvl.rising) s.doomY = Math.min(s.doomY, s.checkpoint.y - 8);
+  if (lvl.boss) s.bossNext = s.tick + 90;
+  // crumbled platforms come back on respawn so the route is always open
+  for (let i = 0; i < s.platT.length; i++) s.platT[i] = 0;
+  s.ev.push('respawn');
+};
+
+const leap = (c: Compiled, s: SimState, dir: 0 | 1, fromWall: boolean) => {
+  const lvl = c.level;
+  let sx: number = dir === 0 ? -1 : 1;
+  if (fromWall && !s.grounded && s.coyote <= 0) sx = -s.wall;
+  let vy = PHYS.leapVy * (lvl.leapScale ?? 1);
+  let vx = PHYS.leapVx;
+  if (s.power === 'grow') vx *= 0.8;
+  if (s.power === 'shrink') vy *= 0.85;
+  s.vx = sx * vx;
+  s.vy = vy;
+  s.facing = sx > 0 ? 1 : -1;
+  const wasWall = fromWall && !s.grounded && s.coyote <= 0;
+  s.grounded = false;
+  s.ground = -1;
+  s.coyote = 0;
+  s.buffer = 0;
+  s.wall = 0;
+  s.ev.push(wasWall ? 'wallLeap' : 'leap');
+};
+
+const fireTrigger = (c: Compiled, s: SimState, t: Trigger) => {
+  s.trig[t.i] = true;
+  switch (t.event) {
+    case 'drainShakti':
+      s.powersOn = false;
+      s.shakti = 0;
+      if (s.power !== 'none') s.powerT = Math.min(s.powerT, PHYS.scaleAnim);
+      s.ev.push('drain');
+      break;
+    case 'flicker':
+      s.shakti = 0.35;
+      s.ev.push('flicker');
+      break;
+    case 'fillShakti':
+      s.powersOn = true;
+      s.shakti = 1;
+      s.ev.push('fill');
+      break;
+    case 'boon':
+      s.powersOn = true;
+      s.shakti = Math.min(1, s.shakti + 1 / 3);
+      s.ev.push('boon');
+      break;
+    case 'thunder':
+      s.ev.push('thunder');
+      break;
+    case 'elephant':
+      s.ev.push('elephant');
+      break;
+  }
+  void c;
+};
+
+const sealWorks = (c: Compiled, s: SimState, seal: Seal) => {
+  if (seal.always) return true;
+  if (c.level.shakti === 'flicker') return false;
+  return s.powersOn;
+};
+
+/** Lane geometry for the Vajra boss / human strikes. */
+export const laneOf = (lanes: number, x: number) => {
+  const lw = VIEW_W / lanes;
+  const i = Math.max(0, Math.min(lanes - 1, Math.floor(x / lw)));
+  return { i, x0: i * lw, x1: (i + 1) * lw };
+};
+
+const bossStep = (c: Compiled, s: SimState) => {
+  const b = c.level.boss;
+  if (!b) return;
+  if (s.dead > 0) return;
+  const inZone = s.y >= b.startY && s.y <= b.endY;
+  if (!inZone) return;
+  if (s.bossNext === 0) s.bossNext = s.tick + 60;
+  if (s.tick < s.bossNext) return;
+  const prog = (s.y - b.startY) / Math.max(1, b.endY - b.startY);
+  const phase = prog < 0.34 ? 0 : prog < 0.67 ? 1 : 2;
+  const interval = b.intervals[phase] ?? 80;
+  // half the strikes aim at the climber's lane, the rest are random
+  const aim = nextInt(s.rng, 2) === 0;
+  const lane = aim ? laneOf(b.lanes, s.x).i : nextInt(s.rng, b.lanes);
+  const lw = VIEW_W / b.lanes;
+  s.strikes.push({ x0: lane * lw, x1: (lane + 1) * lw, start: s.tick, telegraph: b.telegraph, dur: b.strike, human: false, src: -2 });
+  // phase 3 sometimes doubles up on a far lane
+  if (phase === 2 && nextInt(s.rng, 3) === 0) {
+    const l2 = (lane + 2 + nextInt(s.rng, b.lanes - 3)) % b.lanes;
+    s.strikes.push({ x0: l2 * lw, x1: (l2 + 1) * lw, start: s.tick, telegraph: b.telegraph, dur: b.strike, human: false, src: -2 });
+  }
+  s.ev.push('strikeWarn');
+  s.bossNext = s.tick + interval;
+};
+
+export const HUMAN_STRIKE = { telegraph: 48, dur: 15, width: 1.5 } as const;
+/** An ambush fires when the climber gets within this many wu (vertically) of it. */
+export const AMBUSH_RANGE = 2.5;
+
+const addHumanStrike = (s: SimState, x: number, src: number) => {
+  const hw = HUMAN_STRIKE.width / 2;
+  const cx = Math.max(hw, Math.min(VIEW_W - hw, x));
+  s.strikes.push({ x0: cx - hw, x1: cx + hw, start: s.tick, telegraph: HUMAN_STRIKE.telegraph, dur: HUMAN_STRIKE.dur, human: true, src });
+  s.ev.push('strikeWarn');
+};
+
+const NO_FEED: Feed = { inputs: [], strikes: [], ambush: [] };
+
+/** Advance one tick. Feed arrays must be sorted by tick (use makeFeed). */
+export const step = (c: Compiled, s: SimState, feed: Feed = NO_FEED) => {
+  const { inputs, strikes, ambush } = feed;
+  s.ev = [];
+  if (s.done) return;
+  const lvl = c.level;
+  const down = lvl.dir === 'down';
+
+  // --- platform timers
+  for (let i = 0; i < s.platT.length; i++) {
+    const t = s.platT[i] ?? 0;
+    if (t > 0) {
+      s.platT[i] = t - 1;
+      if (t - 1 === 0) {
+        s.platT[i] = -PHYS.crumbleRespawn;
+        s.ev.push('crumble');
+        if (s.grounded && s.ground === i) {
+          s.grounded = false;
+          s.ground = -1;
+          s.coyote = PHYS.coyote;
+        }
+      }
+    } else if (t < 0) {
+      s.platT[i] = t + 1;
+    }
+  }
+  for (let i = 0; i < s.sealCd.length; i++) if ((s.sealCd[i] ?? 0) > 0) s.sealCd[i] = (s.sealCd[i] ?? 0) - 1;
+
+  // --- inputs (consumed even while respawning so the log stays aligned)
+  while (s.inputIdx < inputs.length) {
+    const ie = inputs[s.inputIdx];
+    if (!ie || ie[0] > s.tick) break;
+    if (ie[0] === s.tick && s.dead === 0) {
+      if (s.firstInput < 0) {
+        s.firstInput = s.tick;
+        s.ev.push('firstInput');
+      }
+      s.buffer = PHYS.buffer;
+      s.bufferDir = ie[1];
+    }
+    s.inputIdx++;
+  }
+  while (s.strikeIdx < strikes.length) {
+    const se = strikes[s.strikeIdx];
+    if (!se || se[0] > s.tick) break;
+    if (se[0] === s.tick && s.dead === 0) addHumanStrike(s, se[1], -1);
+    s.strikeIdx++;
+  }
+  if (s.dead === 0) {
+    for (let i = 0; i < ambush.length; i++) {
+      const a = ambush[i];
+      if (!a || s.ambFired[i]) continue;
+      if (down ? s.y <= a.y + AMBUSH_RANGE : s.y >= a.y - AMBUSH_RANGE) {
+        s.ambFired[i] = true;
+        addHumanStrike(s, a.x, i);
+      }
+    }
+  }
+
+  // --- strikes lifecycle
+  if (s.strikes.length) {
+    s.strikes = s.strikes.filter((k) => s.tick < k.start + k.telegraph + k.dur);
+    for (const k of s.strikes) if (s.tick === k.start + k.telegraph) s.ev.push('strike');
+  }
+
+  // --- respawn countdown
+  if (s.dead > 0) {
+    s.dead -= 1;
+    if (s.dead === 0) respawn(c, s);
+    s.tick += 1;
+    return;
+  }
+
+  // --- power timers & scale
+  if (s.power !== 'none') {
+    s.powerT -= 1;
+    const target = s.power === 'grow' ? PHYS.growScale : PHYS.shrinkScale;
+    const total = s.power === 'grow' ? PHYS.growTicks : PHYS.shrinkTicks;
+    const inT = total - s.powerT;
+    if (inT <= PHYS.scaleAnim) s.scale = 1 + (target - 1) * (inT / PHYS.scaleAnim);
+    else if (s.powerT <= PHYS.scaleAnim) s.scale = 1 + (target - 1) * (s.powerT / PHYS.scaleAnim);
+    else s.scale = target;
+    if (s.powerT <= 0) {
+      s.power = 'none';
+      s.scale = 1;
+      s.ev.push('powerEnd');
+    }
+  }
+
+  // --- leap
+  const canLeap = s.grounded || s.coyote > 0 || s.wall !== 0;
+  if (s.buffer > 0 && canLeap && s.knock === 0) {
+    leap(c, s, s.bufferDir, s.wall !== 0);
+  }
+  if (s.buffer > 0) s.buffer -= 1;
+  if (s.coyote > 0) s.coyote -= 1;
+  if (s.knock > 0) s.knock -= 1;
+
+  // --- forces
+  const gScale = s.power === 'grow' ? 1.2 : 1;
+  if (!s.grounded) {
+    s.vy -= PHYS.gravity * gScale * DT;
+    const hb = hitbox(s);
+    for (const w of c.winds) {
+      if (overlap(hb.x0, hb.x1, hb.y0, hb.y1, w.x, w.x + w.w, w.y, w.y + w.h)) {
+        s.vx += w.fx * DT;
+        s.vy += w.fy * DT;
+      }
+    }
+    if (s.vx > 8) s.vx = 8;
+    if (s.vx < -8) s.vx = -8;
+    if (s.vy < -PHYS.maxFall) s.vy = -PHYS.maxFall;
+    if (s.wall !== 0 && s.vy < -PHYS.wallSlide) s.vy = -PHYS.wallSlide;
+  }
+
+  // carry by moving platform / ice slide
+  let carryX = 0;
+  let carryY = 0;
+  if (s.grounded && s.ground >= 0) {
+    const p = c.plats[s.ground];
+    if (p && p.move) {
+      const a = platPos(p, s.tick);
+      const b = platPos(p, s.tick + 1);
+      carryX = b.x - a.x;
+      carryY = b.y - a.y;
+    }
+    if (p && p.type === 'ice') s.vx *= 0.975;
+    else s.vx = 0;
+  }
+
+  // --- move X
+  const prevY = s.y;
+  s.x += s.vx * DT + carryX;
+  let hb = hitbox(s);
+  if (hb.x0 < 0) {
+    s.x = hb.hw;
+    s.vx = 0;
+  } else if (hb.x1 > VIEW_W) {
+    s.x = VIEW_W - hb.hw;
+    s.vx = 0;
+  }
+  for (const b of c.blocks) {
+    if (!blockSolid(s, b)) continue;
+    hb = hitbox(s);
+    if (!overlap(hb.x0, hb.x1, hb.y0 + 0.001, hb.y1, b.x, b.x + b.w, b.y, b.y + b.h)) continue;
+    if (s.power === 'grow' && b.brittle) continue; // smashed below
+    if (s.x < b.x + b.w / 2) s.x = b.x - hb.hw;
+    else s.x = b.x + b.w + hb.hw;
+    s.vx = 0;
+  }
+
+  // --- move Y
+  s.y += s.vy * DT + carryY;
+  hb = hitbox(s);
+  const wasGrounded = s.grounded;
+  if (s.grounded) {
+    // stay attached?
+    let ok = false;
+    if (s.ground >= 0) {
+      const p = c.plats[s.ground];
+      if (p && platActive(s, p.i)) {
+        const pp = platPos(p, s.tick + 1);
+        if (hb.x1 > pp.x && hb.x0 < pp.x + p.w && Math.abs(s.y - pp.y) < 0.08) {
+          s.y = pp.y;
+          ok = true;
+        }
+      }
+    } else if (s.ground <= -2) {
+      const b = c.blocks[-s.ground - 2];
+      if (b && blockSolid(s, b) && hb.x1 > b.x && hb.x0 < b.x + b.w && Math.abs(s.y - (b.y + b.h)) < 0.08) {
+        s.y = b.y + b.h;
+        ok = true;
+      }
+    } else if (s.ground === -1 && s.y <= 0.0001 && !down) {
+      ok = true;
+      s.y = 0;
+    }
+    if (!ok) {
+      s.grounded = false;
+      s.ground = -1;
+      s.coyote = PHYS.coyote;
+    } else {
+      s.vy = 0;
+    }
+  }
+  if (!s.grounded && s.vy <= 0) {
+    // one-way platforms: land if we crossed the top this tick
+    let best = -1;
+    let bestTop = -1e9;
+    for (const p of c.plats) {
+      if (!platActive(s, p.i)) continue;
+      const a = platPos(p, s.tick);
+      const b = platPos(p, s.tick + 1);
+      if (hb.x1 <= b.x || hb.x0 >= b.x + p.w) continue;
+      if (prevY >= a.y - 0.001 && s.y <= b.y && b.y > bestTop) {
+        best = p.i;
+        bestTop = b.y;
+      }
+    }
+    if (best >= 0) {
+      s.y = bestTop;
+      landOn(c, s, best);
+    }
+    // the ground of the world (start floor)
+    if (!s.grounded && s.y <= 0 && !down) {
+      s.y = 0;
+      landOn(c, s, -1);
+    }
+  }
+  // solid blocks vertically
+  for (const b of c.blocks) {
+    if (!blockSolid(s, b)) continue;
+    hb = hitbox(s);
+    if (!overlap(hb.x0 + 0.001, hb.x1 - 0.001, hb.y0, hb.y1, b.x, b.x + b.w, b.y, b.y + b.h)) continue;
+    if (s.power === 'grow' && b.brittle) continue;
+    if (s.vy <= 0 && prevY >= b.y + b.h - 0.05) {
+      s.y = b.y + b.h;
+      landOn(c, s, -(b.i + 2));
+    } else if (s.vy > 0) {
+      s.y = b.y - hb.h;
+      s.vy = 0;
+    } else {
+      // embedded sideways (e.g. after a scale change) — pop out to the nearest side
+      if (s.x < b.x + b.w / 2) s.x = b.x - hb.hw;
+      else s.x = b.x + b.w + hb.hw;
+    }
+  }
+  if (!wasGrounded && s.grounded) {
+    /* landing handled in landOn */
+  }
+
+  // --- wall contact (for wall-leap)
+  s.wall = 0;
+  if (!s.grounded) {
+    hb = hitbox(s);
+    if (hb.x0 <= 0.02) s.wall = -1;
+    else if (hb.x1 >= VIEW_W - 0.02) s.wall = 1;
+    else {
+      for (const b of c.blocks) {
+        if (!blockSolid(s, b)) continue;
+        if (hb.y1 <= b.y + 0.05 || hb.y0 >= b.y + b.h - 0.05) continue;
+        if (Math.abs(hb.x0 - (b.x + b.w)) <= 0.02) s.wall = -1;
+        else if (Math.abs(hb.x1 - b.x) <= 0.02) s.wall = 1;
+      }
+    }
+  }
+
+  // --- grow smashes brittle blocks
+  if (s.power === 'grow') {
+    hb = hitbox(s);
+    for (const b of c.blocks) {
+      if (!b.brittle || s.broken[b.i]) continue;
+      if (overlap(hb.x0 - 0.15, hb.x1 + 0.15, hb.y0 - 0.15, hb.y1 + 0.15, b.x, b.x + b.w, b.y, b.y + b.h)) {
+        s.broken[b.i] = true;
+        s.ev.push('break');
+      }
+    }
+  }
+
+  hb = hitbox(s);
+  if (s.y > s.peakY) s.peakY = s.y;
+
+  // --- pickups
+  for (let i = 0; i < c.motes.length; i++) {
+    if (s.motes[i]) continue;
+    const m = c.motes[i];
+    if (!m) continue;
+    if (overlap(hb.x0, hb.x1, hb.y0, hb.y1, m.x - 0.3, m.x + 0.3, m.y - 0.3, m.y + 0.3)) {
+      s.motes[i] = true;
+      s.moteCount += 1;
+      s.ev.push('mote');
+    }
+  }
+  for (let i = 0; i < c.shrines.length; i++) {
+    const sh = c.shrines[i];
+    if (!sh || i <= s.shrine) continue;
+    if (overlap(hb.x0, hb.x1, hb.y0, hb.y1, sh.x - 0.5, sh.x + 0.5, sh.y, sh.y + 1.4)) {
+      s.shrine = i;
+      s.checkpoint = { x: sh.x, y: sh.y };
+      s.ev.push('shrine');
+    }
+  }
+  for (const seal of c.seals) {
+    if ((s.sealCd[seal.i] ?? 0) > 0) continue;
+    if (!overlap(hb.x0, hb.x1, hb.y0, hb.y1, seal.x - 0.55, seal.x + 0.55, seal.y - 0.55, seal.y + 0.55)) continue;
+    s.sealCd[seal.i] = 90;
+    if (!sealWorks(c, s, seal)) {
+      s.ev.push('sealDull');
+      continue;
+    }
+    if (seal.power === 'grow') {
+      s.power = 'grow';
+      s.powerT = PHYS.growTicks;
+      s.ev.push('grow');
+    } else {
+      s.power = 'shrink';
+      s.powerT = PHYS.shrinkTicks;
+      s.ev.push('shrink');
+    }
+  }
+  for (const t of c.triggers) {
+    if (s.trig[t.i]) continue;
+    if ((!down && s.y >= t.y) || (down && s.y <= t.y)) fireTrigger(c, s, t);
+  }
+
+  // --- hazards
+  for (const hz of c.hazards) {
+    if (!hazardOn(hz, s.tick)) continue;
+    if (s.power === 'grow' && smallHazard(hz.type)) continue;
+    if (s.power === 'shrink' && hz.type === 'lamp') continue;
+    const b = hazardBox(hz, s.tick);
+    // forgiving hitbox (shrunk by 15%)
+    const sx = (hb.x1 - hb.x0) * 0.15;
+    const sy = (hb.y1 - hb.y0) * 0.15;
+    if (overlap(hb.x0 + sx, hb.x1 - sx, hb.y0 + sy * 0.5, hb.y1 - sy, b.x0, b.x1, b.y0, b.y1)) {
+      die(c, s);
+      break;
+    }
+  }
+  for (const e of c.enemies) {
+    if (s.dead) break;
+    const p = enemyPos(e, s.tick);
+    if (!p.active) continue;
+    const r = e.type === 'bird' ? 0.4 : e.type === 'boulder' ? 0.55 : 0.45;
+    const ey0 = e.type === 'guard' ? p.y : p.y - r;
+    const ey1 = e.type === 'guard' ? p.y + 1.1 : p.y + r;
+    if (!overlap(hb.x0 + 0.08, hb.x1 - 0.08, hb.y0 + 0.08, hb.y1 - 0.1, p.x - r, p.x + r, ey0, ey1)) continue;
+    if (e.type === 'bird') {
+      if (s.power === 'grow' || s.knock > 0) continue;
+      const dir = s.x < p.x ? -1 : 1;
+      s.vx = dir * 6;
+      s.vy = Math.max(s.vy, 2);
+      s.grounded = false;
+      s.ground = -1;
+      s.knock = PHYS.knockTicks;
+      s.ev.push('knock');
+    } else if (e.type === 'boulder' && s.power === 'grow') {
+      s.ev.push('break');
+    } else if (e.type === 'guard' && s.power === 'shrink') {
+      // too small to be noticed
+    } else if (e.type === 'guard' && s.power === 'grow') {
+      s.ev.push('knock');
+    } else {
+      die(c, s);
+    }
+  }
+  if (!s.dead) {
+    for (const k of s.strikes) {
+      const t0 = k.start + k.telegraph;
+      if (s.tick < t0 || s.tick >= t0 + k.dur) continue;
+      if (hb.x1 - 0.1 > k.x0 && hb.x0 + 0.1 < k.x1) {
+        if (k.src >= 0) s.ambushHits.push(k.src);
+        die(c, s);
+        break;
+      }
+    }
+  }
+
+  // --- boss
+  bossStep(c, s);
+
+  // --- goal
+  const g = c.goal;
+  if (!s.dead && overlap(hb.x0, hb.x1, hb.y0, hb.y1, g.x, g.x + g.w, g.y, g.y + g.h)) {
+    s.done = true;
+    s.finishTick = s.tick;
+    if (s.firstInput < 0) s.firstInput = 0;
+    s.ev.push('finish');
+  }
+
+  // --- camera & falling out
+  if (!s.done) {
+    if (down) {
+      const target = s.y - VIEW_H * 0.6;
+      if (target < s.camY) s.camY += (target - s.camY) * 0.12;
+      if (s.y > s.camY + VIEW_H + 3) s.camY += (s.y - VIEW_H * 0.5 - s.camY) * 0.12;
+      if (s.y < 0) die(c, s);
+    } else {
+      const target = s.y - VIEW_H * 0.4;
+      if (target > s.camY) s.camY += (target - s.camY) * 0.1;
+      if (s.y < s.camY - 2 && !s.grounded) die(c, s);
+    }
+    if (lvl.rising && s.tick >= lvl.rising.delayTicks) {
+      s.doomY += lvl.rising.speed * DT;
+      if (s.y < s.doomY) die(c, s);
+    }
+  }
+
+  s.tick += 1;
+};
+
+const landOn = (c: Compiled, s: SimState, ground: number) => {
+  const impact = -s.vy;
+  s.grounded = true;
+  s.ground = ground;
+  s.wall = 0;
+  s.vy = 0;
+  const p = ground >= 0 ? c.plats[ground] : undefined;
+  if (!(p && p.type === 'ice')) s.vx = 0;
+  if (p) {
+    const t = p.type ?? 'solid';
+    if ((t === 'crumble' || t === 'dissolve') && (s.platT[p.i] ?? 0) === 0) {
+      s.platT[p.i] = t === 'crumble' ? PHYS.crumbleDelay : PHYS.dissolveDelay;
+    }
+  }
+  s.ev.push(impact > 14 || s.power === 'grow' ? 'bigLand' : 'land');
+};
+
+// ---------------------------------------------------------------- full run
+
+export const sortInputs = (inputs: readonly InputEvent[]): InputEvent[] =>
+  inputs.slice().sort((a, b) => a[0] - b[0]);
+
+/** Re-simulate a whole run; used by the server for anti-cheat and by tests. */
+export const simulate = (level: Level, run: RunInput, maxTicks: number = PHYS.maxTicks): RunResult & { state: SimState } => {
+  const c = compile(level);
+  const s = initState(c);
+  const feed = makeFeed(run);
+  const inputs = feed.inputs;
+  while (!s.done && s.tick < maxTicks) {
+    step(c, s, feed);
+    // stop early once the log is exhausted and we're idle for a long time
+    if (s.inputIdx >= inputs.length && s.grounded && s.tick > (inputs[inputs.length - 1]?.[0] ?? 0) + 600) break;
+  }
+  return {
+    finished: s.done,
+    finishTick: s.finishTick,
+    ticks: s.done ? s.finishTick - Math.max(0, s.firstInput) : -1,
+    falls: s.falls,
+    motes: s.moteCount,
+    fallYs: s.fallYs,
+    ambushHits: s.ambushHits,
+    state: s,
+  };
+};
+
+export const formatTime = (ticks: number): string => {
+  const cs = Math.round((ticks * 100) / TICK_HZ);
+  const m = Math.floor(cs / 6000);
+  const sec = Math.floor((cs % 6000) / 100);
+  const c2 = cs % 100;
+  return `${m}:${sec.toString().padStart(2, '0')}.${c2.toString().padStart(2, '0')}`;
+};
+
+export const ticksToMs = (ticks: number) => Math.round((ticks * 1000) / TICK_HZ);

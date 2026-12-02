@@ -35,6 +35,8 @@ jobs:
         run: npm run lint
       - name: Unit, determinism and stress tests
         run: npm run test:unit
+      - name: Level lint (all chapters)
+        run: npm run check-levels
       - name: Build
         run: npm run build
       - name: Bundle budgets
