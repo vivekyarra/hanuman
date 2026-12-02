@@ -97,7 +97,7 @@ export const day16: Level = {
   heroForm: 'adult',
   mood: 'rise',
   tiles: t,
-  parTimeSec: 55,
+  parTimeSec: 38,
   shakti: 'empty',
   pre: [
     'On a high cliff lives Sampati, the old vulture, brother of noble Jatayu.',

@@ -107,7 +107,7 @@ export const day08: Level = {
   heroForm: 'adult',
   mood: 'dawn',
   tiles: t,
-  parTimeSec: 52,
+  parTimeSec: 50,
   shakti: 'empty',
   pre: [
     'Rama and Sugriva meet, both robbed of what they love.',

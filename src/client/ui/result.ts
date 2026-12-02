@@ -169,16 +169,17 @@ export const renderResult = (d: ResultData, a: ResultActions): { el: HTMLElement
   const army = h('section', { class: 'rc-army', 'aria-label': "Today's vanaras" }, armyLeft, fallFig);
 
   // ---------------- actions
-  const shareBtn = btn('Share to comments', (_e, b) => a.onShare(b), { kind: 'primary', icon: shareSvg(), cls: 'rc-share' });
-  const mapBtn = btn('Story Map', () => a.onMap(), { kind: 'paper', icon: mapSvg(22) });
-  const joinBtn = d.isSubscribed ? null : btn(`Join r/${d.subredditName}`, (_e, b) => a.onJoin(b), { kind: 'indigo', icon: joinSvg(), cls: 'rc-join' });
+  const lbl = (long: string, short: string) => h('span', { class: 'btn-label' }, h('span', { class: 'lg' }, long), h('span', { class: 'st' }, short));
+  const shareBtn = btn(lbl('Share to comments', 'Share'), (_e, b) => a.onShare(b), { kind: 'primary', icon: shareSvg(), cls: 'rc-share' });
+  const mapBtn = btn(lbl('Story Map', 'Map'), () => a.onMap(), { kind: 'paper', icon: mapSvg(22) });
+  const joinBtn = d.isSubscribed ? null : btn(lbl(`Join r/${d.subredditName}`, 'Join'), (_e, b) => a.onJoin(b), { kind: 'indigo', icon: joinSvg(), cls: 'rc-join' });
   const actions = h('div', { class: `rc-actions ${joinBtn ? 'three' : 'two'}` }, shareBtn, mapBtn, joinBtn);
   const links = h(
     'nav',
     { class: 'rc-links', 'aria-label': 'More' },
     btn('↻ Replay', () => a.onReplay(), { kind: 'link' }),
-    btn("▶ Watch today's best", () => a.onWatchBest(), { kind: 'link' }),
-    btn(`Become ${role.name}`, () => a.onEnemy(), { kind: 'link', icon: roleIconSvg(role.icon, 18) }),
+    btn("▶ Today's best", () => a.onWatchBest(), { kind: 'link', aria: "Watch today's best climb" }),
+    btn(`Become ${role.name}`, () => a.onEnemy(), { kind: 'link', icon: roleIconSvg(role.icon, 20) }),
   );
 
   const blessing = d.blessing ? h('div', { class: 'rc-blessing' }, d.blessing) : null;
@@ -187,7 +188,8 @@ export const renderResult = (d: ResultData, a: ResultActions): { el: HTMLElement
     'article',
     { class: `rc paper framed medal-${d.medal}` },
     head,
-    h('div', { class: 'rc-body' }, hero, blessing, jai, army, actions, links),
+    h('div', { class: 'rc-col rc-a' }, hero, blessing, jai),
+    h('div', { class: 'rc-col rc-b' }, army, actions, links),
   );
   const el = h('section', { class: 'screen result', 'aria-label': 'Result' }, h('div', { class: 'rc-glow', 'aria-hidden': 'true' }), card);
 

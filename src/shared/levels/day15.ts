@@ -87,7 +87,7 @@ export const day15: Level = {
   heroForm: 'adult',
   mood: 'quiet',
   tiles: t,
-  parTimeSec: 40,
+  parTimeSec: 35,
   shakti: 'empty',
   pre: [
     'Angada sits on the southern shore and will not rise.',

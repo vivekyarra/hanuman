@@ -107,7 +107,7 @@ export const day13: Level = {
   heroForm: 'adult',
   mood: 'night',
   tiles: t,
-  parTimeSec: 50,
+  parTimeSec: 47,
   shakti: 'empty',
   pre: [
     'Starving and lost, the vanaras slip into a hidden cave.',

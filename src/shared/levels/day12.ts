@@ -111,7 +111,7 @@ export const day12: Level = {
   heroForm: 'adult',
   mood: 'tension',
   tiles: t,
-  parTimeSec: 52,
+  parTimeSec: 49,
   shakti: 'empty',
   pre: [
     'Past the Vindhya hills the land turns to dust and bare stone.',
