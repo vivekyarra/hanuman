@@ -370,6 +370,20 @@ const hazardBox = (hz: Hazard, tick: number) => {
   return { x0: p.x, x1: p.x + hz.w, y0: p.y, y1: p.y + hz.h };
 };
 
+/** Nearest x beside block `b` that keeps the hitbox inside the level, or null. */
+const sidePush = (x: number, hw: number, b: { x: number; w: number }): number | null => {
+  const left = b.x - hw;
+  const right = b.x + b.w + hw;
+  const leftOk = left - hw >= -1e-9;
+  const rightOk = right + hw <= VIEW_W + 1e-9;
+  const preferLeft = x < b.x + b.w / 2;
+  if (preferLeft && leftOk) return left;
+  if (!preferLeft && rightOk) return right;
+  if (leftOk) return left;
+  if (rightOk) return right;
+  return null;
+};
+
 const smallHazard = (t: Hazard['type']) => t === 'ember' || t === 'thorn';
 
 // ---------------------------------------------------------------- step
@@ -658,8 +672,9 @@ export const step = (c: Compiled, s: SimState, feed: Feed = NO_FEED) => {
     hb = hitbox(s);
     if (!overlap(hb.x0, hb.x1, hb.y0 + 0.001, hb.y1, b.x, b.x + b.w, b.y, b.y + b.h)) continue;
     if (s.power === 'grow' && b.brittle) continue; // smashed below
-    if (s.x < b.x + b.w / 2) s.x = b.x - hb.hw;
-    else s.x = b.x + b.w + hb.hw;
+    const nx = sidePush(s.x, hb.hw, b);
+    if (nx === null) continue; // no room beside it (wall-to-wall lid): resolved vertically below
+    s.x = nx;
     s.vx = 0;
   }
 
@@ -734,9 +749,14 @@ export const step = (c: Compiled, s: SimState, feed: Feed = NO_FEED) => {
       s.y = b.y - hb.h;
       s.vy = 0;
     } else {
-      // embedded sideways (e.g. after a scale change) — pop out to the nearest side
-      if (s.x < b.x + b.w / 2) s.x = b.x - hb.hw;
-      else s.x = b.x + b.w + hb.hw;
+      // embedded (e.g. after a scale change): pop out sideways if there is room,
+      // otherwise below the block (never outside the level walls)
+      const nx = sidePush(s.x, hb.hw, b);
+      if (nx !== null) s.x = nx;
+      else {
+        s.y = b.y - hb.h;
+        if (s.vy > 0) s.vy = 0;
+      }
     }
   }
   if (!wasGrounded && s.grounded) {
@@ -788,7 +808,10 @@ export const step = (c: Compiled, s: SimState, feed: Feed = NO_FEED) => {
   for (let i = 0; i < c.shrines.length; i++) {
     const sh = c.shrines[i];
     if (!sh || i <= s.shrine) continue;
-    if (overlap(hb.x0, hb.x1, hb.y0, hb.y1, sh.x - 0.5, sh.x + 0.5, sh.y, sh.y + 1.4)) {
+    // touching the shrine, or standing on any ledge at/past its height, lights it —
+    // so an off-route checkpoint can never be missed
+    const passed = s.grounded && (down ? s.y <= sh.y + 0.05 : s.y >= sh.y - 0.05);
+    if (passed || overlap(hb.x0, hb.x1, hb.y0, hb.y1, sh.x - 0.5, sh.x + 0.5, sh.y, sh.y + 1.4)) {
       s.shrine = i;
       s.checkpoint = { x: sh.x, y: sh.y };
       s.ev.push('shrine');
@@ -797,7 +820,8 @@ export const step = (c: Compiled, s: SimState, feed: Feed = NO_FEED) => {
   for (const seal of c.seals) {
     if ((s.sealCd[seal.i] ?? 0) > 0) continue;
     if (!overlap(hb.x0, hb.x1, hb.y0, hb.y1, seal.x - 0.55, seal.x + 0.55, seal.y - 0.55, seal.y + 0.55)) continue;
-    s.sealCd[seal.i] = 90;
+    // the flicker of old strength (Day 7) answers only once
+    s.sealCd[seal.i] = seal.always && c.level.shakti === 'flicker' ? 1e9 : 90;
     if (!sealWorks(c, s, seal)) {
       s.ev.push('sealDull');
       continue;
