@@ -12,6 +12,7 @@ import { parseSubmit, sameTrap, strikesWithinRecorded, verifyRun } from './valid
 
 export const TOP_RUNS = 20;
 export const MAX_JAI_RUNS_PER_DAY = 5;
+export const CHOICE_BLESSING = 10;
 export const ASURA_PER_TRAP_HIT = 5;
 export const ASURA_PER_LIVE_FALL = 10;
 export const ASURA_DAILY_CAP = 50;
@@ -139,6 +140,8 @@ export const submitRun = async (deps: Deps, body: unknown): Promise<SubmitRespon
   if (jaiRuns === 1) await deps.redis.expire(K.jaiRuns(uid, day), 40 * 86400);
   if (jaiRuns <= MAX_JAI_RUNS_PER_DAY) {
     jaiAdded = jaiFor(motes, falls, invaded);
+    // Day 6: Rama praises the gracious, truthful greeting (+10 Jai blessing)
+    if (level.choice && parsed.choice === level.choice.correct) jaiAdded += CHOICE_BLESSING;
     await deps.redis.incrBy(K.jai(day), jaiAdded);
   }
   const jai = Number((await deps.redis.get(K.jai(day))) ?? '0') || 0;

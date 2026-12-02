@@ -8,6 +8,7 @@ import type {
   ClimbPosRequest,
   ClimbStartRequest,
   ClimbStartResponse,
+  ClimbPingRequest,
   ClimbStrikeRequest,
   FallsResponse,
   InitResponse,
@@ -94,6 +95,8 @@ export const api = {
     const r = await raw<unknown>('POST', '/api/climb/pos', req, 2500);
     return !!r && r.status < 300;
   },
+  climbPing: async (req: ClimbPingRequest): Promise<SimpleResponse | null> =>
+    okOrErr(await raw<SimpleResponse>('POST', '/api/climb/ping', req, 3000)),
   climbStrike: async (req: ClimbStrikeRequest): Promise<SimpleResponse | null> =>
     okOrErr(await raw<SimpleResponse>('POST', '/api/climb/strike', req, 3000)),
   ambush: async (req: AmbushRequest): Promise<SimpleResponse | null> => okOrErr(await raw<SimpleResponse>('POST', '/api/ambush', req)),

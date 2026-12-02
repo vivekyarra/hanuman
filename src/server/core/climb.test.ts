@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { World } from './fakes';
-import { CLIMB_TTL_S, climbPos, climbStrike, joinClimb, loadClimb, openClimbs, recordedStrikes, startClimb } from './climb';
+import { CLIMB_TTL_S, climbPing, climbPos, climbStrike, joinClimb, loadClimb, openClimbs, recordedStrikes, startClimb } from './climb';
 import { submitRun } from './submit';
 import { DAY1_NOON, fakeReq, fakeSim } from './testkit';
 import { K } from './util';
@@ -136,4 +136,28 @@ test('submit: strikes must be a subset of the recorded strikes of the climber\'s
   assert.equal((await submit({ strikes: [[400, 4]] })).ok, false); // no climbId
   assert.equal((await submitRun(w.as('t2_thief', { sim: fakeSim(f) }), fakeReq(1, f, { climbId: c.climbId, strikes: [[400, 4]] }))).ok, false); // someone else's climb
   assert.equal((await submit({ climbId: c.climbId, strikes: [[400, 4.004]] })).ok, true); // within 0.01
+});
+
+test('ping: only the invader keeps the battle alive; relayed as a heartbeat', async () => {
+  const w = new World(DAY1_NOON);
+  const c = await start(w, 't2_climber', 'climber');
+  assert.equal((await climbPing(w.as('t2_inv', { name: 'inv' }), { climbId: c.climbId })).ok, false); // not joined yet
+  await joinClimb(w.as('t2_inv', { name: 'inv' }), c.climbId);
+  const before = w.realtime.sent.length;
+  assert.equal((await climbPing(w.as('t2_inv', { name: 'inv' }), { climbId: c.climbId })).ok, true);
+  const last = w.realtime.sent[w.realtime.sent.length - 1];
+  assert.equal(w.realtime.sent.length, before + 1);
+  assert.deepEqual(last?.msg, { t: 'hb', invader: 'inv' });
+  assert.equal((await climbPing(w.as('t2_other'), { climbId: c.climbId })).ok, false);
+  assert.equal((await climbPing(w.as('t2_inv'), { nope: 1 })).ok, false);
+});
+
+test('day 6 speech choice: the gracious greeting earns +10 Jai, others nothing', async () => {
+  const w = new World(Date.UTC(2026, 11, 8, 12));
+  const f = { ticks: 3000, motes: 5 };
+  const run = (uid: string, choice: number) => submitRun(w.as(uid, { sim: fakeSim(f) }), fakeReq(6, f, { choice }));
+  const good = await run('t2_a', 1);
+  const bad = await run('t2_b', 0);
+  assert.ok(good.ok && bad.ok);
+  if (good.ok && bad.ok) assert.equal(good.jaiAdded - bad.jaiAdded, 10);
 });

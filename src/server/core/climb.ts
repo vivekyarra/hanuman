@@ -145,6 +145,18 @@ export const recordedStrikes = async (deps: Deps, id: string): Promise<number[]>
   return Array.isArray(j) ? j.filter(isNum) : [];
 };
 
+/** Invader keep-alive: relayed so the climber knows the human is still there. */
+export const climbPing = async (deps: Deps, body: unknown): Promise<SimpleResponse> => {
+  const uid = deps.ctx.userId;
+  if (!uid) return fail('not logged in');
+  if (!isRecord(body) || typeof body.climbId !== 'string') return fail('bad request');
+  const rec = await loadClimb(deps, body.climbId);
+  if (!rec || rec.ended) return fail('That climb is over.');
+  if (rec.invaderUid !== uid) return fail('You are not the invader.');
+  await send(deps, rec.id, { t: 'hb', invader: rec.invader ?? 'invader' });
+  return { ok: true };
+};
+
 export const climbStrike = async (deps: Deps, body: unknown): Promise<SimpleResponse> => {
   const uid = deps.ctx.userId;
   if (!uid) return fail('not logged in');

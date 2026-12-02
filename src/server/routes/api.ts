@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import type { Context } from 'hono';
 import { fallsHeat, bestRun, leaderboard, ping, presenceCount } from '../core/board';
-import { climbPos, climbStrike, joinClimb, openClimbs, startClimb } from '../core/climb';
+import { climbPing, climbPos, climbStrike, joinClimb, openClimbs, startClimb } from '../core/climb';
 import { buildInit } from '../core/init';
 import { setAmbush } from '../core/traps';
 import { share, subscribe } from '../core/share';
@@ -81,6 +81,10 @@ export const makeApi = (getDeps: GetDeps): Hono => {
   api.post('/climb/pos', async (c) => {
     const body = await readBody(c);
     return run(c, (d) => climbPos(d, body));
+  });
+  api.post('/climb/ping', async (c) => {
+    const body = await readBody(c);
+    return run(c, (d) => climbPing(d, body));
   });
   api.post('/climb/strike', async (c) => {
     const body = await readBody(c);
