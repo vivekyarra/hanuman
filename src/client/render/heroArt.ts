@@ -254,7 +254,9 @@ const POSES: Record<HeroPose, PoseDef> = {
     // heroic stance: feet planted wide, chest out, chin up
     lean: -0.05, head: -0.12, armF: [0.3, 0.45], armB: [-0.42, 0.45], legF: [0.36, -0.3], legB: [-0.4, 0.06], handF: 'fist', handB: 'fist', pointF: -0.05, pointB: -0.1, pleat: 0,
     // Veera Hanuman: the gada resting over the shoulder
-    mace: { hand: 'F', layer: 'over', a: -2.25, armF: [0.55, 2.75] },
+    // resting on top of the far shoulder, angled back, gripped by the far hand —
+    // the shaft stays behind the neck (never reads as a collar)
+    mace: { hand: 'B', layer: 'behind', a: -2.55, armB: [0.2, 2.48] },
   },
   leap: {
     lean: 0.32, head: -0.22, armF: [2.35, 0.25], armB: [-1.05, 0.45], legF: [1.15, -1.55], legB: [-0.45, -0.55], handF: 'open', handB: 'fist', pointF: 0.6, pointB: 0.9, pleat: 0.7,
@@ -1252,25 +1254,6 @@ const drawPleat = (g: Ctx, s: Skel, l: HeroLook, P: Pal) => {
   g.restore();
 };
 
-const drawThread = (g: Ctx, s: Skel, l: HeroLook, P: Pal) => {
-  // yajnopavita: from the far shoulder across the chest to the near hip
-  const child = l.form === 'child';
-  g.save();
-  g.translate(s.hip[0], s.hip[1]);
-  g.rotate(s.lean);
-  const p = new Path2D();
-  if (child) {
-    p.moveTo(-0.05, -0.44);
-    p.quadraticCurveTo(0.02, -0.25, 0.14, -0.1);
-  } else {
-    p.moveTo(-0.07, -0.62);
-    p.bezierCurveTo(-0.02, -0.48, 0.06, -0.3, 0.145, -0.1);
-  }
-  line(g, p, LW * 1.9, 'rgba(43,26,18,0.55)');
-  line(g, p, LW * 0.9, P.thread);
-  g.restore();
-};
-
 const drawMace = (g: Ctx, s: Skel, l: HeroLook, P: Pal) => {
   // Kubera's gada, held low on the shaft (oversized for the child on Day 3)
   const ms = s.mace;
@@ -2075,7 +2058,6 @@ const drawBodyLayer = (g: Ctx, l: HeroLook, pose: HeroPose, grown: boolean) => {
   drawThighCloth(g, s, l, P, false);
   drawTorso(g, s, l, P, grown);
   drawNeck(g, s, l, P);
-  drawThread(g, s, l, P);
   drawLeg(g, s, l, P, true, grown);
   drawWaist(g, s, l, P);
   drawThighCloth(g, s, l, P, true);
