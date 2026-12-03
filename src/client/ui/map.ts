@@ -115,18 +115,19 @@ export const renderMap = (o: MapOpts): { el: HTMLElement; mount(): void; destroy
     nodesHost.append(node);
   });
 
-  // ---- act headers + dividers
+  // ---- act headers + dividers (headers stay readable while their act is on screen)
+  const heads: { el: HTMLElement; lo: number; hi: number; mid: number }[] = [];
   for (const act of ACTS) {
     const x0 = xs[act.days[0] - 1] ?? 0;
     const x1 = xs[act.days[1] - 1] ?? x0;
-    headsHost.append(
-      h(
-        'div',
-        { class: 'act-head', style: `left:${(x0 + x1) / 2}px` },
-        h('span', { class: 'act-num' }, `Act ${roman(act.n)}`),
-        h('span', { class: 'act-title' }, act.title),
-      ),
+    const el = h(
+      'div',
+      { class: 'act-head', style: `left:${(x0 + x1) / 2}px` },
+      h('span', { class: 'act-num' }, `Act ${roman(act.n)}`),
+      h('span', { class: 'act-title' }, act.title),
     );
+    heads.push({ el, lo: x0 - SP / 2, hi: x1 + SP / 2, mid: (x0 + x1) / 2 });
+    headsHost.append(el);
     if (act.n > 1) headsHost.append(h('div', { class: 'act-div', style: `left:${x0 - (SP + ACT_GAP) / 2}px` }));
   }
 
@@ -197,6 +198,15 @@ export const renderMap = (o: MapOpts): { el: HTMLElement; mount(): void; destroy
     content.style.transform = `translate3d(${pos}px,${lift}px,0)`;
     // parallax: vignettes drift a touch slower than the paper
     vignHost.style.transform = `translate3d(${-pos * 0.06}px,0,0)`;
+    const vw = viewport.clientWidth;
+    for (const hd of heads) {
+      const half = hd.el.offsetWidth / 2 + 14;
+      // keep the title inside both the visible paper and its own act's span
+      const lo = Math.max(hd.lo + half, -pos + half);
+      const hi = Math.min(hd.hi - half, -pos + vw - half);
+      const x = lo <= hi ? Math.min(hi, Math.max(lo, hd.mid)) : hd.mid;
+      hd.el.style.left = `${x}px`;
+    }
   };
   const measure = () => {
     minPos = Math.min(0, viewport.clientWidth - contentW);
