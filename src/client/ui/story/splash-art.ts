@@ -65,13 +65,22 @@ export const paintSplash = (day: number, pw: number, ph: number, lay: SplashLayo
   s += cloud(d, r, cx - R * 2.1, cy + R * 1.75, R * 2.4, R * 0.7, { fill: cf, shade: cs, drift: 22 });
   // cliff and the vanara poised on its edge, gazing at the sun
   const kind = day <= 4 ? 'child' : 'hanuman';
-  const fig = kind === 'child' ? Math.min(wide ? 0.9 : 1.3, band / 95) : Math.min(0.85, band / 150);
+  const fig = kind === 'child' ? Math.min(wide ? 0.8 : 1.1, band / 110) : Math.min(0.75, band / 175);
   const ct = wide ? bBot - band * 0.22 : bBot - 4;
   const x0 = wide ? 250 : -20;
   const edge = wide ? 300 : 128;
   s += cliff(d, day + 40, [[x0 - 30, ct + 18], [x0 + 20, ct + 2], [edge - 40, ct - 4], [edge + 10, ct + 4], [edge + 28, ct + 40], [edge + 34, gy + 20]], gy + 40, { fill: night ? '#4A3A44' : '#7A5A4A', lump: night ? '#5A4A54' : '#94705A' });
-  const pose: PoseName = day >= 19 && day <= 22 ? 'crouch' : 'gaze';
-  s += `<g class="sp-hero">${vanara(d, kind, { x: edge - 14, y: ct - 1, s: fig, pose, mace: day >= 18 })}</g>`;
+  // the story's arc on the feed card: child → the forgotten years → Veera Hanuman
+  const pose: PoseName = day >= 18 ? 'veera' : 'gaze';
+  const looks =
+    kind === 'child'
+      ? { jaw: day >= 3 ? ('marked' as const) : ('child' as const), face: 'wonder' as const }
+      : day <= 16
+        ? { dull: true }
+        : day === 17
+          ? { build: 'lean' as const, aura: true }
+          : { aura: true, mace: true, maceAngle: -34, face: 'fierce' as const, tailFire: day === 27 };
+  s += `<g class="sp-hero">${vanara(d, kind, { x: edge - 14, y: ct - 1, s: fig, pose, ...looks })}</g>`;
   s += grain(d, 0, 0, W, H, 0.45);
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${n(H)}" preserveAspectRatio="xMidYMin slice" class="hl-art" aria-hidden="true">${d.render()}${s}</svg>`;
 };
