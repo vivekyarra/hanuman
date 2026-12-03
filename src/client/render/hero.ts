@@ -15,6 +15,7 @@ import {
   ensureHeroRays,
   headAnchor,
   headKey,
+  headScale,
   HERO_META,
   HERO_RES,
   heroColors,
@@ -28,7 +29,7 @@ import {
   type HeroPose,
 } from './heroArt';
 import type { Particles } from './fx';
-import { GOLD_N, hexNum, INK_N } from './paint';
+import { GOLD_N, hexNum } from './paint';
 
 export type HeroInput = {
   x: number;
@@ -416,8 +417,9 @@ export class HeroView {
     // eye glow (divine): a warm bloom over the eyes
     const rc = Math.cos(ha.rot);
     const rs = Math.sin(ha.rot);
-    const ex = (ha.x + (0.09 * rc + 0.175 * rs) * hs) * U;
-    const ey = (ha.y + (0.09 * rs - 0.175 * rc) * hs) * U;
+    const hk0 = hs * headScale(L);
+    const ex = (ha.x + (0.09 * rc + 0.17 * rs) * hk0) * U;
+    const ey = (ha.y + (0.09 * rs - 0.17 * rc) * hk0) * U;
     // battle form: the eyes burn red
     const rageEye = this.rage > 0 && !glowExpr && expr !== 'wince' ? 0.25 + 0.3 * this.rage + Math.sin(this.t * 7) * 0.08 : 0;
     this.eyeGlow.setTint(glowExpr ? 0xffe080 : 0xff3818);
@@ -553,8 +555,9 @@ export class HeroView {
       if (vis <= 0) return;
       const w = U * 0.03 * sc * (1 - k * 0.2);
       const pts = this.ribbon(P, w, w * 1.25);
-      g.fillStyle(INK_N, 1);
-      g.fillPoints(this.ribbon(P, w + U * 0.014 * sc, w * 1.25 + U * 0.014 * sc), true);
+      // no ink outline: a soft darker edge only
+      g.fillStyle(hexNum(this.col.sashSh), 0.45);
+      g.fillPoints(this.ribbon(P, w + U * 0.006 * sc, w * 1.25 + U * 0.006 * sc), true);
       g.fillStyle(hexNum(k ? this.col.sashSh : this.col.sash), 1);
       g.fillPoints(pts, true);
       const tip = P[P.length - 1];
@@ -640,14 +643,16 @@ export class HeroView {
     const base = gold ? 0xffc93a : hexNum(this.col.tail);
     const dark = gold ? 0xb07a10 : hexNum(this.col.tailSh);
     const hi = gold ? 0xfff0a0 : hexNum(this.col.tailHi);
-    g.fillStyle(INK_N, 1);
-    g.fillPoints(this.ribbon(pts, r0 + ol, r1 + ol), true);
+    // shaded volume, no ink: core shadow → mid-tone → lit top → rim
+    g.fillStyle(dark, 0.35);
+    g.fillPoints(this.ribbon(pts, r0 + ol * 0.3, r1 + ol * 0.3), true);
     g.fillStyle(dark, 1);
     g.fillPoints(this.ribbon(pts, r0, r1), true);
-    // lit upper half: the same ribbon nudged up and slimmer
     const up = pts.map((p) => ({ x: p.x, y: p.y - r0 * 0.3 }));
+    g.fillStyle(base, 0.6);
+    g.fillPoints(this.ribbon(up, r0 * 0.86, r1 * 0.86), true);
     g.fillStyle(base, 1);
-    g.fillPoints(this.ribbon(up, r0 * 0.72, r1 * 0.72), true);
+    g.fillPoints(this.ribbon(up, r0 * 0.68, r1 * 0.68), true);
     g.lineStyle(Math.max(1, r0 * 0.25), hi, 0.55);
     g.strokePoints(V(up.map((p) => ({ x: p.x, y: p.y - r0 * 0.35 })).slice(1, -2)), false);
     // tuft: a darker teardrop at the tip
@@ -669,8 +674,8 @@ export class HeroView {
         }
         return q;
       };
-      g.fillStyle(INK_N, 1);
-      g.fillPoints(V(tuft(W + ol, L + ol * 1.5)), true);
+      g.fillStyle(dark, 0.4);
+      g.fillPoints(V(tuft(W + ol * 0.4, L + ol * 0.6)), true);
       g.fillStyle(gold ? 0xe0a020 : hexNum(this.col.tuft), 1);
       g.fillPoints(V(tuft(W, L)), true);
       g.lineStyle(Math.max(1, r0 * 0.18), hi, 0.45);

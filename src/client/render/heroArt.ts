@@ -40,13 +40,15 @@ export type HeroLook = {
   ring: boolean;
   /** Sita's chudamani tied at the sash (Days 25–27) */
   jewel: boolean;
+  /** battle-form escalation: 0 Days 23–25 · 1 Days 26–27 · 2 Days 28–29 · 3 Day 30 */
+  rage: 0 | 1 | 2 | 3;
 };
 
 /** The hero's look for a chapter. `day` 0 = unknown: derive from the level's hero form. */
 export const lookFor = (form: HeroForm, day = 0): HeroLook => {
   if (!day) {
     const child = form === 'child';
-    return { form: child ? 'child' : 'adult', build: child ? 'child' : form === 'mace' ? 'heroic' : 'lean', palette: child ? 'bright' : form === 'mace' ? 'divine' : 'dull', jaw: child ? 0 : 1, mace: form === 'mace', mountain: false, ring: false, jewel: false };
+    return { form: child ? 'child' : 'adult', build: child ? 'child' : form === 'mace' ? 'heroic' : 'lean', palette: child ? 'bright' : form === 'mace' ? 'divine' : 'dull', jaw: child ? 0 : 1, mace: form === 'mace', mountain: false, ring: false, jewel: false, rage: 0 };
   }
   // Days 1–3 child · 4–17 lean youth · 18–22 muscular hero · 23–30 huge, ferocious
   const child = day <= 3;
@@ -59,14 +61,15 @@ export const lookFor = (form: HeroForm, day = 0): HeroLook => {
     mountain: day >= 29,
     ring: day >= 11 && day <= 25,
     jewel: day >= 25 && day <= 27,
+    rage: day >= 30 ? 3 : day >= 28 ? 2 : day >= 26 ? 1 : 0,
   };
 };
 
-const sig = (l: HeroLook) => `${l.build[0]}${l.palette[0]}${l.jaw}${l.mace ? 'g' : ''}${l.mountain ? 'm' : ''}${l.ring ? 'r' : ''}${l.jewel ? 'j' : ''}`;
-const headSig = (l: HeroLook) => `${l.build[0]}${l.palette[0]}${l.jaw}`;
+const sig = (l: HeroLook) => `${l.build[0]}${l.rage}${l.palette[0]}${l.jaw}${l.mace ? 'g' : ''}${l.mountain ? 'm' : ''}${l.ring ? 'r' : ''}${l.jewel ? 'j' : ''}`;
+const headSig = (l: HeroLook) => `${l.build[0]}${l.rage}${l.palette[0]}${l.jaw}`;
 
 /** muscle mass: lean 0.8 → heroic 1.15 → fierce 1.42 (+0.25 when grown colossal) */
-const muscle = (l: HeroLook, grown: boolean) => (l.build === 'lean' ? 0.8 : l.build === 'heroic' ? 1.15 : l.build === 'fierce' ? 1.42 : 1) + (grown ? 0.25 : 0);
+const muscle = (l: HeroLook, grown: boolean) => (l.build === 'lean' ? 0.8 : l.build === 'heroic' ? 1.15 : l.build === 'fierce' ? 1.36 + 0.07 * l.rage : 1) + (grown ? 0.25 : 0);
 /** half-width of the shoulders (wu): the waist stays ~0.125, so this is the V-taper */
 const shoulderHalf = (M: number) => 0.2 + 0.21 * (M - 0.8);
 
@@ -117,9 +120,10 @@ const palFor = (l: HeroLook): Pal => {
     thread: '#FFF4D6',
     rimA: 0.85,
   };
+  const linen = { cloth: '#E6DCC6', clothSh: '#7E6C52', clothHi: '#FFFBF0', sash: '#B8501A', sashSh: '#6A2208' };
   if (l.build === 'fierce') {
     // battle form: darker, sun-burnt, blood-warm shadows
-    return { ...base, skin: '#A2633A', skinSh: '#43170A', skinRim: '#FFB070', skinHi: '#D48E5A', muzzle: '#C08A62', muzzleSh: '#7A4428', gold: '#E3B045', goldHi: '#FFFADC', rimA: 1 };
+    return { ...base, skin: '#A2633A', skinSh: '#43170A', skinRim: '#FFB070', skinHi: '#D48E5A', muzzle: '#C08A62', muzzleSh: '#7A4428', gold: '#E3B045', goldHi: '#FFFADC', rimA: 1, ...linen };
   }
   if (l.palette === 'dull') {
     // forgotten powers: dusty, less saturated, no shine
@@ -144,7 +148,7 @@ const palFor = (l: HeroLook): Pal => {
       rimA: 0.35,
     };
   }
-  if (l.palette === 'divine') return { ...base, skinRim: '#FFE0A0', skinHi: '#ECB27A', gold: '#EDBB45', goldHi: '#FFFADC', rimA: 1 };
+  if (l.palette === 'divine') return { ...base, skinRim: '#FFE0A0', skinHi: '#ECB27A', gold: '#EDBB45', goldHi: '#FFFADC', rimA: 1, ...linen };
   return base;
 };
 
@@ -245,7 +249,7 @@ type PoseDef = {
 const POSES: Record<HeroPose, PoseDef> = {
   idle: {
     // heroic stance: feet planted wide, chest out, chin up
-    lean: -0.04, head: -0.12, armF: [0.3, 0.45], armB: [-0.3, 0.3], legF: [0.4, -0.1], legB: [-0.4, -0.04], handF: 'fist', handB: 'fist', pointF: 0, pointB: 0.05, pleat: 0,
+    lean: -0.05, head: -0.12, armF: [0.3, 0.45], armB: [-0.42, 0.45], legF: [0.36, -0.3], legB: [-0.4, 0.06], handF: 'fist', handB: 'fist', pointF: -0.05, pointB: -0.1, pleat: 0,
     // Veera Hanuman: the gada resting over the shoulder
     mace: { hand: 'F', layer: 'over', a: -2.25, armF: [0.55, 2.75] },
   },
@@ -501,12 +505,13 @@ const part = (g: Ctx, path: Path2D, o: Shade) => {
     const gr = g.createRadialGradient(x, y, 0, x, y, r);
     gr.addColorStop(0, o.hi);
     gr.addColorStop(1, 'rgba(255,255,255,0)');
-    g.globalAlpha = 0.7;
+    g.globalAlpha = 0.45;
     g.fillStyle = gr;
     g.fillRect(x - r, y - r, r * 2, r * 2);
   }
   g.restore();
-  if (!o.noLine) line(g, path, o.lw ?? LW, INK, 0.85);
+  // no ink outline: at most a whisper of edge darkening
+  if (!o.noLine && (o.lw ?? LW) > 0) line(g, path, Math.min(o.lw ?? LW, LW) * 0.45, INK, 0.22);
 };
 
 const LW = 0.011;
@@ -600,8 +605,9 @@ const armProf = (M: number) => (u: number): [number, number] => {
   const k = 0.98 + 0.7 * (M - 0.8);
   const m = 0.4 + 2.2 * (M - 0.8);
   // deltoid → biceps (anterior) / triceps (posterior) → elbow → forearm swell → wrist
-  const ant = 0.034 + 0.02 * bump(u, 0.04, 0.13) * m + 0.014 * bump(u, 0.28, 0.17) * m - 0.008 * bump(u, 0.53, 0.06) + 0.012 * bump(u, 0.66, 0.16) * m - 0.012 * u;
-  const pos = 0.036 + 0.02 * bump(u, 0.05, 0.13) * m + 0.012 * bump(u, 0.24, 0.18) * m - 0.006 * bump(u, 0.53, 0.06) + 0.008 * bump(u, 0.64, 0.16) * m - 0.014 * u;
+  // biceps and forearm masses ~1.6x the previous pass
+  const ant = 0.037 + 0.02 * bump(u, 0.04, 0.13) * m + 0.026 * bump(u, 0.3, 0.19) * m - 0.008 * bump(u, 0.53, 0.06) + 0.021 * bump(u, 0.66, 0.17) * m - 0.014 * u;
+  const pos = 0.038 + 0.02 * bump(u, 0.05, 0.13) * m + 0.02 * bump(u, 0.25, 0.2) * m - 0.006 * bump(u, 0.53, 0.06) + 0.013 * bump(u, 0.64, 0.17) * m - 0.016 * u;
   return [ant * k, pos * k];
 };
 
@@ -609,8 +615,8 @@ const legProf = (M: number) => (u: number): [number, number] => {
   const k = 1.08 + 0.6 * (M - 0.8);
   const m = 0.5 + 2.0 * (M - 0.8);
   // thigh (quads front) → knee → calf (posterior) → ankle
-  const ant = 0.06 + 0.014 * bump(u, 0.2, 0.25) * m - 0.022 * u - 0.008 * bump(u, 0.5, 0.06) + 0.004 * bump(u, 0.62, 0.15) - 0.012 * bump(u, 0.95, 0.12);
-  const pos = 0.058 + 0.01 * bump(u, 0.15, 0.25) * m - 0.026 * u + 0.02 * bump(u, 0.64, 0.14) * m - 0.008 * bump(u, 0.95, 0.12);
+  const ant = 0.062 + 0.022 * bump(u, 0.22, 0.25) * m + 0.008 * bump(u, 0.42, 0.08) * m - 0.022 * u - 0.01 * bump(u, 0.5, 0.06) + 0.005 * bump(u, 0.62, 0.15) - 0.012 * bump(u, 0.95, 0.12);
+  const pos = 0.06 + 0.014 * bump(u, 0.15, 0.25) * m - 0.026 * u + 0.022 * bump(u, 0.65, 0.15) * Math.min(m, 1.5) - 0.008 * bump(u, 0.95, 0.12);
   return [ant * k, pos * k];
 };
 
@@ -731,6 +737,39 @@ const drawFoot = (g: Ctx, an: J, shinA: number, point: number, sz: number, P: Pa
   }
 };
 
+/**
+ * One muscle's volume, painted inside `clip`: a warm occluded falloff toward the
+ * lower right, then a cool highlight on the upper left (light from the top-left).
+ */
+const vol = (g: Ctx, clip: Path2D, c: J, rx: number, ry: number, ang: number, P: Pal, k = 1) => {
+  g.save();
+  g.clip(clip);
+  const e = ellipseP(c[0], c[1], rx, ry, ang);
+  // the muscle's own form shadow (warm, reddish)
+  softFill(g, e, `rgba(96,26,8,${0.42 * k})`, Math.min(rx, ry) * 0.5, rx * 0.22, ry * 0.25);
+  // lit body of the muscle
+  softFill(g, e, mix(P.skin, P.skinHi, 0.35), Math.min(rx, ry) * 0.55, -rx * 0.12, -ry * 0.12);
+  // cool, slightly desaturated highlight on the upper left
+  const hx = c[0] - rx * 0.35;
+  const hy = c[1] - ry * 0.4;
+  const r = Math.max(rx, ry) * 0.75;
+  const gr = g.createRadialGradient(hx, hy, 0, hx, hy, r);
+  gr.addColorStop(0, `rgba(246,214,186,${0.36 * k})`);
+  gr.addColorStop(0.55, `rgba(232,190,156,${0.16 * k})`);
+  gr.addColorStop(1, 'rgba(240,196,160,0)');
+  g.fillStyle = gr;
+  g.fillRect(hx - r, hy - r, r * 2, r * 2);
+  g.restore();
+};
+
+/** A core-shadow valley between two muscle groups (no ink: a soft dark-warm stroke). */
+const crease = (g: Ctx, clip: Path2D | null, p: Path2D, w: number, a = 0.6) => {
+  g.save();
+  if (clip) g.clip(clip);
+  softStroke(g, p, '#3A0E04', w * 0.9, w * 1.1, a * 0.75);
+  g.restore();
+};
+
 const drawArm = (g: Ctx, s: Skel, l: HeroLook, P: Pal, front: boolean, grown: boolean) => {
   const child = l.form === 'child';
   const sh = front ? s.shF : s.shB;
@@ -743,70 +782,79 @@ const drawArm = (g: Ctx, s: Skel, l: HeroLook, P: Pal, front: boolean, grown: bo
   const far = !front;
   const mid = lerpJ(sh, el, 0.3);
   part(g, path, {
-    base: far ? mix(P.skin, P.skinSh, 0.3) : P.skin,
+    base: far ? mix(P.skin, P.skinSh, 0.35) : P.skin,
     sh: P.skinSh,
     rim: P.skinRim,
-    rimA: P.rimA * (far ? 0.6 : 1),
+    rimA: P.rimA * (far ? 0.5 : 1),
     hi: P.skinHi,
-    hiAt: [mid[0] + 0.02, mid[1] - 0.01, child ? 0.05 : 0.04 + 0.04 * M],
-    s: child ? 0.022 : 0.028,
+    hiAt: [mid[0], mid[1] - 0.01, child ? 0.05 : 0.04 + 0.04 * M],
+    s: child ? 0.026 : 0.045,
   });
   if (!child) {
-    const def = Math.min(0.9, 0.25 + 0.5 * (M - 0.8));
-    // deltoid cap, biceps/triceps split, forearm brachioradialis
-    const n = dir(a[0] + Math.PI / 2, 0.03 + 0.008 * M);
-    const p1 = lerpJ(sh, el, 0.3);
-    const d = new Path2D();
-    d.moveTo(p1[0] - n[0], p1[1] - n[1]);
-    d.quadraticCurveTo(p1[0] + n[0] * 0.2, p1[1] + n[1] * 0.2 + 0.012, p1[0] + n[0] * 0.95, p1[1] + n[1] * 0.95);
-    line(g, d, LW * 0.6, INK, def);
-    const p2 = lerpJ(sh, el, 0.55);
-    const p3 = lerpJ(sh, el, 0.9);
-    const bi = new Path2D();
-    bi.moveTo(p2[0] + n[0] * 0.15, p2[1] + n[1] * 0.15);
-    bi.quadraticCurveTo(lerpJ(p2, p3, 0.5)[0] - n[0] * 0.1, lerpJ(p2, p3, 0.5)[1] - n[1] * 0.1, p3[0] + n[0] * 0.3, p3[1] + n[1] * 0.3);
-    line(g, bi, LW * 0.5, INK, def * 0.7);
+    const k = far ? 0.6 : 1;
     const fa0 = a[0] + a[1];
-    const nf = dir(fa0 + Math.PI / 2, 0.025 + 0.006 * M);
-    const q = lerpJ(el, wr, 0.15);
-    const q2 = lerpJ(el, wr, 0.55);
+    const upA = a[0];
+    const nU = dir(upA + Math.PI / 2, 1);
+    const nF = dir(fa0 + Math.PI / 2, 1);
+    const [w1a, w1p] = prof(0.3);
+    const [w2a] = prof(0.68);
+    // biceps (front) and triceps (back) as two rounded masses
+    const bc = add(lerpJ(sh, el, 0.55), [nU[0] * w1a * 0.4, nU[1] * w1a * 0.4]);
+    vol(g, path, bc, w1a * 0.9, 0.13, -upA, P, k);
+    const tc = add(lerpJ(sh, el, 0.45), [-nU[0] * w1p * 0.45, -nU[1] * w1p * 0.45]);
+    vol(g, path, tc, w1p * 0.75, 0.12, -upA, P, k * 0.8);
+    // forearm: brachioradialis swell near the elbow
+    const fc = add(lerpJ(el, wr, 0.28), [nF[0] * w2a * 0.25, nF[1] * w2a * 0.25]);
+    vol(g, path, fc, w2a * 0.95, 0.1, -fa0, P, k);
+    // core shadows: biceps/triceps split, elbow crease, forearm groove
+    const p2 = lerpJ(sh, el, 0.3);
+    const p3 = lerpJ(sh, el, 0.95);
+    const sp = new Path2D();
+    sp.moveTo(p2[0] - nU[0] * w1p * 0.1, p2[1] - nU[1] * w1p * 0.1);
+    sp.quadraticCurveTo(lerpJ(p2, p3, 0.5)[0] - nU[0] * w1p * 0.25, lerpJ(p2, p3, 0.5)[1] - nU[1] * w1p * 0.25, p3[0], p3[1]);
+    crease(g, path, sp, 0.012, 0.5 * k);
+    const q = lerpJ(el, wr, 0.1);
+    const q2 = lerpJ(el, wr, 0.7);
     const fo = new Path2D();
-    fo.moveTo(q[0] + nf[0] * 0.8, q[1] + nf[1] * 0.8);
-    fo.quadraticCurveTo(lerpJ(q, q2, 0.5)[0] + nf[0] * 0.1, lerpJ(q, q2, 0.5)[1] + nf[1] * 0.1, q2[0] - nf[0] * 0.2, q2[1] - nf[1] * 0.2);
-    line(g, fo, LW * 0.5, INK, def * 0.6);
-    if (l.build === 'fierce' || grown) {
-      // veins on the forearm (battle form / colossal)
+    fo.moveTo(q[0] + nF[0] * w2a * 0.7, q[1] + nF[1] * w2a * 0.7);
+    fo.quadraticCurveTo(lerpJ(q, q2, 0.5)[0], lerpJ(q, q2, 0.5)[1], q2[0] - nF[0] * w2a * 0.2, q2[1] - nF[1] * w2a * 0.2);
+    crease(g, path, fo, 0.009, 0.45 * k);
+    const veins = l.build === 'fierce' || grown ? 1 + l.rage : 0;
+    for (let i = 0; i < Math.min(3, veins); i++) {
+      // raised veins on the forearm and biceps (battle form / colossal)
       const v = new Path2D();
-      const v0 = lerpJ(el, wr, 0.25);
+      const o = (i - 1) * 0.3;
+      const v0 = lerpJ(el, wr, 0.18 + i * 0.05);
       const v1 = lerpJ(el, wr, 0.72);
-      v.moveTo(v0[0] - nf[0] * 0.3, v0[1] - nf[1] * 0.3);
-      v.bezierCurveTo(v0[0] + nf[0] * 0.2, v0[1] + nf[1] * 0.2 + 0.02, v1[0] - nf[0] * 0.5, v1[1] - nf[1] * 0.5 - 0.02, v1[0] + nf[0] * 0.1, v1[1] + nf[1] * 0.1);
-      line(g, v, LW * 0.55, mix(P.skinSh, '#5A2A40', 0.3), 0.7);
-      line(g, v, LW * 0.22, P.skinRim, 0.5);
-    }
-    if (l.build === 'fierce' && front) {
-      // sweat glints on the shoulder
-      for (const [t, o] of [
-        [0.12, 0.6],
-        [0.2, 0.2],
-      ] as const) {
-        const c = add(lerpJ(sh, el, t), [n[0] * o, n[1] * o]);
-        g.fillStyle = 'rgba(255,250,235,0.9)';
-        g.fill(ellipseP(c[0], c[1], 0.006, 0.01, 0.4));
+      v.moveTo(v0[0] + nF[0] * w2a * o, v0[1] + nF[1] * w2a * o);
+      v.bezierCurveTo(v0[0] + nF[0] * w2a * (o + 0.4), v0[1] + nF[1] * w2a * (o + 0.4) + 0.02, v1[0] - nF[0] * w2a * 0.3, v1[1] - nF[1] * w2a * 0.3 - 0.02, v1[0] + nF[0] * w2a * (o * 0.5), v1[1] + nF[1] * w2a * (o * 0.5));
+      if (i === 2) {
+        v.moveTo(lerpJ(sh, el, 0.45)[0] + nU[0] * w1a * 0.6, lerpJ(sh, el, 0.45)[1] + nU[1] * w1a * 0.6);
+        v.quadraticCurveTo(lerpJ(sh, el, 0.7)[0] + nU[0] * w1a * 0.9, lerpJ(sh, el, 0.7)[1] + nU[1] * w1a * 0.9, lerpJ(sh, el, 0.92)[0] + nU[0] * w1a * 0.5, lerpJ(sh, el, 0.92)[1] + nU[1] * w1a * 0.5);
       }
+      softStroke(g, v, '#4A1A10', LW * 0.7, 0.004, 0.55 * k);
+      line(g, v, LW * 0.3, P.skinRim, 0.5 * k);
     }
+    // deltoid: a huge rounded cap over the shoulder, overlapping trapezius and pec
+    const dR = 0.055 + 0.06 * (M - 0.8);
+    const dc = add(sh, dir(upA, dR * 0.7));
+    const delt = ellipseP(dc[0], dc[1], dR * 0.95, dR * 1.45, -upA);
+    part(g, delt, { base: far ? mix(P.skin, P.skinSh, 0.35) : P.skin, sh: P.skinSh, rim: P.skinRim, rimA: P.rimA * (far ? 0.5 : 1), s: dR * 0.5, noLine: true });
+    vol(g, delt, add(dc, [-dR * 0.1, -dR * 0.15]), dR * 0.85, dR * 0.95, -upA, P, k * 1.1);
+    const dl = new Path2D();
+    dl.ellipse(dc[0], dc[1], dR * 0.95, dR * 1.45, -upA, 0.6, 2.4);
+    crease(g, null, dl, 0.008, 0.3 * k);
   }
   const half = (u: number) => {
     const [x, y] = prof(u);
     return ((x + y) / 2) * 1.12;
   };
-  const w = child ? 0.036 : half(0.22);
-  // armband (bajuband) high on the upper arm, bangle at the wrist
-  bangle(g, sh, el, 0.4, w, P, child ? 0.013 : 0.018);
-  if (!child) bangle(g, sh, el, 0.49, half(0.26), P, 0.009);
-  // forearm bracer (adult) / bangle (child)
+  const w = child ? 0.036 : half(0.24);
+  // armband (bajuband) high on the upper arm, bracer on the forearm
+  bangle(g, sh, el, child ? 0.4 : 0.52, w, P, child ? 0.013 : 0.018);
+  if (!child) bangle(g, sh, el, 0.6, half(0.3), P, 0.008);
   if (child) bangle(g, el, wr, 0.86, w * 0.78, P, 0.012);
-  else bangle(g, el, wr, 0.8, half(0.9) * 1.05, P, 0.032 + 0.008 * M);
+  else bangle(g, el, wr, 0.8, half(0.9) * 1.05, P, 0.034 + 0.01 * M);
   const holds = s.mace && s.mace.hand === (front ? 'F' : 'B');
   let hand: Hand = front ? s.p.handF : s.p.handB;
   if (holds) hand = 'grip';
@@ -850,88 +898,118 @@ const drawLeg = (g: Ctx, s: Skel, l: HeroLook, P: Pal, front: boolean, grown: bo
   const far = !front;
   const mid = lerpJ(kn, an, 0.35);
   part(g, path, {
-    base: far ? mix(P.skin, P.skinSh, 0.3) : P.skin,
+    base: far ? mix(P.skin, P.skinSh, 0.35) : P.skin,
     sh: P.skinSh,
     rim: P.skinRim,
-    rimA: P.rimA * (far ? 0.6 : 1),
+    rimA: P.rimA * (far ? 0.5 : 1),
     hi: P.skinHi,
     hiAt: [mid[0] + 0.02, mid[1], 0.06],
-    s: child ? 0.026 : 0.032,
+    s: child ? 0.03 : 0.05,
   });
   if (!child) {
-    const def = Math.min(0.85, 0.3 + 0.5 * (M - 0.8));
-    // kneecap, calf split, quad sweep
-    const k = new Path2D();
-    const kp = add(kn, dir(leg[0] + Math.PI / 2, 0.035));
-    k.arc(kp[0], kp[1], 0.022, -leg[0] - 0.3, -leg[0] + 1.6);
-    line(g, k, LW * 0.5, INK, def);
-    const sa = leg[0] + leg[1];
-    const nc = dir(sa - Math.PI / 2, 0.03 + 0.008 * M);
-    const c0 = lerpJ(kn, an, 0.2);
-    const c1 = lerpJ(kn, an, 0.55);
-    const cf = new Path2D();
-    cf.moveTo(c0[0] + nc[0] * 0.3, c0[1] + nc[1] * 0.3);
-    cf.quadraticCurveTo(lerpJ(c0, c1, 0.5)[0] + nc[0] * 0.7, lerpJ(c0, c1, 0.5)[1] + nc[1] * 0.7, c1[0] + nc[0] * 0.5, c1[1] + nc[1] * 0.5);
-    line(g, cf, LW * 0.5, INK, def * 0.7);
-    if (M >= 1.1) {
-      const q = new Path2D();
-      const a0 = lerpJ(hp, kn, 0.55);
-      const b0 = lerpJ(hp, kn, 0.9);
-      const n = dir(leg[0] + Math.PI / 2, 0.028);
-      q.moveTo(a0[0] + n[0], a0[1] + n[1]);
-      q.quadraticCurveTo(b0[0] + n[0] * 0.2, b0[1] + n[1] * 0.2, b0[0] + n[0] * 1.2, b0[1] + n[1] * 1.2);
-      line(g, q, LW * 0.5, INK, def * 0.7);
+    const k = far ? 0.6 : 1;
+    const tA = leg[0];
+    const sA = leg[0] + leg[1];
+    const nT = dir(tA + Math.PI / 2, 1); // front of the thigh
+    const nS = dir(sA + Math.PI / 2, 1); // front of the shin
+    const [, tw] = prof(0.25);
+    const [ca, cp] = prof(0.64);
+    // quadriceps: rectus down the front, the vastus teardrop just above the knee
+    vol(g, path, add(lerpJ(hp, kn, 0.45), [nT[0] * tw * 0.25, nT[1] * tw * 0.25]), tw * 0.8, 0.17, -tA, P, k);
+    vol(g, path, add(lerpJ(hp, kn, 0.82), [nT[0] * tw * 0.35, nT[1] * tw * 0.35]), tw * 0.55, 0.06, -tA, P, k);
+    const qs = new Path2D();
+    const q0 = lerpJ(hp, kn, 0.35);
+    const q1 = lerpJ(hp, kn, 0.95);
+    qs.moveTo(q0[0] + nT[0] * tw * 0.1, q0[1] + nT[1] * tw * 0.1);
+    qs.quadraticCurveTo(lerpJ(q0, q1, 0.6)[0] + nT[0] * tw * 0.15, lerpJ(q0, q1, 0.6)[1] + nT[1] * tw * 0.15, q1[0] + nT[0] * tw * 0.5, q1[1] + nT[1] * tw * 0.5);
+    crease(g, path, qs, 0.012, 0.5 * k);
+    // knee: a lit cap with a shadow under it
+    const kc = add(kn, [nT[0] * 0.03, nT[1] * 0.03]);
+    vol(g, path, kc, 0.028, 0.03, -tA, P, k * 0.8);
+    // calf: gastrocnemius bulge at the back, shin bone lit at the front
+    const cc = add(lerpJ(kn, an, 0.3), [-nS[0] * cp * 0.35, -nS[1] * cp * 0.35]);
+    vol(g, path, cc, cp * 0.85, 0.12, -sA, P, k);
+    vol(g, path, add(lerpJ(kn, an, 0.4), [nS[0] * ca * 0.3, nS[1] * ca * 0.3]), ca * 0.45, 0.13, -sA, P, k * 0.6);
+    const cs = new Path2D();
+    const c0 = lerpJ(kn, an, 0.12);
+    const c1 = lerpJ(kn, an, 0.58);
+    cs.moveTo(c0[0] - nS[0] * cp * 0.05, c0[1] - nS[1] * cp * 0.05);
+    cs.quadraticCurveTo(lerpJ(c0, c1, 0.5)[0] - nS[0] * cp * 0.25, lerpJ(c0, c1, 0.5)[1] - nS[1] * cp * 0.25, c1[0] - nS[0] * cp * 0.5, c1[1] - nS[1] * cp * 0.5);
+    crease(g, path, cs, 0.01, 0.45 * k);
+    if (l.build === 'fierce' && front) {
+      const v = new Path2D();
+      const v0 = lerpJ(kn, an, 0.2);
+      const v1 = lerpJ(kn, an, 0.75);
+      v.moveTo(v0[0] + nS[0] * ca * 0.2, v0[1] + nS[1] * ca * 0.2);
+      v.quadraticCurveTo(lerpJ(v0, v1, 0.5)[0] - nS[0] * ca * 0.2, lerpJ(v0, v1, 0.5)[1], v1[0] + nS[0] * ca * 0.1, v1[1] + nS[1] * ca * 0.1);
+      softStroke(g, v, '#4A1A10', LW * 0.6, 0.004, 0.45);
     }
   }
-  drawFoot(g, an, leg[0] + leg[1], front ? s.p.pointF : s.p.pointB, child ? 0.038 : 0.046, P, far, true);
+  drawFoot(g, an, leg[0] + leg[1], front ? s.p.pointF : s.p.pointB, child ? 0.038 : 0.05, P, far, true);
 };
 
-/** Cloth over one thigh (the dhoti leg), following the thigh. */
+/** Dhoti over one thigh: loose draped cloth that billows past the thigh and ends above the knee. */
 const drawThighCloth = (g: Ctx, s: Skel, l: HeroLook, P: Pal, front: boolean) => {
   const child = l.form === 'child';
   const hp = front ? s.hipF : s.hipB;
   const kn = front ? s.knF : s.knB;
-  const a = (front ? s.p.legF : s.p.legB)[0];
-  const len = child ? 0.42 : 0.92;
-  const end = lerpJ(hp, kn, len);
+  const an = front ? s.anF : s.anB;
+  const leg = front ? s.p.legF : s.p.legB;
   const M = muscle(l, false);
-  const w0 = child ? 0.085 : 0.105 + 0.03 * (M - 0.8);
-  const w1 = child ? 0.075 : 0.09 + 0.025 * (M - 0.8);
+  // the cloth follows the thigh to just past the knee, loose all round
+  const len = child ? 0.5 : 0.98;
+  const endT = len;
+  const tip = endT <= 1 ? lerpJ(hp, kn, endT) : lerpJ(kn, an, endT - 1);
+  const top = add(hp, dir(leg[0] + Math.PI, 0.06));
+  const w0 = child ? 0.085 : 0.11 + 0.035 * (M - 0.8);
+  const w1 = child ? 0.08 : 0.115 + 0.03 * (M - 0.8);
+  const a = leg[0];
   const n = dir(a + Math.PI / 2, 1);
-  const top = add(hp, dir(a + Math.PI, 0.05));
+  const side = (t: number, sgn: number, w: number) => add(lerpJ(top, tip, t), [n[0] * w * sgn, n[1] * w * sgn]);
   const p = new Path2D();
-  p.moveTo(top[0] + n[0] * w0, top[1] + n[1] * w0);
-  p.quadraticCurveTo(end[0] + n[0] * (w1 + 0.02), end[1] + n[1] * (w1 + 0.02) - 0.02, end[0] + n[0] * w1, end[1] + n[1] * w1);
-  // hem with a gentle scallop
-  const h1 = add(end, dir(a, 0.02));
-  p.quadraticCurveTo(h1[0], h1[1], end[0] - n[0] * w1, end[1] - n[1] * w1);
-  p.quadraticCurveTo(end[0] - n[0] * (w1 + 0.02), end[1] - n[1] * (w1 + 0.02) - 0.02, top[0] - n[0] * w0, top[1] - n[1] * w0);
+  const f0 = side(0, 1, w0);
+  p.moveTo(f0[0], f0[1]);
+  const f1 = side(0.5, 1, (w0 + w1) * 0.55);
+  const f2 = side(1, 1, w1);
+  p.quadraticCurveTo(f1[0], f1[1], f2[0], f2[1]);
+  // hem: soft and uneven, sagging at the back
+  const h0 = side(1.06, 0.3, w1);
+  const h1 = side(1.0, -0.5, w1);
+  const b2 = side(1, -1, w1 * 0.95);
+  p.bezierCurveTo(h0[0], h0[1], h1[0], h1[1] + 0.03, b2[0], b2[1] + 0.02);
+  const b1 = side(0.5, -1, (w0 + w1) * 0.5);
+  const b0 = side(0, -1, w0);
+  p.quadraticCurveTo(b1[0], b1[1], b0[0], b0[1]);
   p.closePath();
-  part(g, p, { base: front ? P.cloth : mix(P.cloth, P.clothSh, 0.35), sh: P.clothSh, hi: P.clothHi, hiAt: [lerpJ(top, end, 0.4)[0] + 0.03, lerpJ(top, end, 0.4)[1], 0.08], s: 0.035 });
-  // gold border at the hem
-  const b = new Path2D();
-  b.moveTo(end[0] + n[0] * w1, end[1] + n[1] * w1);
-  b.quadraticCurveTo(h1[0], h1[1], end[0] - n[0] * w1, end[1] - n[1] * w1);
-  line(g, b, LW * 2.6, INK);
-  line(g, b, LW * 1.4, P.gold);
-  // draped folds: soft shadow valleys with a lit ridge beside each
+  const base = front ? P.cloth : mix(P.cloth, P.clothSh, 0.35);
+  part(g, p, { base, sh: P.clothSh, rim: P.clothHi, rimA: 0.5, hi: P.clothHi, hiAt: [lerpJ(top, tip, 0.35)[0] - 0.02, lerpJ(top, tip, 0.35)[1], 0.09], s: 0.05, noLine: true });
+  // folds: diagonal pulls from the waist knot toward the back of the knee, each a
+  // shadow valley with a lit ridge beside it
   g.save();
   g.clip(p);
-  const folds = child ? [-0.35, 0.3] : [-0.6, -0.2, 0.2, 0.55];
+  const folds = child ? [-0.35, 0.3] : [-0.75, -0.4, -0.05, 0.3, 0.62];
   for (const [i, f] of folds.entries()) {
-    const q = new Path2D();
-    const t0 = add(top, [n[0] * w0 * f, n[1] * w0 * f]);
-    const t1 = add(end, [n[0] * w1 * (f + 0.25 * (i % 2 ? 1 : -1)), n[1] * w1 * (f + 0.25 * (i % 2 ? 1 : -1))]);
+    const t0 = side(0.02, f + 0.25, w0);
+    const t1 = side(1.0, f - 0.35 - (i % 2) * 0.15, w1);
     const mid = lerpJ(t0, t1, 0.5);
+    const q = new Path2D();
     q.moveTo(t0[0], t0[1]);
-    q.quadraticCurveTo(mid[0] + 0.015, mid[1], t1[0], t1[1]);
-    softStroke(g, q, P.clothSh, 0.012, 0.008, 0.8);
+    q.quadraticCurveTo(mid[0] + n[0] * 0.025, mid[1] + n[1] * 0.025, t1[0], t1[1]);
+    softStroke(g, q, mix(P.clothSh, '#2A1004', 0.3), 0.014, 0.01, 0.6);
     const r = new Path2D();
-    r.moveTo(t0[0] - 0.012, t0[1]);
-    r.quadraticCurveTo(mid[0] + 0.0, mid[1], t1[0] - 0.012, t1[1]);
-    softStroke(g, r, P.clothHi, 0.007, 0.006, 0.55);
+    r.moveTo(t0[0] + n[0] * 0.016, t0[1] + n[1] * 0.016);
+    r.quadraticCurveTo(mid[0] + n[0] * 0.04, mid[1] + n[1] * 0.04, t1[0] + n[0] * 0.016, t1[1] + n[1] * 0.016);
+    softStroke(g, r, P.clothHi, 0.01, 0.008, 0.55);
   }
+  // occlusion where the cloth meets the waist
+  softFill(g, ellipseP(top[0], top[1], w0 * 1.2, 0.04), 'rgba(40,16,4,0.35)', 0.02);
   g.restore();
+  // a thin woven border along the hem
+  const hem = new Path2D();
+  hem.moveTo(f2[0], f2[1]);
+  hem.bezierCurveTo(h0[0], h0[1], h1[0], h1[1] + 0.03, b2[0], b2[1] + 0.02);
+  line(g, hem, LW * 1.1, P.gold, 0.85);
+  line(g, hem, LW * 0.4, P.goldSh, 0.6);
 };
 
 const drawTorso = (g: Ctx, s: Skel, l: HeroLook, P: Pal, grown: boolean) => {
@@ -1040,13 +1118,6 @@ const drawTorso = (g: Ctx, s: Skel, l: HeroLook, P: Pal, grown: boolean) => {
   const ax0 = 0.035;
   const aw = 0.042 + d * 0.06;
   const rows = [-0.37 + d * 0.02, -0.29, -0.215, -0.14];
-  const block = new Path2D();
-  block.moveTo(ax0 - aw * 0.2, rows[0] ?? -0.37);
-  block.lineTo(ax0 + aw * 2.1, (rows[0] ?? -0.37) + 0.01);
-  block.lineTo(ax0 + aw * 1.9, -0.07);
-  block.lineTo(ax0 + aw * 0.2, -0.07);
-  block.closePath();
-  sh(block, 0.28, 0.02);
   for (let r = 0; r < 3; r++) {
     const y0 = rows[r] ?? 0;
     const y1 = rows[r + 1] ?? 0;
@@ -1132,76 +1203,104 @@ const drawWaist = (g: Ctx, s: Skel, l: HeroLook, P: Pal) => {
   g.save();
   g.translate(s.hip[0], s.hip[1]);
   g.rotate(s.lean);
-  const w = child ? 0.14 : 0.155;
-  const top = child ? -0.1 : -0.1;
-  // the wrap around the pelvis
+  const w = child ? 0.14 : 0.15;
+  const top = -0.1;
+  // cloth gathered round the pelvis, bunched and rolled over the belt
   const p = curve(
     [
-      [-w, top],
-      [0, top + 0.012],
-      [w + 0.01, top - 0.005],
-      [w + 0.03, 0.04],
-      [w - 0.02, 0.1],
-      [0.0, 0.08],
-      [-w + 0.01, 0.1],
-      [-w - 0.03, 0.04],
+      [-w - 0.005, top - 0.01],
+      [0, top + 0.004],
+      [w + 0.015, top - 0.012],
+      [w + 0.04, 0.03],
+      [w + 0.005, 0.1],
+      [0.03, 0.085],
+      [-w + 0.01, 0.105],
+      [-w - 0.035, 0.035],
     ],
     true,
   );
-  part(g, p, { base: P.cloth, sh: P.clothSh, hi: P.clothHi, hiAt: [0.06, -0.04, 0.1], s: 0.045 });
-  // folds
-  for (const fx of [-0.06, 0.03, 0.1]) {
+  part(g, p, { base: P.cloth, sh: P.clothSh, rim: P.clothHi, rimA: 0.45, hi: P.clothHi, hiAt: [0.02, -0.03, 0.1], s: 0.05, noLine: true });
+  g.save();
+  g.clip(p);
+  // gathers radiating down from the knot at the front
+  for (const [i, fx] of [-0.1, -0.05, 0.0, 0.045, 0.085, 0.12].entries()) {
     const f = new Path2D();
-    f.moveTo(fx, top + 0.03);
-    f.quadraticCurveTo(fx + 0.02, 0.0, fx - 0.005, 0.07);
-    line(g, f, LW * 0.5, P.clothSh, 0.9);
+    f.moveTo(w * 0.55, top + 0.02);
+    f.quadraticCurveTo(fx + 0.01, 0.0, fx - 0.01 + (i % 2) * 0.01, 0.1);
+    softStroke(g, f, mix(P.clothSh, '#2A1004', 0.3), 0.011, 0.008, 0.55);
+    const r = new Path2D();
+    r.moveTo(w * 0.55 + 0.005, top + 0.02);
+    r.quadraticCurveTo(fx + 0.024, 0.0, fx + 0.008 + (i % 2) * 0.01, 0.1);
+    softStroke(g, r, P.clothHi, 0.007, 0.006, 0.5);
   }
-  // gold border band (kamarband) + sash knot at the front
+  softFill(g, ellipseP(0, top + 0.02, w * 1.2, 0.03), 'rgba(40,16,4,0.4)', 0.015);
+  g.restore();
+  // gold belt (kamarband): a band with a hard specular line, beads and a centre clasp
   const band = new Path2D();
-  band.moveTo(-w - 0.005, top + 0.005);
-  band.quadraticCurveTo(0, top + 0.03, w + 0.015, top + 0.0);
-  line(g, band, LW * 3.2, INK);
-  line(g, band, LW * 2.0, P.gold);
-  for (let i = -3; i <= 3; i++) {
-    const x = i * w * 0.28;
-    const y = top + 0.015 - (i * i) * 0.0005;
-    g.beginPath();
-    g.arc(x, y, 0.007, 0, Math.PI * 2);
-    g.fillStyle = i === 0 ? VERM : P.goldHi;
-    g.fill();
+  const bh = child ? 0.018 : 0.026;
+  band.moveTo(-w - 0.01, top - bh * 0.5);
+  band.quadraticCurveTo(0, top + 0.022 - bh * 0.5, w + 0.02, top - 0.006 - bh * 0.5);
+  band.lineTo(w + 0.022, top - 0.006 + bh * 0.5);
+  band.quadraticCurveTo(0, top + 0.022 + bh * 0.5, -w - 0.01, top + bh * 0.5);
+  band.closePath();
+  goldPart(g, band, P, [-0.02, top + 0.004], bh, LW * 0.5);
+  const spec = new Path2D();
+  spec.moveTo(-w + 0.01, top - bh * 0.15);
+  spec.quadraticCurveTo(-0.02, top + 0.01, w * 0.4, top + 0.004);
+  line(g, spec, LW * 0.35, '#FFFBE6', 0.75);
+  for (let i = -4; i <= 4; i++) {
+    const x = i * w * 0.24;
+    const y = top + 0.012 - i * i * 0.0004 + bh * 0.55;
+    g.fillStyle = P.goldSh;
+    g.fill(ellipseP(x, y, 0.006, 0.007));
+    g.fillStyle = P.goldHi;
+    g.fill(ellipseP(x - 0.0015, y - 0.002, 0.003, 0.003));
   }
-  // front knot of the sash
-  const kn = ellipseP(w * 0.55, top + 0.03, 0.03, 0.022, -0.3);
-  part(g, kn, { base: P.sash, sh: P.sashSh, s: 0.02, lw: LW * 0.8 });
+  // centre clasp with a red stone
+  const cl = ellipseP(w * 0.55, top + 0.012, 0.024, 0.02);
+  goldPart(g, cl, P, [w * 0.55, top + 0.006], 0.02, LW * 0.5);
+  g.fillStyle = '#9A1410';
+  g.fill(ellipseP(w * 0.55, top + 0.012, 0.01, 0.009));
+  g.fillStyle = '#FFB0A0';
+  g.fill(ellipseP(w * 0.55 - 0.003, top + 0.009, 0.003, 0.0025));
   g.restore();
 };
 
-/** Front pleat (kachha) hanging from the waist between the legs. */
+/** Front pleats (kachha folds) hanging from the belt between the legs. */
 const drawPleat = (g: Ctx, s: Skel, l: HeroLook, P: Pal) => {
   const child = l.form === 'child';
-  const o = s.toW([child ? 0.06 : 0.07, -0.07]);
-  const len = child ? 0.2 : 0.32;
+  const o = s.toW([child ? 0.06 : 0.075, -0.085]);
+  const len = child ? 0.22 : 0.4;
   const a = s.lean * 0.4 - s.p.pleat;
   const end = add(o, dir(a, len));
   const n = dir(a + Math.PI / 2, 1);
-  const w0 = child ? 0.035 : 0.04;
-  const w1 = child ? 0.05 : 0.062;
+  const w0 = child ? 0.03 : 0.035;
+  const w1 = child ? 0.05 : 0.07;
   const p = new Path2D();
   p.moveTo(o[0] - n[0] * w0, o[1] - n[1] * w0);
-  p.quadraticCurveTo(lerpJ(o, end, 0.5)[0] - n[0] * w0 * 1.1, lerpJ(o, end, 0.5)[1] - n[1] * w0 * 1.1, end[0] - n[0] * w1, end[1] - n[1] * w1);
-  p.lineTo(end[0] + n[0] * w1, end[1] + n[1] * w1);
-  p.quadraticCurveTo(lerpJ(o, end, 0.5)[0] + n[0] * w0 * 1.1, lerpJ(o, end, 0.5)[1] + n[1] * w0 * 1.1, o[0] + n[0] * w0, o[1] + n[1] * w0);
+  p.quadraticCurveTo(lerpJ(o, end, 0.5)[0] - n[0] * w0 * 1.3, lerpJ(o, end, 0.5)[1] - n[1] * w0 * 1.3, end[0] - n[0] * w1, end[1] - n[1] * w1);
+  // zig-zag hem of stacked pleats
+  for (let i = 1; i <= 4; i++) {
+    const t = i / 4;
+    const q = add(end, [n[0] * w1 * (t * 2 - 1), n[1] * w1 * (t * 2 - 1)]);
+    const d = dir(a, i % 2 ? 0.018 : -0.004);
+    p.lineTo(q[0] + d[0], q[1] + d[1]);
+  }
+  p.quadraticCurveTo(lerpJ(o, end, 0.5)[0] + n[0] * w0 * 1.3, lerpJ(o, end, 0.5)[1] + n[1] * w0 * 1.3, o[0] + n[0] * w0, o[1] + n[1] * w0);
   p.closePath();
-  part(g, p, { base: P.cloth, sh: P.clothSh, hi: P.clothHi, hiAt: [o[0] + 0.02, o[1] + len * 0.3, 0.06], s: 0.03 });
-  const hem = new Path2D();
-  hem.moveTo(end[0] - n[0] * w1, end[1] - n[1] * w1);
-  hem.lineTo(end[0] + n[0] * w1, end[1] + n[1] * w1);
-  line(g, hem, LW * 2.6, INK);
-  line(g, hem, LW * 1.4, P.gold);
-  const c = new Path2D();
-  c.moveTo(o[0], o[1]);
-  c.lineTo(end[0], end[1]);
-  line(g, c, LW * 0.5, P.clothSh, 0.9);
+  part(g, p, { base: P.cloth, sh: P.clothSh, rim: P.clothHi, rimA: 0.5, hi: P.clothHi, hiAt: [o[0] - 0.01, o[1] + len * 0.3, 0.07], s: 0.035, noLine: true });
+  g.save();
+  g.clip(p);
+  for (const f of [-0.5, 0, 0.5]) {
+    const c = new Path2D();
+    const b = add(end, [n[0] * w1 * f, n[1] * w1 * f]);
+    c.moveTo(o[0] + n[0] * w0 * f * 0.5, o[1] + n[1] * w0 * f * 0.5);
+    c.lineTo(b[0], b[1]);
+    softStroke(g, c, mix(P.clothSh, '#2A1004', 0.3), 0.01, 0.007, 0.6);
+    c.moveTo(o[0] + n[0] * (w0 * f * 0.5 + 0.012), o[1] + n[1] * (w0 * f * 0.5 + 0.012));
+    softStroke(g, c, P.clothHi, 0.005, 0.005, 0.35);
+  }
+  g.restore();
 };
 
 const drawThread = (g: Ctx, s: Skel, l: HeroLook, P: Pal) => {
@@ -1494,37 +1593,72 @@ export const mountainAnchor = (l: HeroLook, pose: HeroPose): { x: number; y: num
 
 type HeadOpts = { expr: HeroExpr; blink: boolean; bruise: boolean; glow: boolean };
 
+/** Deterministic hash in [0, 1) for strand jitter. */
+const hash = (i: number) => {
+  const x = Math.sin(i * 127.1 + 311.7) * 43758.5453;
+  return x - Math.floor(x);
+};
+
+/** Many fine, semi-transparent hair strokes along a flow (no solid shape, no outline). */
+const strands = (g: Ctx, n: number, seed: number, at: (u: number, v: number) => [J, J, J], cols: string[], lw: number) => {
+  for (let i = 0; i < n; i++) {
+    const u = hash(seed + i * 3.1);
+    const v = hash(seed + i * 7.7);
+    const [a, c, b] = at(u, v);
+    const p = new Path2D();
+    p.moveTo(a[0], a[1]);
+    p.quadraticCurveTo(c[0], c[1], b[0], b[1]);
+    line(g, p, lw * (0.6 + hash(seed + i) * 0.8), cols[i % cols.length] ?? '#000', 0.35 + hash(seed + i * 1.3) * 0.5);
+  }
+};
+
+/** Head size relative to the painted head coords (adult ≈ 1/7.5 of the figure). */
+export const headScale = (l: HeroLook) => (l.form === 'child' ? 1.14 : 0.8);
+
 const drawHead = (g: Ctx, l: HeroLook, P: Pal, o: HeadOpts) => {
   const child = l.form === 'child';
-  const S = child ? 1.14 : 1;
+  const S = headScale(l);
   g.save();
   g.scale(S, S);
   const jaw = l.jaw;
   const e = o.expr;
   const puff = e === 'puff';
   const mFwd = puff ? 0.022 : e === 'bite' ? 0.012 : 0;
-  // --- back hair (behind the head)
+  // --- long flowing hair falling behind the shoulders
   if (!child) {
     const h = curve([
-      [-0.02, -0.27],
-      [-0.12, -0.23],
-      [-0.15, -0.13],
-      [-0.165, -0.02],
-      [-0.15, 0.06],
-      [-0.12, 0.0],
-      [-0.1, 0.06],
-      [-0.07, -0.01],
-      [-0.06, -0.08],
-      [0.0, -0.16],
+      [-0.02, -0.28],
+      [-0.13, -0.24],
+      [-0.18, -0.12],
+      [-0.21, 0.04],
+      [-0.22, 0.2],
+      [-0.18, 0.34],
+      [-0.12, 0.3],
+      [-0.08, 0.16],
+      [-0.06, 0.02],
+      [-0.03, -0.1],
     ]);
     h.closePath();
-    part(g, h, { base: P.hair, sh: '#0E0806', hi: P.hairHi, hiAt: [-0.12, -0.15, 0.06], s: 0.02 });
-    for (const x of [-0.14, -0.11]) {
-      const w = new Path2D();
-      w.moveTo(x + 0.02, -0.18);
-      w.quadraticCurveTo(x - 0.02, -0.08, x, 0.02);
-      line(g, w, LW * 0.5, P.hairHi, 0.8);
-    }
+    // a translucent mass so the shoulder shows through at the thin ends, then locks
+    softFill(g, h, 'rgba(28,17,11,0.55)', 0.02);
+    g.save();
+    g.clip(h);
+    softFill(g, ellipseP(-0.15, -0.14, 0.04, 0.1, 0.3), 'rgba(140,100,70,0.45)', 0.03);
+    g.restore();
+    strands(
+      g,
+      130,
+      11,
+      (u, v) => {
+        const x0 = -0.03 - u * 0.15;
+        const y0 = -0.27 + u * 0.08;
+        const x1 = -0.07 - u * 0.13 - v * 0.04 + Math.sin(v * 9) * 0.012;
+        const y1 = -0.02 + v * 0.34 - u * 0.04;
+        return [[x0, y0], [x0 - 0.06 + v * 0.03, (y0 + y1) / 2 + 0.02], [x1, y1]];
+      },
+      [P.hairHi, '#0A0503', mix(P.hair, P.hairHi, 0.5), P.hair, mix(P.hairHi, '#C89A70', 0.4)],
+      LW * 0.42,
+    );
   }
   // --- ear (behind the skull edge, near side)
   const ear = new Path2D();
@@ -1566,13 +1700,13 @@ const drawHead = (g: Ctx, l: HeroLook, P: Pal, o: HeadOpts) => {
   head.quadraticCurveTo(-0.075, -0.075, -0.1, -0.1);
   head.closePath();
 
-  part(g, ear, { base: P.skin, sh: P.skinSh, rim: P.skinRim, rimA: P.rimA, s: 0.015 });
+  part(g, ear, { base: P.skin, sh: P.skinSh, rim: P.skinRim, rimA: P.rimA, s: 0.015, noLine: true });
   const ei = new Path2D();
   ei.moveTo(-0.045, -0.16);
   ei.quadraticCurveTo(-0.08, -0.14, -0.06, -0.11);
-  line(g, ei, LW * 0.6, INK, 0.7);
+  crease(g, ear, ei, 0.008, 0.6);
 
-  part(g, head, { base: P.skin, sh: P.skinSh, rim: P.skinRim, rimA: P.rimA, hi: P.skinHi, hiAt: [0.07, -0.24, 0.07], s: 0.04, lw: LW * 1.05 });
+  part(g, head, { base: P.skin, sh: P.skinSh, rim: P.skinRim, rimA: P.rimA, hi: P.skinHi, hiAt: [0.07, -0.24, 0.07], s: 0.05, noLine: true });
 
   // --- muzzle (lighter, rounded, clipped to the head)
   g.save();
@@ -1605,21 +1739,27 @@ const drawHead = (g: Ctx, l: HeroLook, P: Pal, o: HeadOpts) => {
     softFill(g, ellipseP(0.06, -0.035, 0.016, 0.007, -0.3), 'rgba(255,235,240,0.8)', 0.006);
   }
   g.restore();
-  // muzzle edge (soft line: the vanara lip-and-jaw plane)
-  const mzl = new Path2D();
-  mzl.moveTo(0.035, -0.125);
-  mzl.bezierCurveTo(0.06, -0.15, 0.11, -0.152, 0.138 + f * 0.5, -0.148);
-  line(g, mzl, LW * 0.45, INK, 0.3);
+  // sculpt the muzzle with shadow, not lines: the cheek fold, the lip plane
   const mzl2 = new Path2D();
   mzl2.moveTo(0.035, -0.125);
   mzl2.bezierCurveTo(0.018, -0.095, 0.025, -0.05, 0.06, -0.02);
-  line(g, mzl2, LW * 0.5, INK, puff ? 0.15 : 0.35);
+  crease(g, head, mzl2, 0.014, puff ? 0.15 : 0.4);
   if (jaw && !puff && !o.bruise) {
-    // the marked jaw: a firm crease under the lip and a strong chin plane
     const jc = new Path2D();
     jc.moveTo(chinX - 0.035, chinY - 0.012);
     jc.quadraticCurveTo(chinX - 0.015, chinY - 0.004, chinX - 0.004, chinY - 0.016);
-    line(g, jc, LW * 0.55, INK, 0.45);
+    crease(g, head, jc, 0.008, 0.45);
+  }
+  if (!child) {
+    // heavy brow ridge: a lit shelf over deep, shadowed eye sockets
+    g.save();
+    g.clip(head);
+    softFill(g, ellipseP(0.09, -0.17, 0.07, 0.02, -0.05), 'rgba(70,22,8,0.35)', 0.016);
+    softFill(g, ellipseP(0.085, -0.205, 0.07, 0.016, -0.08), mix(P.skinHi, '#F6D2B4', 0.3), 0.012);
+    // cheekbone light and the shadow under the jaw
+    softFill(g, ellipseP(0.06, -0.125, 0.03, 0.016, -0.3), mix(P.skinHi, '#F6D2B4', 0.25), 0.014);
+    softFill(g, ellipseP(0.03, -0.02, 0.09, 0.03, -0.2), 'rgba(60,18,6,0.4)', 0.02);
+    g.restore();
   }
 
   // --- beard and sideburns framing the face (the youth's is short, the warrior's full)
@@ -1637,20 +1777,31 @@ const drawHead = (g: Ctx, l: HeroLook, P: Pal, o: HeadOpts) => {
     bd.quadraticCurveTo(0.045, -0.06, 0.03, -0.1);
     bd.quadraticCurveTo(0.015, -0.15, 0.02, -0.2);
     bd.closePath();
-    part(g, bd, { base: mix(P.hair, P.hairHi, 0.35), sh: P.hair, rim: P.hairHi, rimA: 0.6, hi: P.hairHi, hiAt: [0.0, -0.1, 0.05], s: 0.02, lw: LW * 0.6 });
-    // strands
-    for (let i = 0; i < 9; i++) {
-      const t = i / 8;
-      const x0 = -0.02 + t * (chinX - 0.01);
-      const y0 = -0.17 + t * 0.12 + Math.sin(t * 3) * 0.02;
-      const st = new Path2D();
-      st.moveTo(x0, y0);
-      st.quadraticCurveTo(x0 + 0.006, y0 + 0.03, x0 + 0.012 * t, y0 + 0.05 + bl * t);
-      line(g, st, LW * 0.35, i % 2 ? P.hairHi : '#0A0503', 0.7);
-    }
+    // a soft, thin underlayer so skin shows through, then many fine strands
+    softFill(g, bd, l.build === 'lean' ? 'rgba(28,17,11,0.45)' : 'rgba(28,17,11,0.7)', 0.008);
+    const pl = (pts: J[], u: number): J => {
+      const f = u * (pts.length - 1);
+      const i = Math.min(pts.length - 2, Math.floor(f));
+      return lerpJ(pts[i] ?? [0, 0], pts[i + 1] ?? [0, 0], f - i);
+    };
+    const inner: J[] = [[0.02, -0.2], [0.028, -0.1], [0.09, -0.045], [chinX - 0.02, chinY + 0.004 + open]];
+    const outer: J[] = [[-0.03, -0.205], [-0.045, -0.1], [0.0, bl * 0.6], [chinX - 0.01, chinY + 0.03 + bl + open]];
+    strands(
+      g,
+      l.build === 'lean' ? 60 : 110,
+      37,
+      (u, v) => {
+        const a = lerpJ(pl(inner, u), pl(outer, u), v * 0.7);
+        const len = 0.025 + bl * (0.4 + u * 0.8);
+        const b: J = [a[0] + 0.004 + u * 0.012, a[1] + len];
+        return [a, [a[0] - 0.006 + v * 0.008, (a[1] + b[1]) / 2], b];
+      },
+      [P.hairHi, '#0A0503', mix(P.hair, P.hairHi, 0.5), P.hair, '#0A0503'],
+      LW * 0.32,
+    );
   }
 
-  // --- nose: broad and flattish on the face plane, dark nostrils
+  // --- nose: broad and flattish on the face plane, sculpted with light and shadow
   const nx = 0.142 + f;
   const ny = -0.122;
   const nose = new Path2D();
@@ -1658,16 +1809,19 @@ const drawHead = (g: Ctx, l: HeroLook, P: Pal, o: HeadOpts) => {
   nose.bezierCurveTo(nx - 0.026, ny - 0.02, nx + 0.016, ny - 0.026, nx + 0.024, ny - 0.004);
   nose.bezierCurveTo(nx + 0.022, ny + 0.012, nx - 0.022, ny + 0.016, nx - 0.028, ny + 0.004);
   nose.closePath();
-  part(g, nose, { base: '#C8845A', sh: '#7E4428', hi: '#F2C49A', hiAt: [nx + 0.004, ny - 0.01, 0.014], s: 0.01, lw: LW * 0.75 });
-  for (const dx of [-0.014, 0.011]) {
-    g.fillStyle = INK;
-    g.fill(ellipseP(nx + dx, ny + 0.005, 0.007, 0.004, dx < 0 ? 0.4 : -0.4));
-  }
-  // philtrum
+  // the shadow the nose casts down and back onto the muzzle
+  softFill(g, ellipseP(nx - 0.01, ny + 0.012, 0.03, 0.012), 'rgba(70,22,8,0.45)', 0.008);
+  part(g, nose, { base: mix(P.skin, P.muzzle, 0.4), sh: P.muzzleSh, rim: P.skinRim, rimA: 0.4, hi: '#F6D0AE', hiAt: [nx + 0.008, ny - 0.012, 0.014], s: 0.014, noLine: true });
+  // bridge highlight
+  const br = new Path2D();
+  br.moveTo(nx - 0.004, -0.165);
+  br.quadraticCurveTo(nx + 0.004, -0.148, nx + 0.008, ny - 0.012);
+  softStroke(g, br, '#F6D0AE', 0.006, 0.004, 0.5);
+  for (const dx of [-0.014, 0.011]) softFill(g, ellipseP(nx + dx, ny + 0.006, 0.0065, 0.0035, dx < 0 ? 0.4 : -0.4), 'rgba(30,8,2,0.85)', 0.002);
   const ph = new Path2D();
   ph.moveTo(nx + 0.006, ny + 0.016);
   ph.quadraticCurveTo(nx + 0.016, ny + 0.026, nx + 0.012, ny + 0.034);
-  line(g, ph, LW * 0.45, INK, 0.35);
+  crease(g, null, ph, 0.006, 0.35);
 
   // --- mouth
   drawMouth(g, e, mFwd, P);
@@ -1682,7 +1836,7 @@ const drawHead = (g: Ctx, l: HeroLook, P: Pal, o: HeadOpts) => {
   tk.moveTo(tx - 0.01, ty - 0.026);
   tk.quadraticCurveTo(tx - 0.01, ty + 0.008, tx, ty + 0.008);
   tk.quadraticCurveTo(tx + 0.01, ty + 0.008, tx + 0.01, ty - 0.026);
-  line(g, tk, LW * 1.7, INK, 0.7);
+  line(g, tk, LW * 1.5, INK, 0.25);
   line(g, tk, LW * 1.0, '#E8301A');
   const tc = new Path2D();
   tc.moveTo(tx, ty - 0.022);
@@ -1698,8 +1852,9 @@ const drawHead = (g: Ctx, l: HeroLook, P: Pal, o: HeadOpts) => {
   const ky = -0.075;
   const hoop = new Path2D();
   hoop.arc(kx, ky, 0.024, 0, Math.PI * 2);
-  line(g, hoop, LW * 2.6, INK);
-  line(g, hoop, LW * 1.5, P.gold);
+  softStroke(g, hoop, '#2A1004', LW * 2.4, 0.004, 0.5);
+  line(g, hoop, LW * 1.7, P.gold);
+  line(g, hoop, LW * 0.6, P.goldSh, 0.6);
   const hh = new Path2D();
   hh.arc(kx, ky, 0.024, -2.4, -1.4);
   line(g, hh, LW * 0.7, P.goldHi);
@@ -1709,6 +1864,8 @@ const drawHead = (g: Ctx, l: HeroLook, P: Pal, o: HeadOpts) => {
 };
 
 const drawMouth = (g: Ctx, e: HeroExpr, f: number, P: Pal) => {
+  // finer lips than the folk line: painted, not inked
+  const LW = 0.0075;
   const mx = 0.148 + f;
   const my = -0.074;
   if (e === 'eager' || e === 'bite' || e === 'joy') {
@@ -1836,10 +1993,16 @@ const drawEyes = (g: Ctx, e: HeroExpr, blink: boolean, glow: boolean, P: Pal, ch
   const k = child ? 1.12 : 1;
   // Human-like eyes, read in three separate bands: a slim arched brow, a clear gap of
   // skin, then a big white almond with a dark iris and a fine kohl wing.
-  const eyes: { x: number; y: number; w: number; h: number; wing: -1 | 1 }[] = [
-    { x: 0.054, y: -0.168, w: 0.04 * k, h: 0.026 * k, wing: -1 },
-    { x: 0.124, y: -0.17, w: 0.023 * k, h: 0.023 * k, wing: 1 },
-  ];
+  // adults: smaller eyes set deep under the brow ridge
+  const eyes: { x: number; y: number; w: number; h: number; wing: -1 | 1 }[] = child
+    ? [
+        { x: 0.054, y: -0.168, w: 0.04 * k, h: 0.026 * k, wing: -1 },
+        { x: 0.124, y: -0.17, w: 0.023 * k, h: 0.023 * k, wing: 1 },
+      ]
+    : [
+        { x: 0.064, y: -0.164, w: 0.03, h: 0.016, wing: -1 },
+        { x: 0.127, y: -0.166, w: 0.016, h: 0.014, wing: 1 },
+      ];
   const closed = blink || e === 'wince' || e === 'bite';
   const happy = e === 'joy';
   const wide = e === 'awe' || e === 'eager' || e === 'puff';
@@ -1850,12 +2013,14 @@ const drawEyes = (g: Ctx, e: HeroExpr, blink: boolean, glow: boolean, P: Pal, ch
   for (const [i, ey] of eyes.entries()) {
     const inner = ey.wing < 0 ? ey.x + ey.w * 1.05 : ey.x - ey.w * 0.95;
     const outer = ey.wing < 0 ? ey.x - ey.w * 1.25 : ey.x + ey.w * 1.35;
-    const by = ey.y - ey.h * 1.45 - 0.014 - browUp;
+    const by = ey.y - ey.h * 1.45 - (child ? 0.024 : 0.008) - browUp;
     const b = new Path2D();
     b.moveTo(outer, by + 0.008);
     b.quadraticCurveTo((outer + inner) / 2 + (ey.wing < 0 ? -0.006 : 0.004), by - 0.012, inner, by + 0.002 + knit + (e === 'wince' ? 0.006 : 0));
-    const bw = (i === 0 ? 1.25 : 1.0) * (1 + fierce * 0.15 + (e === 'snarl' ? 0.2 : 0));
-    line(g, b, LW * bw, P.hair);
+    // slim, hair-coloured brows; the ridge's shadow does the heavy lifting
+    const bw = (i === 0 ? 1.0 : 0.8) * (1 + fierce * 0.12 + (e === 'snarl' ? 0.15 : 0)) * (child ? 0.75 : 1);
+    softStroke(g, b, P.hair, LW * bw * 1.4, 0.003, 0.35);
+    line(g, b, LW * bw, mix(P.hair, P.skinSh, 0.25), 0.8);
   }
   for (const ey of eyes) {
     const { x, y, w, h } = ey;
@@ -1929,7 +2094,7 @@ const drawEyes = (g: Ctx, e: HeroExpr, blink: boolean, glow: boolean, P: Pal, ch
     }
     g.fillStyle = '#FFFFFF';
     g.fill(ellipseP(ix + ir * 0.35, iy - ir * 0.38, ir * 0.28, ir * 0.28));
-    softFill(g, ellipseP(x, y - hh * 1.15, w * 1.2, hh * 0.45), 'rgba(80,30,10,0.22)', 0.005);
+    softFill(g, ellipseP(x, y - hh * 1.1, w * 1.2, hh * (child ? 0.45 : 0.7)), child ? 'rgba(80,30,10,0.22)' : 'rgba(60,20,6,0.5)', 0.005);
     g.restore();
     // kohl: a clean upper lid, a fine lower lid, and a slim wing to the temple
     const up = new Path2D();
@@ -1987,64 +2152,98 @@ const drawChildHair = (g: Ctx, P: Pal) => {
 };
 
 const drawCrown = (g: Ctx, P: Pal) => {
-  // mukuta: a gold band over the brow, tiered cone with jewels, side fan, finial
+  // kirita mukut: a broad, low gold crown of filigree tiers with a jewelled front plate
   g.save();
-  g.translate(0, -0.018);
-  const band = new Path2D();
-  band.moveTo(0.142, -0.232);
-  band.quadraticCurveTo(0.05, -0.26, -0.095, -0.215);
-  band.lineTo(-0.105, -0.25);
-  band.quadraticCurveTo(0.03, -0.3, 0.145, -0.268);
-  band.closePath();
-  const cone = new Path2D();
-  cone.moveTo(0.13, -0.262);
-  cone.bezierCurveTo(0.13, -0.33, 0.085, -0.37, 0.065, -0.4);
-  cone.quadraticCurveTo(0.03, -0.45, 0.02, -0.49);
-  cone.quadraticCurveTo(0.005, -0.45, -0.025, -0.4);
-  cone.bezierCurveTo(-0.06, -0.36, -0.095, -0.31, -0.1, -0.248);
-  cone.closePath();
-  // side fan (karna) behind the ear
+  g.translate(0, -0.012);
+  // side fan (karna phool) behind the ear
   const fan = new Path2D();
-  fan.moveTo(-0.07, -0.22);
-  fan.bezierCurveTo(-0.15, -0.26, -0.19, -0.2, -0.16, -0.14);
-  fan.quadraticCurveTo(-0.13, -0.17, -0.1, -0.16);
-  fan.quadraticCurveTo(-0.1, -0.2, -0.07, -0.22);
+  fan.moveTo(-0.07, -0.23);
+  fan.bezierCurveTo(-0.17, -0.27, -0.2, -0.17, -0.16, -0.12);
+  fan.quadraticCurveTo(-0.13, -0.16, -0.095, -0.16);
   fan.closePath();
-  const gs = { base: P.gold, sh: P.goldSh, rim: '#FFE7A0', rimA: 0.5, hi: P.goldHi, s: 0.03, lw: LW };
-  part(g, fan, { ...gs, hiAt: [-0.13, -0.21, 0.03] });
-  part(g, cone, { ...gs, hiAt: [0.06, -0.36, 0.06] });
-  // tiers
-  for (const [y, w] of [
-    [-0.31, 0.105],
-    [-0.36, 0.075],
-    [-0.41, 0.045],
+  goldPart(g, fan, P, [-0.14, -0.22], 0.03, 0);
+  for (let i = 0; i < 4; i++) {
+    const r = new Path2D();
+    r.moveTo(-0.09, -0.19);
+    r.lineTo(-0.16 - i * 0.008, -0.25 + i * 0.035);
+    softStroke(g, r, P.goldSh, 0.004, 0.003, 0.6);
+  }
+  // crown body: wider than the skull, flaring slightly at the top
+  const body = new Path2D();
+  body.moveTo(-0.125, -0.235);
+  body.quadraticCurveTo(0.01, -0.272, 0.152, -0.24);
+  body.lineTo(0.16, -0.31);
+  body.quadraticCurveTo(0.015, -0.345, -0.14, -0.305);
+  body.closePath();
+  goldPart(g, body, P, [-0.03, -0.3], 0.06, 0);
+  g.save();
+  g.clip(body);
+  // filigree: two tiers of scrolls and bead rows, cast shadows under each tier
+  for (const [y0, amp] of [
+    [-0.252, 0.012],
+    [-0.288, 0.012],
   ] as const) {
     const t = new Path2D();
-    t.moveTo(0.015 - w, y + 0.012);
-    t.quadraticCurveTo(0.02, y - 0.012, 0.02 + w * 1.05, y + 0.006);
-    line(g, t, LW * 0.8, P.goldSh);
-    for (let i = -1; i <= 1; i++) {
-      g.fillStyle = i === 0 ? VERM : '#2E7D5A';
-      g.fill(ellipseP(0.02 + i * w * 0.55, y + 0.016, 0.008, 0.008));
+    t.moveTo(-0.14, y0 + 0.012);
+    t.quadraticCurveTo(0.01, y0 - 0.025, 0.16, y0 + 0.008);
+    softStroke(g, t, '#4A2C08', 0.006, 0.003, 0.7);
+    for (let i = 0; i < 11; i++) {
+      const x = -0.12 + i * 0.026;
+      const y = y0 - 0.01 * Math.sin((i / 10) * Math.PI) - 0.006;
+      const sc = new Path2D();
+      sc.arc(x, y, amp * 0.55, Math.PI * 0.1, Math.PI * 1.6);
+      line(g, sc, LW * 0.3, P.goldSh, 0.8);
+      g.fillStyle = P.goldHi;
+      g.fill(ellipseP(x - 0.003, y - 0.004, 0.0028, 0.0028));
     }
   }
-  // scalloped petals along the top of the band
-  for (let i = 0; i < 5; i++) {
-    const x = -0.08 + i * 0.05;
+  softFill(g, ellipseP(0.0, -0.235, 0.16, 0.012), 'rgba(60,30,4,0.5)', 0.006);
+  g.restore();
+  // crest: a row of small petals (mostly spires) along the rim
+  for (let i = 0; i < 9; i++) {
+    const x = -0.12 + i * 0.033;
+    const y = -0.303 - 0.03 * Math.sin((i / 8) * Math.PI);
     const p = new Path2D();
-    p.moveTo(x - 0.022, -0.262 + i * 0.001);
-    p.quadraticCurveTo(x, -0.3, x + 0.022, -0.262);
+    p.moveTo(x - 0.014, y + 0.008);
+    p.quadraticCurveTo(x - 0.004, y - 0.012, x, y - 0.03);
+    p.quadraticCurveTo(x + 0.004, y - 0.012, x + 0.014, y + 0.008);
     p.closePath();
-    part(g, p, { base: P.gold, sh: P.goldSh, s: 0.01, lw: LW * 0.7 });
+    goldPart(g, p, P, [x - 0.003, y - 0.01], 0.012, 0);
   }
-  part(g, band, { ...gs, hiAt: [0.08, -0.26, 0.04], s: 0.015 });
-  g.fillStyle = VERM;
-  g.fill(ellipseP(0.1, -0.252, 0.011, 0.011));
-  g.fillStyle = '#FFE7E0';
-  g.fill(ellipseP(0.103, -0.256, 0.003, 0.003));
-  // finial with a red jewel
-  const fin = ellipseP(0.02, -0.5, 0.017, 0.022);
-  part(g, fin, { base: VERM, sh: '#6E1410', hi: '#FFB09A', hiAt: [0.025, -0.507, 0.01], s: 0.01, lw: LW * 0.8 });
+  // front plate: an arched fan rising over the brow, a big jewel at its heart
+  const fx = 0.09;
+  const plate = new Path2D();
+  plate.moveTo(fx - 0.05, -0.27);
+  plate.bezierCurveTo(fx - 0.06, -0.33, fx - 0.03, -0.375, fx, -0.39);
+  plate.bezierCurveTo(fx + 0.03, -0.375, fx + 0.06, -0.33, fx + 0.05, -0.27);
+  plate.quadraticCurveTo(fx, -0.255, fx - 0.05, -0.27);
+  plate.closePath();
+  goldPart(g, plate, P, [fx - 0.015, -0.34], 0.035, 0);
+  const inner = new Path2D();
+  inner.moveTo(fx - 0.033, -0.278);
+  inner.bezierCurveTo(fx - 0.04, -0.325, fx - 0.02, -0.355, fx, -0.365);
+  inner.bezierCurveTo(fx + 0.02, -0.355, fx + 0.04, -0.325, fx + 0.033, -0.278);
+  softStroke(g, inner, '#4A2C08', 0.005, 0.003, 0.7);
+  // jewel: ruby with a deep core, a bright facet and a pearl drop
+  const jw = ellipseP(fx, -0.31, 0.016, 0.019);
+  const jg = g.createRadialGradient(fx - 0.005, -0.316, 0, fx, -0.31, 0.02);
+  jg.addColorStop(0, '#FF8A70');
+  jg.addColorStop(0.4, '#C81E14');
+  jg.addColorStop(1, '#4A0604');
+  g.fillStyle = jg;
+  g.fill(jw);
+  g.fillStyle = 'rgba(255,255,255,0.9)';
+  g.fill(ellipseP(fx - 0.006, -0.318, 0.004, 0.003, -0.4));
+  for (const [x, y] of [
+    [fx - 0.03, -0.29],
+    [fx + 0.03, -0.29],
+    [fx, -0.355],
+  ] as const) {
+    g.fillStyle = '#2E7D5A';
+    g.fill(ellipseP(x, y, 0.006, 0.006));
+    g.fillStyle = 'rgba(220,255,230,0.8)';
+    g.fill(ellipseP(x - 0.002, y - 0.002, 0.002, 0.002));
+  }
   g.restore();
 };
 
@@ -2119,11 +2318,13 @@ const contour = (c: HTMLCanvasElement, px: number) => {
   mg.fillStyle = INK;
   mg.fillRect(0, 0, c.width, c.height);
   const { c: out, g: og } = makeCanvas(c.width, c.height);
-  const n = 12;
+  og.globalAlpha = 0.18;
+  const n = 8;
   for (let i = 0; i < n; i++) {
     const a = (i / n) * Math.PI * 2;
     og.drawImage(m, Math.cos(a) * px, Math.sin(a) * px);
   }
+  og.globalAlpha = 1;
   og.drawImage(c, 0, 0);
   return out;
 };
@@ -2178,7 +2379,7 @@ const paintLayer = (px: number, box: Box, draw: (g: Ctx) => void) => {
   draw(g);
   g.setTransform(1, 0, 0, 1, 0, 0);
   const pad = Math.ceil(px * 0.03);
-  const outlined = contour(c, Math.max(1, px * 0.0065));
+  const outlined = contour(c, 0.5);
   return crop(outlined, ox, oy, pad);
 };
 
@@ -2190,7 +2391,45 @@ const bake = (scene: Phaser.Scene, key: string, T: number, box: Box, draw: (g: C
 };
 
 /** Dev/preview: the three layers composited exactly as baked (feet at the returned origin). */
-export const previewHero = (look: HeroLook, pose: HeroPose, px: number, o: { expr?: HeroExpr; blink?: boolean; bruise?: boolean; glow?: boolean; grown?: boolean } = {}) => {
+/** Dev/preview: the runtime tail's resting banner, painted (the game draws it live). */
+const paintTail = (g: Ctx, l: HeroLook, pose: HeroPose, px: number) => {
+  const child = l.form === 'child';
+  const bends = l.build === 'lean' ? [-0.45, -0.05, 0.2, 0.3, 0.3, 0.25, 0.3, 0.35, 0.35] : [-0.15, 0.4, 0.45, 0.45, 0.4, 0.25, 0.2, 0.35, 0.5];
+  const seg = child ? 0.075 : 0.095;
+  const r0 = child ? 0.046 : 0.054;
+  const b = backAnchors(l, pose);
+  const pts: J[] = [[b.tail.x * px, b.tail.y * px]];
+  let ang = Math.atan2(0.45, -1);
+  for (const k of bends) {
+    ang += k;
+    const q = pts[pts.length - 1] ?? [0, 0];
+    pts.push([q[0] + Math.cos(ang) * seg * px, q[1] + Math.sin(ang) * seg * px]);
+  }
+  const C = heroColors(l);
+  const rib = (dy: number, s: number) => {
+    const L: J[] = [];
+    const R: J[] = [];
+    pts.forEach((p, i) => {
+      const a = pts[Math.max(0, i - 1)] ?? p;
+      const c = pts[Math.min(pts.length - 1, i + 1)] ?? p;
+      const dx = c[0] - a[0];
+      const dyy = c[1] - a[1];
+      const d = Math.hypot(dx, dyy) || 1;
+      const w = r0 * px * s * (1 - (i / pts.length) * 0.38);
+      L.push([p[0] - (dyy / d) * w, p[1] + dy * px + (dx / d) * w]);
+      R.push([p[0] + (dyy / d) * w, p[1] + dy * px - (dx / d) * w]);
+    });
+    return curve([...L, ...R.reverse()], true);
+  };
+  g.fillStyle = C.tailSh;
+  g.fill(rib(0, 1));
+  softFill(g, rib(-r0 * 0.3, 0.75), C.tail, r0 * 0.4 * px);
+  softFill(g, rib(-r0 * 0.5, 0.3), C.tailHi, r0 * 0.3 * px);
+  const tip = pts[pts.length - 1] ?? [0, 0];
+  softFill(g, ellipseP(tip[0], tip[1], r0 * 1.6 * px, r0 * 1.2 * px, ang), C.tuft, r0 * 0.3 * px);
+};
+
+export const previewHero = (look: HeroLook, pose: HeroPose, px: number, o: { expr?: HeroExpr; blink?: boolean; bruise?: boolean; glow?: boolean; grown?: boolean; tail?: boolean } = {}) => {
   const grown = o.grown ?? false;
   const body = paintLayer(px, BODY_BOX, (g) => drawBodyLayer(g, look, pose, grown));
   const arm = paintLayer(px, ARM_BOX, (g) => drawArmLayer(g, look, pose, grown));
@@ -2200,6 +2439,13 @@ export const previewHero = (look: HeroLook, pose: HeroPose, px: number, o: { exp
   const fx = W / 2;
   const fy = H - 0.3 * px;
   const { c, g } = makeCanvas(W, H);
+  if (o.tail) {
+    g.save();
+    g.translate(fx, fy);
+    PX = 1;
+    paintTail(g, look, pose, px);
+    g.restore();
+  }
   g.drawImage(body.c, fx - body.ox, fy - body.oy);
   const ha = headAnchor(look, pose);
   g.save();
@@ -2221,7 +2467,7 @@ export const MOVE_POSES: HeroPose[] = ['idle', 'leap', 'fall', 'cling'];
 export const COMBAT_POSES: HeroPose[] = ['windup', 'smash', 'hurt', 'stagger'];
 const BODY_BOX: [number, number, number, number] = [-1.3, -2.4, 1.3, 0.35];
 const ARM_BOX: [number, number, number, number] = [-1.4, -3.0, 1.8, 0.35];
-const HEAD_BOX: [number, number, number, number] = [-0.32, -0.6, 0.32, 0.12];
+const HEAD_BOX: [number, number, number, number] = [-0.34, -0.5, 0.3, 0.32];
 
 export const ensureBody = (scene: Phaser.Scene, l: HeroLook, T: number, grown = false, poses: HeroPose[] = MOVE_POSES) => {
   for (const pose of poses) {
