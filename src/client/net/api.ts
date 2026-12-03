@@ -13,8 +13,10 @@ import type {
   FallsResponse,
   InitResponse,
   LeaderboardResponse,
-  MyBest,
   OpenClimb,
+  PracticeBestsResponse,
+  PracticeRequest,
+  PracticeResponse,
   PresenceResponse,
   ShareRequest,
   SimpleResponse,
@@ -34,27 +36,13 @@ import type {
   TrialSubmitResponse,
   TrialTab,
 } from '../../shared/api';
+export type { PracticeBestsResponse, PracticeOk, PracticeRequest, PracticeResponse } from '../../shared/api';
 import { BUILT_DAYS } from '../../shared/levels/index';
 import { DEFAULT_SEASON_START, dayFor, rankTitle } from '../../shared/story';
 import { prefs } from '../ui/prefs';
 
 type Method = 'GET' | 'POST';
 
-/** Practice / replay of any chapter: verified by the server, personal best only (no daily boards). */
-export type PracticeRequest = SubmitRequest & { practice: true };
-export type PracticeOk = {
-  ok: true;
-  practice: true;
-  day: number;
-  ms: number;
-  falls: number;
-  motes: number;
-  medal: MyBest['medal'];
-  newBest: boolean;
-  bestMs: number;
-};
-export type PracticeResponse = PracticeOk | { ok: false; reason: string };
-export type PracticeBestsResponse = { ok: true; bests: Record<number, MyBest> };
 type Raw<T> = { status: number; body: T | null } | null;
 
 const raw = async <T>(method: Method, path: string, body?: unknown, timeoutMs = 7000): Promise<Raw<T>> => {

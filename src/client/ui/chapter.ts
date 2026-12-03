@@ -2,6 +2,7 @@
 // fallback, so the shell never shows an empty frame.
 import { chapter } from '../../shared/story';
 import { C, emblemSvg, mandala } from './art';
+import { cineFor } from './story/cine';
 import { paintChapterArt, playStory } from './story/panels';
 
 const fallbackArt = (day: number) => {
@@ -24,7 +25,7 @@ export const fillArt = (host: Element) => {
   }
 };
 
-export const chapterArt = (day: number): string => {
+const paintedArt = (day: number): string => {
   try {
     const s = paintChapterArt(day);
     if (typeof s === 'string' && s.length > 20) return s;
@@ -32,6 +33,13 @@ export const chapterArt = (day: number): string => {
     /* fall back */
   }
   return fallbackArt(day);
+};
+
+/** The chapter's card art: its film's photoreal poster over the painted art (shown only if the photo fails). */
+export const chapterArt = (day: number): string => {
+  const film = cineFor(day, 'pre');
+  if (!film) return paintedArt(day);
+  return `<div class='ch-pic'>${paintedArt(day)}<img class='ch-photo' alt='' decoding='async' src='${film.poster}'></div>`;
 };
 
 export const runStory = async (
