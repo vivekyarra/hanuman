@@ -1,8 +1,10 @@
 // Size-dependent tile textures (platforms, blocks, hedges, hazards), cached by key.
 import type * as Phaser from 'phaser';
 import type { HazardType, PlatType, Theme } from '../../shared/types';
-import { addTex, circle, CREAM, ellipse, fillInk, GOLD, ink, INK, makeCanvas, mix, rgba, rng, scallopPath, shade, swirl, TURM, VERM } from './paint';
-import { paintCloud, THEMES } from './themes';
+import { addTex, circle, CREAM, ellipse, fillInk, GOLD, ink, INK, makeCanvas, mix, rgba, rng, shade, swirl, TURM, VERM } from './paint';
+import { paintPlatform } from './platforms';
+import { masonry } from './realism';
+import { THEMES } from './themes';
 
 export type TexInfo = { key: string; ox: number; oy: number; w: number; h: number };
 
@@ -18,9 +20,11 @@ export const platTex = (scene: Phaser.Scene, T: number, theme: Theme, type: Plat
   const pad = 0.22;
   const padTop = style === 'cloud' || style === 'moving' || style === 'dissolve' ? 0.3 : style === 'roof' ? 0.12 : 0.16;
   const bodyH = style === 'branch' ? 0.55 : style === 'cloud' || style === 'moving' || style === 'dissolve' ? 0.72 : 0.62;
+  const cloudy = style === 'cloud' || style === 'moving' || style === 'dissolve';
+  const padBot = cloudy ? 0.2 : 0.5;
   const W = (w + pad * 2) * T;
-  const H = (padTop + bodyH + 0.12) * T;
-  const info: TexInfo = { key, ox: pad / (w + pad * 2), oy: padTop / (padTop + bodyH + 0.12), w: W, h: H };
+  const H = (padTop + bodyH + padBot) * T;
+  const info: TexInfo = { key, ox: pad / (w + pad * 2), oy: padTop / (padTop + bodyH + padBot), w: W, h: H };
   if (scene.textures.exists(key)) return info;
   const { c, g } = makeCanvas(W, H);
   const x0 = pad * T;
@@ -28,241 +32,16 @@ export const platTex = (scene: Phaser.Scene, T: number, theme: Theme, type: Plat
   const pw = w * T;
   const lw = Math.max(2, T * 0.05);
   const r = rng(Math.round(w * 100) + style.length * 31);
-  const [cl, cs, csw] = spec.cloud;
-  const [st, sb, sc] = spec.stone;
-  switch (style) {
-    case 'cloud':
-    case 'moving': {
-      const top = y0 - T * 0.2;
-      paintCloud(g, x0 - T * 0.12, top, pw + T * 0.24, bodyH * T, cl, style === 'moving' ? mix(cs, TURM, 0.35) : cs, csw, lw * 0.8, r);
-      // gold dotted rim under the belly: ornamental painted band
-      g.save();
-      scallopPath(g, x0 - T * 0.12, top, pw + T * 0.24, bodyH * T, Math.max(2, Math.round((pw + T * 0.24) / (bodyH * T * 0.9))), 2, 0.95, 0.5);
-      g.clip();
-      for (let x = x0; x < x0 + pw; x += T * 0.18) {
-        circle(g, x, top + bodyH * T * 0.78, T * 0.025);
-        g.fillStyle = style === 'moving' ? VERM : GOLD;
-        g.fill();
-      }
-      g.restore();
-      break;
-    }
-    case 'dissolve': {
-      const top = y0 - T * 0.2;
-      g.globalAlpha = 0.85;
-      scallopPath(g, x0 - T * 0.12, top, pw + T * 0.24, bodyH * T, Math.max(2, Math.round((pw + T * 0.24) / (bodyH * T * 0.9))), 2, 0.95, 0.5);
-      g.fillStyle = mix(cl, '#D8D4F0', 0.5);
-      g.fill();
-      g.save();
-      g.clip();
-      for (let yy = top + T * 0.12; yy < top + bodyH * T; yy += T * 0.14) {
-        for (let xx = x0 - T * 0.1 + ((yy / (T * 0.14)) % 2) * T * 0.08; xx < x0 + pw + T * 0.1; xx += T * 0.16) {
-          circle(g, xx, yy, T * 0.025);
-          g.fillStyle = rgba('#7A86C0', 0.6);
-          g.fill();
-        }
-      }
-      g.restore();
-      g.setLineDash([T * 0.1, T * 0.07]);
-      scallopPath(g, x0 - T * 0.12, top, pw + T * 0.24, bodyH * T, Math.max(2, Math.round((pw + T * 0.24) / (bodyH * T * 0.9))), 2, 0.95, 0.5);
-      ink(g, lw * 0.8, rgba(INK, 0.8));
-      g.setLineDash([]);
-      g.globalAlpha = 1;
-      break;
-    }
-    case 'roof': {
-      // Lanka: golden tiled roof ledge with a vermilion eave and finials
-      g.beginPath();
-      g.moveTo(x0 - T * 0.12, y0 + T * 0.32);
-      g.quadraticCurveTo(x0 + pw / 2, y0 - T * 0.06, x0 + pw + T * 0.12, y0 + T * 0.32);
-      g.lineTo(x0 + pw, y0 + bodyH * T);
-      g.lineTo(x0, y0 + bodyH * T);
-      g.closePath();
-      g.save();
-      fillInk(g, st, lw);
-      g.clip();
-      for (let yy = y0; yy < y0 + bodyH * T; yy += T * 0.13) {
-        for (let xx = x0 - T * 0.2 + ((yy / (T * 0.13)) % 2) * T * 0.08; xx < x0 + pw + T * 0.2; xx += T * 0.16) {
-          g.beginPath();
-          g.arc(xx, yy, T * 0.08, 0, Math.PI);
-          ink(g, lw * 0.5, shade(sb, -0.2));
-        }
-      }
-      g.fillStyle = VERM;
-      g.fillRect(x0 - T, y0 + bodyH * T - T * 0.16, pw + T * 2, T * 0.16);
-      g.restore();
-      for (const fx of [x0 + T * 0.05, x0 + pw - T * 0.05]) {
-        g.beginPath();
-        g.moveTo(fx, y0 + T * 0.1);
-        g.lineTo(fx, y0 - T * 0.12);
-        ink(g, lw * 0.6);
-        circle(g, fx, y0 - T * 0.13, T * 0.05);
-        fillInk(g, GOLD, lw * 0.4);
-      }
-      break;
-    }
-    case 'wood': {
-      // carved wooden platform bound with rope, leaves at the ends
-      g.beginPath();
-      g.roundRect(x0, y0, pw, bodyH * T * 0.5, T * 0.08);
-      fillInk(g, st, lw);
-      for (let xx = x0 + T * 0.25; xx < x0 + pw - T * 0.1; xx += T * 0.35) {
-        g.beginPath();
-        g.moveTo(xx, y0 + T * 0.04);
-        g.lineTo(xx, y0 + bodyH * T * 0.46);
-        ink(g, lw * 0.4, rgba(INK, 0.6));
-      }
-      g.beginPath();
-      g.moveTo(x0 + T * 0.05, y0 + bodyH * T * 0.2);
-      g.lineTo(x0 + pw - T * 0.05, y0 + bodyH * T * 0.2);
-      ink(g, lw * 0.35, rgba(INK, 0.35));
-      for (const xx of [x0 + T * 0.18, x0 + pw - T * 0.18]) {
-        for (let k = 0; k < 3; k++) {
-          g.beginPath();
-          g.moveTo(xx - T * 0.06 + k * T * 0.05, y0 - T * 0.02);
-          g.lineTo(xx - T * 0.06 + k * T * 0.05, y0 + bodyH * T * 0.52);
-          ink(g, lw * 0.6, '#E3C27A');
-        }
-      }
-      // hanging leaves
-      for (let k = 0; k < Math.max(2, Math.round(w * 1.5)); k++) {
-        const lx = x0 + r() * pw;
-        g.save();
-        g.translate(lx, y0 + bodyH * T * 0.5);
-        g.rotate(Math.PI / 2 + (r() - 0.5));
-        g.beginPath();
-        g.moveTo(0, 0);
-        g.quadraticCurveTo(T * 0.12, -T * 0.08, T * 0.26, 0);
-        g.quadraticCurveTo(T * 0.12, T * 0.08, 0, 0);
-        fillInk(g, k % 2 ? '#3E7D3A' : '#5E9A4A', lw * 0.5);
-        g.restore();
-      }
-      break;
-    }
-    case 'branch': {
-      g.beginPath();
-      g.moveTo(x0 - T * 0.1, y0 + T * 0.05);
-      g.quadraticCurveTo(x0 + pw / 2, y0 - T * 0.04, x0 + pw + T * 0.05, y0 + T * 0.08);
-      g.quadraticCurveTo(x0 + pw / 2, y0 + T * 0.26, x0 - T * 0.1, y0 + T * 0.24);
-      g.closePath();
-      fillInk(g, '#7A522E', lw);
-      g.beginPath();
-      g.moveTo(x0, y0 + T * 0.12);
-      g.quadraticCurveTo(x0 + pw / 2, y0 + T * 0.08, x0 + pw, y0 + T * 0.14);
-      ink(g, lw * 0.4, rgba(INK, 0.5));
-      for (let k = 0; k < Math.round(w * 3); k++) {
-        const lx = x0 + r() * pw;
-        const up = r() < 0.3;
-        g.save();
-        g.translate(lx, y0 + (up ? 0 : T * 0.2));
-        g.rotate((up ? -1 : 1) * (Math.PI / 2 + (r() - 0.5) * 1.2));
-        g.beginPath();
-        g.moveTo(0, 0);
-        g.quadraticCurveTo(T * 0.1, -T * 0.07, T * 0.24, 0);
-        g.quadraticCurveTo(T * 0.1, T * 0.07, 0, 0);
-        fillInk(g, k % 3 ? '#3E7D3A' : '#6EAA4A', lw * 0.5);
-        g.restore();
-      }
-      break;
-    }
-    case 'crumble': {
-      g.beginPath();
-      g.moveTo(x0, y0);
-      g.lineTo(x0 + pw, y0);
-      const n = Math.max(3, Math.round(w * 3));
-      for (let i = n; i >= 0; i--) g.lineTo(x0 + (pw / n) * i, y0 + T * (0.35 + r() * 0.25));
-      g.closePath();
-      g.save();
-      fillInk(g, mix(sb, '#8A6A50', 0.4), lw);
-      g.clip();
-      g.fillStyle = shade(st, -0.1);
-      g.fillRect(x0, y0, pw, T * 0.1);
-      for (let i = 0; i < n + 1; i++) {
-        const cx = x0 + r() * pw;
-        g.beginPath();
-        g.moveTo(cx, y0);
-        g.lineTo(cx + (r() - 0.5) * T * 0.2, y0 + T * 0.2);
-        g.lineTo(cx + (r() - 0.5) * T * 0.3, y0 + T * 0.5);
-        ink(g, lw * 0.6);
-      }
-      for (let i = 0; i < n * 2; i++) {
-        circle(g, x0 + r() * pw, y0 + T * (0.15 + r() * 0.3), T * 0.02);
-        g.fillStyle = rgba(INK, 0.5);
-        g.fill();
-      }
-      g.restore();
-      break;
-    }
-    case 'ice': {
-      g.beginPath();
-      g.roundRect(x0, y0, pw, bodyH * T * 0.7, T * 0.1);
-      fillInk(g, '#BFE0F0', lw);
-      g.save();
-      g.clip();
-      g.fillStyle = '#E8F6FF';
-      g.fillRect(x0, y0, pw, T * 0.1);
-      for (let k = 0; k < Math.round(w * 2); k++) {
-        const gx = x0 + r() * pw;
-        g.beginPath();
-        g.moveTo(gx, y0 + T * 0.32);
-        g.lineTo(gx + T * 0.25, y0 + T * 0.06);
-        ink(g, lw * 0.9, 'rgba(255,255,255,0.9)');
-      }
-      g.restore();
-      // icicles
-      for (let xx = x0 + T * 0.15; xx < x0 + pw - T * 0.1; xx += T * 0.3) {
-        g.beginPath();
-        g.moveTo(xx - T * 0.06, y0 + bodyH * T * 0.68);
-        g.lineTo(xx, y0 + bodyH * T * 0.68 + T * (0.12 + r() * 0.1));
-        g.lineTo(xx + T * 0.06, y0 + bodyH * T * 0.68);
-        fillInk(g, '#DDF2FF', lw * 0.5);
-      }
-      break;
-    }
-    default: {
-      // carved stone ledge (stone / snow)
-      const bh = bodyH * T * 0.78;
-      g.beginPath();
-      g.rect(x0, y0, pw, bh);
-      g.save();
-      fillInk(g, sb, lw);
-      g.clip();
-      g.fillStyle = st;
-      g.fillRect(x0, y0, pw, T * 0.14);
-      g.beginPath();
-      g.moveTo(x0, y0 + T * 0.14);
-      g.lineTo(x0 + pw, y0 + T * 0.14);
-      ink(g, lw * 0.6);
-      // lotus-petal frieze
-      const fr = T * 0.16;
-      for (let xx = x0 + fr / 2; xx < x0 + pw; xx += fr) {
-        g.beginPath();
-        g.moveTo(xx - fr * 0.42, y0 + T * 0.36);
-        g.quadraticCurveTo(xx, y0 + T * 0.1, xx + fr * 0.42, y0 + T * 0.36);
-        g.fillStyle = shade(sb, 0.18);
-        g.fill();
-        ink(g, lw * 0.45, sc);
-      }
-      g.beginPath();
-      g.moveTo(x0, y0 + T * 0.38);
-      g.lineTo(x0 + pw, y0 + T * 0.38);
-      ink(g, lw * 0.5);
-      // dentils
-      for (let xx = x0 + T * 0.04; xx < x0 + pw; xx += T * 0.14) {
-        g.fillStyle = shade(sb, -0.25);
-        g.fillRect(xx, y0 + T * 0.38, T * 0.07, bh - T * 0.38);
-      }
-      g.restore();
-      if (style === 'snow') {
-        g.beginPath();
-        g.moveTo(x0 - T * 0.06, y0 + T * 0.04);
-        for (let xx = x0; xx <= x0 + pw; xx += T * 0.25) g.quadraticCurveTo(xx + T * 0.06, y0 + T * (0.16 + r() * 0.12), xx + T * 0.12, y0 + T * 0.06);
-        g.lineTo(x0 + pw + T * 0.06, y0 - T * 0.04);
-        g.quadraticCurveTo(x0 + pw / 2, y0 - T * 0.12, x0 - T * 0.06, y0 + T * 0.04);
-        fillInk(g, '#FAFCFF', lw * 0.7);
-      }
-    }
-  }
+  // soft shadow cast on the wall behind (light from the upper left)
+  g.save();
+  g.filter = `blur(${(T * 0.1).toFixed(1)}px)`;
+  g.fillStyle = cloudy ? 'rgba(20,16,40,0.12)' : 'rgba(12,6,16,0.3)';
+  g.beginPath();
+  g.ellipse(x0 + pw / 2 + T * 0.1, y0 + bodyH * T * 0.95, pw * 0.5, T * 0.2, 0, 0, Math.PI * 2);
+  g.fill();
+  g.filter = 'none';
+  g.restore();
+  paintPlatform({ g, x0, y0, pw, bh: bodyH * T, T, lw, r, cloud: spec.cloud, stone: spec.stone }, style);
   addTex(scene, key, c);
   return info;
 };
@@ -285,35 +64,22 @@ export const blockTex = (scene: Phaser.Scene, T: number, theme: Theme, type: 'st
   const r = rng(Math.round(w * 37 + h * 91) + type.length);
   const spec = THEMES[theme];
   if (type === 'stone') {
-    const [st, sb, sc] = spec.stone;
+    const [st, sb] = spec.stone;
+    const base = mix(sb, st, 0.35);
+    const mossy = theme === 'rock' || theme === 'forest' || theme === 'shore';
+    masonry(g, x0, y0, bw, bh, base, { row: T * 0.32, lx: -1, moss: mossy, grime: 1, ao: 0.45, edge: true, seed: Math.round(w * 37 + h * 91) });
+    // coping stone: the crisp, readable top edge
+    const cap = g.createLinearGradient(0, y0, 0, y0 + T * 0.14);
+    cap.addColorStop(0, shade(st, 0.3));
+    cap.addColorStop(1, shade(st, -0.1));
+    g.fillStyle = cap;
+    g.fillRect(x0 - T * 0.03, y0, bw + T * 0.06, T * 0.14);
+    g.fillStyle = 'rgba(14,6,12,0.35)';
+    g.fillRect(x0, y0 + T * 0.14, bw, Math.max(2, T * 0.04));
+    // a faint silhouette so the wall reads against busy backgrounds
     g.beginPath();
     g.rect(x0, y0, bw, bh);
-    g.save();
-    fillInk(g, sb, lw);
-    g.clip();
-    const rowH = T * 0.4;
-    for (let yy = y0, row = 0; yy < y0 + bh; yy += rowH, row++) {
-      g.beginPath();
-      g.moveTo(x0, yy);
-      g.lineTo(x0 + bw, yy);
-      ink(g, lw * 0.5, rgba(INK, 0.7));
-      for (let xx = x0 + (row % 2 ? T * 0.35 : 0); xx < x0 + bw; xx += T * 0.7) {
-        g.beginPath();
-        g.moveTo(xx, yy);
-        g.lineTo(xx, yy + rowH);
-        ink(g, lw * 0.5, rgba(INK, 0.7));
-        if (r() < 0.25) {
-          circle(g, xx + T * 0.35, yy + rowH / 2, T * 0.09);
-          fillInk(g, st, lw * 0.4);
-          circle(g, xx + T * 0.35, yy + rowH / 2, T * 0.035);
-          g.fillStyle = sc;
-          g.fill();
-        }
-      }
-    }
-    g.fillStyle = st;
-    g.fillRect(x0, y0, bw, T * 0.12);
-    g.restore();
+    ink(g, lw * 0.6, rgba(INK, 0.45));
   } else if (type === 'gap') {
     // woven thorn lattice hedge with tiny holes
     g.beginPath();
