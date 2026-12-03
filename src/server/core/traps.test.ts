@@ -1,13 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { LEVELS } from '../../shared/levels/index';
+import { compile, shrineMarks } from '../../shared/sim/engine';
 import { World } from './fakes';
 import { setAmbush, trapsForPlay } from './traps';
 import { DAY1_NOON, DAY_MS } from './testkit';
 import { K } from './util';
 
 const level = LEVELS[1]!;
-const shrines = level.tiles.flatMap((t) => (t.k === 'shrine' ? [t.y] : []));
+// journeys: a trap's y is its distance along the way, as are the shrines it keeps clear of
+const shrines = shrineMarks(compile(level));
 /** a y that is at least 3.5 from every shrine */
 const safeY = (from: number) => {
   for (let y = from; y < level.height - 4; y += 0.5) if (shrines.every((s) => Math.abs(s - y) > 3)) return y;

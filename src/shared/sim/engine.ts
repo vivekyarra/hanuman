@@ -312,6 +312,24 @@ export const journeyPoint = (c: Compiled, j: number, lane = VIEW_W / 2) => {
   return { x: g.x0 + d, y: g.y0, seg: g };
 };
 
+/** Where an ambush trap ({x: lane, y: journey distance}) lies in the world. */
+export const trapPoint = (c: Compiled, t: { x: number; y: number }) => {
+  if (c.legacy) return { x: t.x, y: t.y };
+  const p = journeyPoint(c, t.y, t.x);
+  return { x: p.x, y: p.y };
+};
+
+/** The trap coordinates ({x: lane 0..9, y: journey distance}) of a world point. */
+export const trapAt = (c: Compiled, x: number, y: number) => {
+  if (c.legacy) return { x, y };
+  const g = segAt(c, x, y);
+  const lane = g.k === 'climb' || g.k === 'dive' ? x - g.x0 : VIEW_W / 2;
+  return { x: lane, y: segJ(g, x, y) };
+};
+
+/** Shrines in trap coordinates' y (traps keep clear of them). */
+export const shrineMarks = (c: Compiled) => (c.legacy ? c.shrines.map((q) => q.y) : c.shrines.map((q) => q.j));
+
 /** The control feel Hanuman has right now. */
 export const modeOf = (c: Compiled, s: SimState): SegKind => {
   if (s.arena >= 0) return 'arena';
@@ -825,9 +843,9 @@ const die = (c: Compiled, s: SimState) => {
   if (s.dead > 0 || s.done) return;
   s.dead = PHYS.respawnTicks;
   s.falls += 1;
-  s.fallYs.push(Math.round(s.y * 10) / 10);
+  // where he fell: height on a classic climb, distance along the way on a journey
+  s.fallYs.push(Math.round((c.legacy ? s.y : heroJ(c, s)) * 10) / 10);
   s.ev.push('fall');
-  void c;
 };
 
 const respawn = (c: Compiled, s: SimState) => {
@@ -1588,17 +1606,19 @@ export const step = (c: Compiled, s: SimState, feed: Feed = NO_FEED) => {
   while (s.strikeIdx < strikes.length) {
     const se = strikes[s.strikeIdx];
     if (!se || se[0] > s.tick) break;
-    if (se[0] === s.tick && s.dead === 0) addHumanStrike(c, s, se[1], -1);
+    // a live strike's x is a lane across the climber's view (journeys: from the camera's left edge)
+    if (se[0] === s.tick && s.dead === 0) addHumanStrike(c, s, c.legacy ? se[1] : s.camX + se[1], -1);
     s.strikeIdx++;
   }
   if (s.dead === 0) {
     for (let i = 0; i < ambush.length; i++) {
       const a = ambush[i];
       if (!a || s.ambFired[i]) continue;
-      const near = c.legacy ? (down ? s.y <= a.y + AMBUSH_RANGE : s.y >= a.y - AMBUSH_RANGE) : heroJ(c, s) >= journeyOf(c, a.x, a.y) - AMBUSH_RANGE;
+      // journeys: a trap's y is its distance along the way, x its lane across the view
+      const near = c.legacy ? (down ? s.y <= a.y + AMBUSH_RANGE : s.y >= a.y - AMBUSH_RANGE) : heroJ(c, s) >= a.y - AMBUSH_RANGE;
       if (near) {
         s.ambFired[i] = true;
-        addHumanStrike(c, s, a.x, i);
+        addHumanStrike(c, s, c.legacy ? a.x : trapPoint(c, a).x, i);
       }
     }
   }

@@ -1,5 +1,5 @@
 // Async ambush ("Set an Ambush"): up to 3 traps per user per day in hash traps:{day}.
-import { VIEW_W } from '../../shared/sim/engine';
+import { compile, shrineMarks, VIEW_W } from '../../shared/sim/engine';
 import type { AmbushRequest, SimpleResponse } from '../../shared/api';
 import type { AmbushTrap } from '../../shared/types';
 import type { Deps } from './types';
@@ -65,7 +65,8 @@ export const setAmbush = async (deps: Deps, body: unknown): Promise<SimpleRespon
   if (!level || !allowed) return fail('You cannot ambush this chapter yet.');
   if (req.traps.length === 0) return fail('Place at least one trap.');
   if (req.traps.length > MAX_TRAPS_PER_USER) return fail(`At most ${MAX_TRAPS_PER_USER} traps per day.`);
-  const shrines = level.tiles.flatMap((t) => (t.k === 'shrine' ? [t.y] : []));
+  // journeys: y is the distance along the way, and the shrines are measured the same way
+  const shrines = shrineMarks(compile(level));
   const name = await currentName(deps);
   const traps: AmbushTrap[] = [];
   for (const t of req.traps) {

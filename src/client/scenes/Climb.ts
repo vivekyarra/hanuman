@@ -2,13 +2,14 @@
 import * as Phaser from 'phaser';
 import { audio } from '../audio/synth';
 import type { ClimbController, ClimbHooks, ClimbStart } from '../bridge';
-import { compile, DT, formatTime, initState, makeFeed, step, VIEW_H, type Compiled, type Feed, type SimState } from '../../shared/sim/engine';
+import { compile, DT, formatTime, heroJ, initState, makeFeed, modeOf, step, VIEW_H, VIEW_W, type Compiled, type Feed, type SimState } from '../../shared/sim/engine';
 import type { AmbushTrap, InputEvent, Level, StrikeEvent, Tile } from '../../shared/types';
 import { Backdrop } from '../render/backdrop';
 import { Chrome } from '../render/chrome';
 import { CombatView, duelStrikeOnly } from '../render/combat';
 import { Particles } from '../render/fx';
 import { HeroView } from '../render/hero';
+import { JourneyView } from '../render/journeyView';
 import type { HeroForm } from '../render/heroArt';
 import { Hud, type MenuAction } from '../render/hud';
 import { LevelView } from '../render/levelview';
@@ -86,7 +87,7 @@ export class ClimbSession {
   }
 }
 
-type Prev = { x: number; y: number; camY: number; scale: number };
+type Prev = { x: number; y: number; camY: number; camX: number; scale: number };
 
 export class ClimbScene extends Phaser.Scene {
   session!: ClimbSession;
@@ -99,7 +100,9 @@ export class ClimbScene extends Phaser.Scene {
   private parts!: Particles;
   private chrome!: Chrome;
   private acc = 0;
-  private prev: Prev = { x: 0, y: 0, camY: 0, scale: 1 };
+  private prev: Prev = { x: 0, y: 0, camY: 0, camX: 0, scale: 1 };
+  /** runs, dives and fights: the land, streaks, banners and the journey strip */
+  private jv: JourneyView | null = null;
   private paused = false;
   private hitstop = 0;
   private shake = 0;
@@ -148,6 +151,8 @@ export class ClimbScene extends Phaser.Scene {
     this.st = new Stage(this);
     this.bd = new Backdrop(this, this.st.bg, lvl.theme, this.st.L, { day: lvl.day, reducedMotion: rm });
     this.st.onLayout((L) => this.bd.layout(L));
+    // the land under the runs goes in first (behind the platforms)
+    this.jv = JourneyView.wanted(ses.c) ? new JourneyView(this, this.st, ses.c) : null;
     this.parts = new Particles(this, this.st.world, 100);
     this.lv = new LevelView(this, this.st, ses.c, this.parts, {
       reducedMotion: rm,
@@ -244,7 +249,7 @@ export class ClimbScene extends Phaser.Scene {
 
   private snapPrev() {
     const s = this.session.s;
-    this.prev = { x: s.x, y: s.y, camY: s.camY, scale: s.scale };
+    this.prev = { x: s.x, y: s.y, camY: s.camY, camX: s.camX, scale: s.scale };
   }
 
   // ---------------------------------------------------------------- input
@@ -383,14 +388,36 @@ export class ClimbScene extends Phaser.Scene {
     if (!ev.length) return;
     const U = this.st.U;
     const rm = this.session.opts.reducedMotion;
-    const pan = Math.max(-1, Math.min(1, (s.x - 4.5) / 4.5));
+    const pan = Math.max(-1, Math.min(1, (s.x - this.st.cx) / 4.5));
     this.lv.onEvents(s, ev);
     this.hero.events(ev);
     this.combat?.onEvents(s, ev);
+    this.jv?.onEvents(s, ev);
     for (const e of ev) {
       // the air reacts by name; unknown (other-branch) events are ignored there
       this.bd.react(e as string);
       switch (e) {
+        case 'segment':
+          // TODO(hero): this.hero.setMode(modeOf(this.session.c, s)) — 'run' | 'climb' | 'dive' | 'arena':
+          // a running stride, the climbing crouch, a head-first plunge, the fighting stance
+          void modeOf;
+          this.play('shrine', pan);
+          break;
+        case 'slide':
+          // TODO(hero): this.hero.playSlide() — a low skid under the branch (the sim halves his height)
+          for (let i = 0; i < 4; i++) this.parts.emit({ key: 'p_puff', x: s.x * U - U * 0.3, y: -s.y * U, vx: -U * (1 + Math.random() * 2), vy: -U * 0.3, drag: 4, life: 0.35, s0: U / 120, s1: U / 70, a0: 0.8, a1: 0 });
+          this.play('land', pan);
+          break;
+        case 'highLeap':
+        case 'drop':
+        case 'steer': {
+          // TODO(hero): this.hero.playBoost() / playDrop() / lean into the steer
+          if (e === 'highLeap') this.hero.leap();
+          this.play('leap', pan);
+          const ang = Math.atan2(-s.vy, s.vx);
+          this.parts.emit({ key: 'whoosh', x: s.x * U, y: -(s.y + 0.3) * U, rot: ang, life: 0.22, s0: U / 80, s1: U / 55, a0: 0.7, a1: 0 });
+          break;
+        }
         case 'leap':
         case 'wallLeap': {
           this.hero.leap();
@@ -679,6 +706,8 @@ export class ClimbScene extends Phaser.Scene {
       this.st.cy = camY + VIEW_H / 2 - 0.8;
       this.st.zoomMul = 1;
     }
+    // journeys: the view follows him sideways too (a run scrolls, a climb or dive holds its column)
+    this.st.cx = this.jv ? lerp(p.camX, s.camX) + VIEW_W / 2 : VIEW_W / 2;
     this.updateFinish(dt);
     // shake (decays fast; none with reduced motion)
     if (this.shake > 0.2 && !ses.opts.reducedMotion) {
@@ -693,14 +722,16 @@ export class ClimbScene extends Phaser.Scene {
     this.st.apply();
     const tickF = Math.max(0, s.tick - 1 + alpha);
     const lvl = ses.c.level;
-    const prog = lvl.theme === 'sky' ? this.lv.sunProg : lvl.dir === 'down' ? 1 - this.st.cy / lvl.height : this.st.cy / lvl.height;
+    const jprog = this.jv ? this.jv.progress(s) : -1;
+    const prog = lvl.theme === 'sky' ? this.lv.sunProg : jprog >= 0 ? jprog : lvl.dir === 'down' ? 1 - this.st.cy / lvl.height : this.st.cy / lvl.height;
     // the situation: a boss overhead, the rising doom close below, a live invader
     const boss = lvl.boss;
     const inBoss = !!boss && s.y >= boss.startY - 6 && s.y <= boss.endY + 2;
     const duel = ses.c.enemies.some((e) => e.type === 'boss' && !s.foes[e.i]?.down && Math.abs(e.y - s.y) < 10);
     const doom = s.doomY > -1e8 ? Math.max(0, Math.min(1, 1 - (s.y - s.doomY - 2) / 8)) : 0;
     this.bd.setSituation(Math.max(inBoss || duel ? 0.8 : 0, doom, ses.invader ? 0.7 : 0, s.strikes.length ? 0.45 : 0), s.power === 'shrink');
-    this.bd.update(this.st.cy, this.st.L.ppu * this.st.zoomMul, prog, dt, this.st.cy / lvl.height);
+    this.bd.update(this.st.cy, this.st.L.ppu * this.st.zoomMul, prog, dt, jprog >= 0 ? jprog : this.st.cy / lvl.height);
+    this.jv?.update(dt, s, ses.opts.reducedMotion);
     this.lv.update(dt, s, tickF, x, y);
     this.combat?.update(dt, s, tickF, x, y);
     if (this.felledHold > 0) {
@@ -725,7 +756,7 @@ export class ClimbScene extends Phaser.Scene {
       vy: s.vy,
       power: s.power,
       hidden: (s.dead > 0 && this.felledHold <= 0) || flicker,
-      prog: lvl.dir === 'down' ? 0 : Math.min(1, y / Math.max(1, ses.c.goal.y)),
+      prog: jprog >= 0 ? jprog : lvl.dir === 'down' ? 0 : Math.min(1, y / Math.max(1, ses.c.goal.y)),
       done: s.done,
     });
     this.parts.update(dt);
@@ -746,11 +777,12 @@ export class ClimbScene extends Phaser.Scene {
       cl?.setPosition(0, y0).setDisplaySize(Math.max(0, x0), y1 - y0);
       d?.setPosition(x1, y0).setDisplaySize(Math.max(0, L.W - x1), y1 - y0);
     }
-    // bubbles at their heights
+    // bubbles at their heights (journeys: at their distance along the way)
     const down = lvl.dir === 'down';
+    const hj = this.jv ? heroJ(ses.c, s) : 0;
     for (const b of this.bubbles) {
       if (b.done) continue;
-      if ((!down && s.y >= b.y) || (down && s.y <= b.y)) {
+      if (this.jv ? hj >= b.y : (!down && s.y >= b.y) || (down && s.y <= b.y)) {
         b.done = true;
         this.hud.bubble(b.who, b.text);
       }

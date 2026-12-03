@@ -254,11 +254,11 @@ test('Jai x2 when invaded, and invader Asura points', async () => {
 test('asura points for ambushers: +5 per fall caused, capped at 50/day, none for self', async () => {
   const w = new World(DAY1_NOON);
   const { setAmbush } = await import('./traps');
-  assert.equal((await setAmbush(w.as('t2_amb', { name: 'indra' }), { day: 1, traps: [{ x: 4, y: 20 }] })).ok, true);
+  assert.equal((await setAmbush(w.as('t2_amb', { name: 'indra' }), { day: 1, traps: [{ x: 4, y: 28 }] })).ok, true);
   const init = await buildInit(w.as('t2_v'));
-  assert.deepEqual(init.ambush, [{ x: 4, y: 20, by: 'indra' }]);
+  assert.deepEqual(init.ambush, [{ x: 4, y: 28, by: 'indra' }]);
   assert.deepEqual((await buildInit(w.as('t2_amb', { name: 'indra' }))).ambush, []); // own traps are not shown
-  const f: Fake = { ticks: 3000, falls: 1, ambushHits: [0], fallYs: [20] };
+  const f: Fake = { ticks: 3000, falls: 1, ambushHits: [0], fallYs: [28] };
   okOf(await play(w, 't2_v', 1, f, { ambush: init.ambush }));
   assert.equal(await w.store.get(K.asura('t2_amb')), '5');
   for (let i = 0; i < 14; i++) okOf(await play(w, 't2_v', 1, f, { ambush: init.ambush }));

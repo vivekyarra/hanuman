@@ -909,7 +909,8 @@ test('journey: invasion strikes land in every kind of segment and replay identic
     const strikes: [number, number][] = [];
     while (!s.done && s.tick < 100000) {
       step(c, s, feed);
-      if (s.tick % 150 === 0) strikes.push([s.tick, s.x + 1.5]);
+      // a lane across his view, just ahead of him
+      if (s.tick % 150 === 0) strikes.push([s.tick, Math.min(8.5, s.x - s.camX + 1.5)]);
     }
     const r1 = simulate(levelOf(day), { inputs: sol.inputs, strikes });
     const r2 = simulate(levelOf(day), { inputs: sol.inputs, strikes });

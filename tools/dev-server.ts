@@ -18,6 +18,7 @@ import { streamSSE } from 'hono/streaming';
 import { serve } from '@hono/node-server';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { BUILT_DAYS, LEVELS } from '../src/shared/levels/index';
+import { compile, shrineMarks } from '../src/shared/sim/engine';
 import type { SimFn, Deps } from '../src/server/core/types';
 import { FakeRealtime, FakeReddit, RedditState } from '../src/server/core/fakes';
 import { MemStore } from '../src/server/core/memstore';
@@ -95,7 +96,10 @@ const seedDay = async (d: number, isToday: boolean) => {
   await store.set(K.jai(d), String(Math.ceil(target * (isToday ? 0.63 : 0.4))));
 };
 
-const shrinesOf = (d: number) => (LEVELS[d]?.tiles ?? []).flatMap((t) => (t.k === 'shrine' ? [t.y] : []));
+const shrinesOf = (d: number) => {
+  const l = LEVELS[d];
+  return l ? shrineMarks(compile(l)) : [];
+};
 const seedTraps = async (d: number) => {
   const level = LEVELS[d];
   if (!level) return;

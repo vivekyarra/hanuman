@@ -199,16 +199,19 @@ export class ArenaView {
     const U = st.U;
     const k = (n: string) => `cb_ar_${n}_${theme}`;
     const s = (img: Phaser.GameObjects.Image, wWu: number, hWu: number) => img.setDisplaySize(wWu * U, hWu * U);
-    const gx = VIEW_W - ARENA.gateW;
     for (const a of c.arenas) {
-      // a dim back wall frames the ground as a walled court
-      const back = scene.add.image(0, -(a.y + a.h) * U, 'white').setOrigin(0, 0).setTint(0x000000).setAlpha(0.16);
+      // journeys place fights anywhere along the way: everything is drawn from the arena's left edge
+      const ox = a.x0;
+      const gx = ox + VIEW_W - ARENA.gateW;
+      // a dim back wall frames the ground as a walled court (open ground: a fainter one)
+      const back = scene.add.image(ox * U, -(a.y + a.h) * U, 'white').setOrigin(0, 0).setTint(0x000000).setAlpha(a.side ? 0.08 : 0.16);
       s(back, VIEW_W, a.h);
-      const floor = s(scene.add.image(0, -a.y * U, k('floor')).setOrigin(0, 0), VIEW_W, FLOOR_D);
-      const ceil = s(scene.add.image(0, -(a.y + a.h + 0.5) * U, k('ceil')).setOrigin(0, 0), gx, 0.75);
+      const floor = s(scene.add.image(ox * U, -a.y * U, k('floor')).setOrigin(0, 0), VIEW_W, FLOOR_D);
+      const ceil = s(scene.add.image(ox * U, -(a.y + a.h + 0.5) * U, k('ceil')).setOrigin(0, 0), gx - ox, 0.75);
       const hatch = s(scene.add.image(gx * U, -(a.y + a.h + 0.5) * U, k('hatch')).setOrigin(0, 0), ARENA.gateW, 0.5);
-      const door = s(scene.add.image(VIEW_W * U, -a.y * U, `${k('door')}_${a.h}`).setOrigin(1, 1), 0.9, a.h);
-      const pillar = s(scene.add.image(0, -a.y * U, k('pillar')).setOrigin(0, 1), 0.5, a.h);
+      const door = s(scene.add.image((ox + VIEW_W) * U, -a.y * U, `${k('door')}_${a.h}`).setOrigin(1, 1), 0.9, a.h);
+      const pillar = s(scene.add.image(ox * U, -a.y * U, k('pillar')).setOrigin(0, 1), 0.5, a.h);
+      // open ground has no roof, gate or stair: only the floor, the pillar and the door it leaves by
       const stairs = a.stairs.map((i) => {
         const pl = c.plats[i]!;
         const o = s(scene.add.image(pl.x * U, -pl.y * U, k('stair')).setOrigin(0, 0), ARENA.stairW, 0.55);
@@ -217,7 +220,12 @@ export class ArenaView {
       // the landing above the open hatch: a plank laid across once the fight is won
       const top = c.plats.find((p) => p.ar === a.i && p.part === 'top');
       if (top) stairs.push({ o: s(scene.add.image(top.x * U, -top.y * U, k('stair')).setOrigin(0, 0), top.w, 0.3), y: top.y, x: top.x });
-      const all = [back, pillar, floor, ...stairs.map((q) => q.o), door, ceil, hatch];
+      if (a.side) for (const o of [ceil, hatch]) o.setAlpha(0);
+      const all = [back, pillar, floor, ...stairs.map((q) => q.o), door, ...(a.side ? [] : [ceil, hatch])];
+      if (a.side) {
+        ceil.setVisible(false);
+        hatch.setVisible(false);
+      }
       for (const o of all) st.world.add(o);
       // behind everything that moves
       for (const o of [...all].reverse()) st.world.sendToBack(o);
@@ -242,7 +250,7 @@ export class ArenaView {
       this.hooks.shake(6);
       if (a) {
         for (let i = 0; i < 18; i++) {
-          const x = (i + 0.5) * (VIEW_W / 18);
+          const x = a.x0 + (i + 0.5) * (VIEW_W / 18);
           this.bits.emit({ key: 'p_puff', x: x * U, y: -a.y * U, vx: (Math.random() - 0.5) * U, vy: -U * (0.5 + Math.random()), drag: 3, life: 0.7, s0: U / 100, s1: U / 45, a0: 0.7, a1: 0, tint: 0xc8b8a0 });
         }
       }
@@ -255,7 +263,7 @@ export class ArenaView {
       const a = this.c.arenas[ai];
       if (a) {
         this.hooks.sfx('crumble');
-        const gx = VIEW_W - ARENA.gateW;
+        const gx = a.x0 + VIEW_W - ARENA.gateW;
         for (let i = 0; i < 26; i++) {
           this.bits.emit({
             key: i % 3 ? 'p_chunk' : 'p_puff',
@@ -295,14 +303,15 @@ export class ArenaView {
       const o = v.open;
       const e = o * o * (3 - 2 * o);
       // hatch slides aside, the doors swing open (fade + squash), the stair slides out of the wall
-      v.hatch.setX((VIEW_W - ARENA.gateW + e * ARENA.gateW * 0.9) * U).setAlpha(1 - e * 0.85);
+      v.hatch.setX((v.a.x0 + VIEW_W - ARENA.gateW + e * ARENA.gateW * 0.9) * U).setAlpha(v.a.side ? 0 : 1 - e * 0.85);
       v.door.setAlpha(1 - e * 0.75);
       for (const q of v.stairs) q.o.setX((q.x + (1 - e) * (ARENA.stairW + 0.2)) * U).setAlpha(e);
-      const vis = Math.abs(v.a.y + v.a.h / 2 - hy) < 22;
+      const vis = Math.abs(v.a.y + v.a.h / 2 - hy) < 22 && hx > v.a.x0 - 14 && hx < v.a.x0 + VIEW_W + 14;
       for (const img of v.all) img.setVisible(vis);
     }
     // the walk out: a trotting bob and dust at his feet
-    const walking = s.exit >= 0 && s.exitT === 0 && s.grounded;
+    // (any automatic walk: out of a fight, off a summit, away from a landing)
+    const walking = s.walking && s.exitT === 0 && s.grounded;
     if (walking && !rm) {
       this.stepT += dt;
       this.bob = Math.abs(Math.sin(this.stepT * 13)) * 0.12;
