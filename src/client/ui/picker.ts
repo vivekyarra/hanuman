@@ -19,6 +19,8 @@ export type PickerOpts = {
   onPick(day: number): void;
   onMap(): void;
   onClose(): void;
+  /** 'story': the sheet picks a chapter's story to watch instead of a climb */
+  mode?: 'play' | 'story';
 };
 
 const ticks = (ms: number) => Math.round((ms * 60) / 1000);
@@ -33,7 +35,8 @@ export const renderPicker = (o: PickerOpts): HTMLElement => {
     const best = bestOf(o.bests[ch.day], o.practice[ch.day]);
     const isToday = ch.day === o.today;
     const open = ch.day <= built;
-    const tag = !open ? 'Being painted' : isToday ? 'Today · ranked' : best ? 'Replay' : 'Practice';
+    const story = o.mode === 'story';
+    const tag = !open ? 'Being painted' : story ? 'Watch story' : isToday ? 'Today · ranked' : best ? 'Replay' : 'Practice';
     const b = h(
       'button',
       {
@@ -81,13 +84,19 @@ export const renderPicker = (o: PickerOpts): HTMLElement => {
 
   const card = h(
     'div',
-    { class: 'pk-card ds-panel ds-panel--glass ds-panel--ornate', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Choose a chapter' },
+    { class: 'pk-card ds-panel ds-panel--glass ds-panel--ornate', role: 'dialog', 'aria-modal': 'true', 'aria-label': o.mode === 'story' ? 'Watch a story' : 'Choose a chapter' },
     h(
       'header',
       { class: 'pk-head' },
       h('p', { class: 'ds-eyebrow pk-eyebrow' }, 'Thirty chapters'),
-      h('h2', { class: 'pk-h' }, 'Choose a chapter'),
-      h('p', { class: 'pk-sub' }, `Day ${o.today} is today's ranked climb. Every other chapter is Practice: verified and kept as your best, but not ranked.`),
+      h('h2', { class: 'pk-h' }, o.mode === 'story' ? 'Watch a story' : 'Choose a chapter'),
+      h(
+        'p',
+        { class: 'pk-sub' },
+        o.mode === 'story'
+          ? 'Pick any day to watch its story: the opening, then how it ends.'
+          : `Day ${o.today} is today's ranked climb. Every other chapter is Practice: verified and kept as your best, but not ranked.`,
+      ),
       iconButton('close', 'Close', () => close(), 'pk-close'),
     ),
     grid,

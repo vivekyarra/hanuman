@@ -252,7 +252,7 @@ export class App {
       onSettings: () => this.settings(),
       onMute: (m) => sfx.setMuted(m),
       onLeaderboard: () => this.guard(() => this.openLeaderboard(day)),
-      onStory: () => this.guard(() => this.openStory(day)),
+      onStory: () => this.openPicker('story'),
     });
     await this.show(el, wipe);
   }
@@ -271,26 +271,32 @@ export class App {
     await this.show(el, 'curtain');
   }
 
-  /** Replay a chapter's opening story panels, then return home. */
+  /** Watch any chapter's story (opening, then ending), then return home. */
   private async openStory(day: number) {
     const level = LEVELS[day];
     if (!level) return;
+    sfx.unlock();
     const host = h('section', { class: 'screen story-host', 'aria-label': 'Story' });
     await this.show(host, 'ink');
     await runStory(host, { day, phase: 'pre', lines: level.pre.slice(0, 3), muted: sfx.muted, reducedMotion: prefs.reducedMotion });
-    await this.openStart(day, 'ink');
+    if (level.post.length) {
+      host.replaceChildren();
+      await runStory(host, { day, phase: 'post', lines: level.post.slice(0, 2), muted: sfx.muted, reducedMotion: prefs.reducedMotion });
+    }
+    await this.openStart(this.init.postDay, 'ink');
   }
 
   /** "Choose chapter": all 30 chapters in one sheet */
-  private openPicker() {
+  private openPicker(mode: 'play' | 'story' = 'play') {
     const sheet = renderPicker({
+      mode,
       init: this.init,
       bests: this.bests,
       practice: this.practice,
       today: this.todayPlayable(),
       onPick: (d) => {
         sheet.remove();
-        this.guard(() => this.playDay(d));
+        this.guard(() => (mode === 'story' ? this.openStory(d) : this.playDay(d)));
       },
       onMap: () => {
         sheet.remove();
