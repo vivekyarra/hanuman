@@ -1,15 +1,67 @@
-// Story Map (SPEC §8.2 #7): a horizontal painted scroll between two wooden
-// rollers; 30 medallions on a winding path; drag / swipe / wheel with momentum.
+// Chapter map: a vertical journey through the seven acts. Each act is a
+// region with its own light; chapters sit on a winding gold path as
+// medallions (locked · available · cleared + stars + personal best).
+// Tapping one opens a chapter sheet with PLAY.
+//
+// The component consumes a plain `MapData` (see buildMapData) so a richer
+// chapter-select (e.g. "play any of the 30 days") only has to change the
+// `isPlayable` rule or hand in its own nodes.
 import type { InitResponse, MyBest } from '../../shared/api';
 import { formatTime } from '../../shared/sim/engine';
-import { ACTS, CHAPTERS, formatUnlock, type Chapter } from '../../shared/story';
-import { C, VIGNETTES, backSvg, brushSvg, closeSvg, emblemSvg, lockSvg, medalSvg } from './art';
+import { ACTS, CHAPTERS, formatUnlock } from '../../shared/story';
 import { chapterArt, fillArt } from './chapter';
+import { button, chip, icon, iconButton, keyArt, medalStars, modal, progress, stars } from './ds';
 import { h } from './dom';
 import { isReduced } from './fx';
-import { btn, rankBadge, streakBadge } from './kit';
 import { roman } from './start';
 import { sfx } from './sound';
+
+// ------------------------------------------------------------------ data interface
+
+export type NodeState = 'locked' | 'available' | 'cleared' | 'soon';
+
+export type MapNode = {
+  day: number;
+  title: string;
+  teaser: string;
+  act: number;
+  state: NodeState;
+  isToday: boolean;
+  /** 0–3 */
+  stars: number;
+  best: MyBest | null;
+  /** e.g. "Unlocks Thu, Dec 12" for locked nodes */
+  note: string | null;
+};
+
+export type MapAct = { n: number; title: string; days: [number, number] };
+
+export type MapData = { nodes: MapNode[]; acts: MapAct[]; todayDay: number; focusDay: number };
+
+/** Build map data from init + bests. `isPlayable` decides which days can be played. */
+export const buildMapData = (init: InitResponse, bests: Record<number, MyBest>, focusDay: number, isPlayable?: (day: number) => boolean): MapData => {
+  const can = isPlayable ?? ((d: number) => d <= init.todayDay && d <= init.builtDays);
+  const today = Math.min(init.todayDay, Math.max(1, init.builtDays));
+  const nodes = CHAPTERS.map((ch): MapNode => {
+    const b = bests[ch.day] ?? null;
+    const playable = can(ch.day);
+    const state: NodeState = b && playable ? 'cleared' : playable ? 'available' : ch.day <= init.todayDay ? 'soon' : 'locked';
+    return {
+      day: ch.day,
+      title: ch.title,
+      teaser: ch.teaser,
+      act: ch.act,
+      state,
+      isToday: ch.day === today,
+      stars: medalStars(b?.medal),
+      best: b,
+      note: state === 'locked' ? `Unlocks ${formatUnlock(ch.day, init.seasonStart)}` : state === 'soon' ? 'Being painted…' : null,
+    };
+  });
+  return { nodes, acts: ACTS.map((a) => ({ n: a.n, title: a.title, days: a.days })), todayDay: today, focusDay };
+};
+
+// ------------------------------------------------------------------ view
 
 export type MapOpts = {
   init: InitResponse;
@@ -18,432 +70,163 @@ export type MapOpts = {
   onPlay(day: number): void;
   onBack(): void;
   backLabel: string;
-};
-
-type State = 'playable' | 'done' | 'locked' | 'painting';
-
-const ACT_COLORS = [C.vermilion, C.vermilion, C.leaf, C.goldDeep, C.indigo, C.indigo, C.vermDeep, C.indigoDeep];
-
-const stateOf = (day: number, init: InitResponse, bests: Record<number, MyBest>): State => {
-  if (day > init.todayDay) return 'locked';
-  if (day > init.builtDays) return 'painting';
-  return bests[day] ? 'done' : 'playable';
+  /** override which days are playable (chapter-select) */
+  isPlayable?: (day: number) => boolean;
+  /** or hand in fully built data */
+  data?: MapData;
 };
 
 const msTicks = (ms: number) => Math.round((ms * 60) / 1000);
+const STEP = 104;
+const lane = (i: number) => 50 + Math.sin(i * 1.05 + 0.6) * 26;
 
 export const renderMap = (o: MapOpts): { el: HTMLElement; mount(): void; destroy(): void } => {
-  const { init, bests } = o;
-  const today = Math.min(init.todayDay, Math.max(1, init.builtDays));
+  const data = o.data ?? buildMapData(o.init, o.bests, o.focusDay, o.isPlayable);
+  const cleared = data.nodes.filter((n) => n.state === 'cleared').length;
+  const starSum = data.nodes.reduce((a, n) => a + n.stars, 0);
+  const nodeEls = new Map<number, HTMLButtonElement>();
 
-  // ---- layout constants (px in scroll space)
-  const SP = 136;
-  const ACT_GAP = 96;
-  const LEFT = 300;
-  const xs: number[] = [];
-  let x = LEFT;
-  let prevAct = 1;
-  for (const ch of CHAPTERS) {
-    if (ch.act !== prevAct) {
-      x += ACT_GAP;
-      prevAct = ch.act;
-    }
-    xs.push(x);
-    x += SP;
-  }
-  const contentW = x + 220;
-
-  const viewport = h('div', { class: 'scroll-viewport', tabindex: '0', 'aria-label': 'Story map, drag to explore' });
-  const content = h('div', { class: 'scroll-content', style: `width:${contentW}px` });
-  viewport.append(content);
-
-  const pathSvgHost = h('div', { class: 'scroll-path' });
-  const vignHost = h('div', { class: 'scroll-vign', 'aria-hidden': 'true' });
-  const nodesHost = h('div', { class: 'scroll-nodes' });
-  const headsHost = h('div', { class: 'scroll-heads', 'aria-hidden': 'true' });
-  content.append(vignHost, headsHost, pathSvgHost, nodesHost);
-
-  // intro cartouche at the very start of the scroll
-  content.append(
-    h(
-      'div',
-      { class: 'scroll-intro' },
-      h('div', { class: 'si-kicker' }, 'The Saga of'),
-      h('div', { class: 'si-title' }, 'Hanuman'),
-      h('div', { class: 'si-sub' }, '30 chapters · one each day'),
-      h('div', { class: 'si-hint' }, 'drag the scroll →'),
-    ),
-  );
-
-  const cards = h('div', { class: 'map-card-host' });
-
-  // ---- nodes
-  const nodes: HTMLButtonElement[] = [];
-  CHAPTERS.forEach((ch, i) => {
-    const st = stateOf(ch.day, init, bests);
-    const b = bests[ch.day];
-    let sub: Node | string = '';
-    if (st === 'locked') sub = h('span', { class: 'mn-sub' }, h('span', { class: 'mn-lock', html: lockSvg(15) }), `Unlocks ${formatUnlock(ch.day, init.seasonStart)}`);
-    else if (st === 'painting') sub = h('span', { class: 'mn-sub' }, h('span', { class: 'mn-lock', html: brushSvg(15) }), 'Being painted…');
-    else if (st === 'done' && b) sub = h('span', { class: 'mn-sub best' }, formatTime(msTicks(b.ms)));
-    else if (ch.day === today) sub = h('span', { class: 'mn-sub today' }, 'TODAY');
-    const node = h(
-      'button',
-      {
-        type: 'button',
-        class: `mnode st-${st} ${ch.day === today ? 'is-today' : ''}`,
-        style: `left:${xs[i]}px;--act:${ACT_COLORS[ch.act] ?? C.vermilion}`,
-        'aria-label': `Day ${ch.day}: ${ch.title}. ${st === 'locked' ? 'Locked' : st === 'painting' ? 'Being painted' : st === 'done' ? 'Completed' : 'Playable'}`,
-      },
-      h(
-        'span',
-        { class: 'mn-ring' },
-        h('span', { class: 'mn-disc', html: emblemSvg(ch.emblem, 46) }),
-        st === 'done' && b ? h('span', { class: 'mn-medal', html: medalSvg(b.medal, 26) }) : null,
-        h('span', { class: 'mn-num' }, String(ch.day)),
-      ),
-      h('span', { class: 'mn-title' }, ch.title),
-      sub,
-    );
-    node.addEventListener('click', () => {
-      if (dragMoved) return;
-      sfx.play('tap');
-      centerOn(ch.day, 450);
-      openCard(ch, st);
-    });
-    nodes.push(node);
-    nodesHost.append(node);
-  });
-
-  // ---- act headers + dividers (headers stay readable while their act is on screen)
-  const heads: { el: HTMLElement; lo: number; hi: number; mid: number }[] = [];
-  for (const act of ACTS) {
-    const x0 = xs[act.days[0] - 1] ?? 0;
-    const x1 = xs[act.days[1] - 1] ?? x0;
-    const el = h(
-      'div',
-      { class: 'act-head', style: `left:${(x0 + x1) / 2}px` },
-      h('span', { class: 'act-num' }, `Act ${roman(act.n)}`),
-      h('span', { class: 'act-title' }, act.title),
-    );
-    heads.push({ el, lo: x0 - SP / 2, hi: x1 + SP / 2, mid: (x0 + x1) / 2 });
-    headsHost.append(el);
-    if (act.n > 1) headsHost.append(h('div', { class: 'act-div', style: `left:${x0 - (SP + ACT_GAP) / 2}px` }));
-  }
-
-  const X = (i: number) => xs[i] ?? 0;
-  // ---- vignettes (x, top|bottom, art)
-  const V: [number, 'top' | 'bot', string, number][] = [
-    [X(0) - 150, 'bot', VIGNETTES.cloud(110), 0.9],
-    [X(0) + 70, 'top', VIGNETTES.sun(118), 0.95],
-    [X(1) + 70, 'bot', VIGNETTES.elephant(150), 0.9],
-    [X(3) - 20, 'top', VIGNETTES.cloud(100), 0.8],
-    [X(3) + 60, 'bot', VIGNETTES.forest(170), 0.85],
-    [X(5) + 60, 'top', VIGNETTES.hills(170), 0.8],
-    [X(7) + 60, 'bot', VIGNETTES.forest(160), 0.8],
-    [X(11) + 40, 'bot', VIGNETTES.dunes(180), 0.85],
-    [X(13) + 60, 'top', VIGNETTES.hills(160), 0.7],
-    [X(15) + 50, 'bot', VIGNETTES.vulture(110), 0.85],
-    [X(17) + 20, 'top', VIGNETTES.himalaya(170), 0.7],
-    [X(19) + 40, 'bot', VIGNETTES.ocean(230), 0.9],
-    [X(21) - 40, 'top', VIGNETTES.ocean(180), 0.7],
-    [X(23) + 50, 'bot', VIGNETTES.lanka(220), 0.95],
-    [X(25) + 60, 'top', VIGNETTES.lanka(170), 0.7],
-    [X(27) + 60, 'bot', VIGNETTES.himalaya(230), 0.9],
-    [X(28) + 20, 'top', VIGNETTES.mountainLift(120), 0.9],
-    [X(29) + 90, 'top', VIGNETTES.sun(110), 0.9],
-  ];
-  for (const [vx, pos, art, op] of V) vignHost.append(h('div', { class: `vign v-${pos}`, style: `left:${vx}px;opacity:${op}`, html: art }));
-
-  // ---- vertical layout depends on the paper height → computed on mount/resize
-  let ys: number[] = [];
-  const layout = () => {
-    const ph = content.clientHeight || 480;
-    const mid = ph * 0.52;
-    const amp = Math.min(ph * 0.18, 120);
-    ys = CHAPTERS.map((_, i) => mid + Math.sin(i * 0.95 + 0.4) * amp);
-    nodes.forEach((n, i) => (n.style.top = `${ys[i]}px`));
-    // winding path: smooth cubic through medallion centres (horizontal tangents)
-    let d = `M${LEFT - 160} ${mid}`;
-    let px = LEFT - 160;
-    let py = mid;
-    let doneD = '';
-    xs.forEach((nx, i) => {
-      const ny = ys[i] ?? mid;
-      const cx = (px + nx) / 2;
-      const seg = ` C${cx} ${py} ${cx} ${ny} ${nx} ${ny}`;
-      d += seg;
-      if (i < today) doneD = d;
-      px = nx;
-      py = ny;
-    });
-    pathSvgHost.innerHTML = `<svg width='${contentW}' height='${ph}' viewBox='0 0 ${contentW} ${ph}' aria-hidden='true'>
-      <path d='${d}' fill='none' stroke='${C.turmeric}' stroke-width='16' stroke-linecap='round' opacity='.18'/>
-      <path d='${d}' fill='none' stroke='${C.ink}' stroke-width='3' stroke-linecap='round' stroke-dasharray='1 11' opacity='.55'/>
-      <path d='${doneD}' fill='none' stroke='${C.vermilion}' stroke-width='3.6' stroke-linecap='round' stroke-dasharray='7 7'/>
-    </svg>`;
-  };
-
-  // ---- pan with momentum
-  let pos = 0;
-  let minPos = 0;
-  let vel = 0;
-  let raf = 0;
-  let dragMoved = false;
-  // vertical lift so a tapped medallion stays visible above the info card
-  let lift = 0;
-  let liftRaf = 0;
-  const clampPos = (p: number) => Math.max(minPos, Math.min(0, p));
-  const apply = () => {
-    content.style.transform = `translate3d(${pos}px,${lift}px,0)`;
-    // parallax: vignettes drift a touch slower than the paper
-    vignHost.style.transform = `translate3d(${-pos * 0.06}px,0,0)`;
-    const vw = viewport.clientWidth;
-    for (const hd of heads) {
-      const half = hd.el.offsetWidth / 2 + 14;
-      // keep the title inside both the visible paper and its own act's span
-      const lo = Math.max(hd.lo + half, -pos + half);
-      const hi = Math.min(hd.hi - half, -pos + vw - half);
-      const x = lo <= hi ? Math.min(hi, Math.max(lo, hd.mid)) : hd.mid;
-      hd.el.style.left = `${x}px`;
-    }
-  };
-  const measure = () => {
-    minPos = Math.min(0, viewport.clientWidth - contentW);
-    pos = clampPos(pos);
-    apply();
-  };
-  const stopAnim = () => {
-    if (raf) cancelAnimationFrame(raf);
-    raf = 0;
-  };
-  const momentum = () => {
-    stopAnim();
-    const stepFn = () => {
-      pos += vel;
-      vel *= 0.94;
-      if (pos > 0) {
-        pos += (0 - pos) * 0.2;
-        vel *= 0.6;
-      } else if (pos < minPos) {
-        pos += (minPos - pos) * 0.2;
-        vel *= 0.6;
-      }
-      apply();
-      if (Math.abs(vel) > 0.2 || pos > 0.5 || pos < minPos - 0.5) raf = requestAnimationFrame(stepFn);
+  const list = h('div', { class: 'jm-list' });
+  for (const act of data.acts) {
+    const nodes = data.nodes.filter((n) => n.day >= act.days[0] && n.day <= act.days[1]);
+    if (!nodes.length) continue;
+    const actCleared = nodes.filter((n) => n.state === 'cleared').length;
+    const allLocked = nodes.every((n) => n.state === 'locked');
+    const hgt = nodes.length * STEP + 24;
+    // winding path through the medallions (viewBox: 100 × hgt; x in %)
+    let d = '';
+    let done = '';
+    nodes.forEach((n, i) => {
+      const x = lane(n.day - 1);
+      const y = 12 + STEP / 2 + i * STEP;
+      if (i === 0) d = `M${x} ${y - STEP / 2 - 12}L${x} ${y}`;
       else {
-        pos = clampPos(pos);
-        apply();
-        raf = 0;
+        const px = lane(n.day - 2);
+        const py = y - STEP;
+        d += ` C${px} ${py + STEP * 0.55} ${x} ${y - STEP * 0.55} ${x} ${y}`;
       }
-    };
-    raf = requestAnimationFrame(stepFn);
-  };
-  const scrollTo = (target: number, ms = 900) => {
-    stopAnim();
-    const to = clampPos(target);
-    if (isReduced() || ms <= 0) {
-      pos = to;
-      apply();
-      return;
-    }
-    const from = pos;
-    const t0 = performance.now();
-    const stepFn = (now: number) => {
-      const t = Math.min(1, (now - t0) / ms);
-      const e = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-      pos = from + (to - from) * e;
-      apply();
-      if (t < 1) raf = requestAnimationFrame(stepFn);
-      else raf = 0;
-    };
-    raf = requestAnimationFrame(stepFn);
-  };
-  const centerOn = (day: number, ms?: number) => scrollTo(viewport.clientWidth / 2 - (xs[day - 1] ?? 0), ms);
-
-  let startX = 0;
-  let startPos = 0;
-  let lastX = 0;
-  let lastT = 0;
-  let pid: number | null = null;
-  viewport.addEventListener('pointerdown', (e) => {
-    stopAnim();
-    pid = e.pointerId;
-    startX = lastX = e.clientX;
-    startPos = pos;
-    lastT = performance.now();
-    vel = 0;
-    dragMoved = false;
-  });
-  viewport.addEventListener('pointermove', (e) => {
-    if (pid !== e.pointerId) return;
-    const dx = e.clientX - startX;
-    if (!dragMoved && Math.abs(dx) > 7) {
-      dragMoved = true;
-      viewport.classList.add('dragging');
-      try {
-        viewport.setPointerCapture(e.pointerId);
-      } catch {
-        /* ignore */
-      }
-    }
-    if (!dragMoved) return;
-    let p = startPos + dx;
-    if (p > 0) p = p * 0.35;
-    if (p < minPos) p = minPos + (p - minPos) * 0.35;
-    pos = p;
-    apply();
-    const now = performance.now();
-    const dt = Math.max(1, now - lastT);
-    vel = 0.75 * vel + 0.25 * (((e.clientX - lastX) / dt) * 16);
-    lastX = e.clientX;
-    lastT = now;
-  });
-  const end = (e: PointerEvent) => {
-    if (pid !== e.pointerId) return;
-    pid = null;
-    viewport.classList.remove('dragging');
-    if (dragMoved) {
-      if (performance.now() - lastT > 90) vel = 0;
-      momentum();
-      // swallow the click that follows a drag
-      setTimeout(() => (dragMoved = false), 50);
-    }
-  };
-  viewport.addEventListener('pointerup', end);
-  viewport.addEventListener('pointercancel', end);
-  viewport.addEventListener(
-    'wheel',
-    (e) => {
-      e.preventDefault();
-      stopAnim();
-      const dlt = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-      pos = clampPos(pos - dlt);
-      apply();
-    },
-    { passive: false },
-  );
-  viewport.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowRight') scrollTo(pos - SP * 2, 300);
-    else if (e.key === 'ArrowLeft') scrollTo(pos + SP * 2, 300);
-  });
-
-  // ---- info card
-  const openCard = (ch: Chapter, st: State) => {
-    cards.innerHTML = '';
-    const b = bests[ch.day];
-    const art = st === 'locked' ? emblemSvg(ch.emblem, 64) : chapterArt(ch.day);
-    let status: Node;
-    let action: Node | null = null;
-    if (st === 'locked') {
-      status = h('p', { class: 'mc-status locked' }, h('span', { html: lockSvg(18) }), `Unlocks ${formatUnlock(ch.day, init.seasonStart)} — come back then!`);
-    } else if (st === 'painting') {
-      status = h('p', { class: 'mc-status painting' }, h('span', { html: brushSvg(18) }), 'Being painted… returns soon.');
-    } else {
-      status = b
-        ? h('p', { class: 'mc-status best' }, h('span', { class: 'mc-medal', html: medalSvg(b.medal, 24) }), 'Your best ', h('b', null, formatTime(msTicks(b.ms))), ` · ${b.falls} ${b.falls === 1 ? 'fall' : 'falls'}`)
-        : h('p', { class: 'mc-status new' }, ch.day === today ? "✦ Today's chapter" : '✦ Not yet climbed');
-      action = btn(b ? 'LEAP AGAIN' : 'LEAP', () => o.onPlay(ch.day), { kind: 'primary', size: 'lg', cls: 'mc-leap' });
-    }
-    const artEl = h('div', { class: `mc-art ${st === 'locked' ? 'sepia' : ''}`, html: art });
-    if (st !== 'locked') fillArt(artEl);
-    const card = h(
-      'div',
-      { class: `map-card paper framed st-${st}`, role: 'dialog', 'aria-label': `Day ${ch.day}: ${ch.title}` },
-      artEl,
+      if (n.state === 'cleared' || n.state === 'available') done = d;
+    });
+    d += ` L${lane(nodes[nodes.length - 1]!.day - 1)} ${hgt}`;
+    const path = h('div', {
+      class: 'jm-path',
+      'aria-hidden': 'true',
+      html: `<svg viewBox='0 0 100 ${hgt}' preserveAspectRatio='none' width='100%' height='${hgt}'>
+        <path d='${d}' class='jm-path-base' vector-effect='non-scaling-stroke'/>
+        <path d='${done}' class='jm-path-done' vector-effect='non-scaling-stroke'/></svg>`,
+    });
+    const track = h('div', { class: 'jm-track', style: `height:${hgt}px` }, path);
+    nodes.forEach((n, i) => {
+      const x = lane(n.day - 1);
+      const right = x < 50;
+      const sub =
+        n.state === 'cleared' && n.best
+          ? h('span', { class: 'jn-sub' }, stars(n.stars, 13), h('span', { class: 'jn-time ds-num' }, formatTime(msTicks(n.best.ms))))
+          : n.state === 'available'
+            ? h('span', { class: 'jn-sub' }, stars(0, 13))
+            : h('span', { class: 'jn-sub jn-note' }, n.note ?? '');
+      const b = h(
+        'button',
+        {
+          type: 'button',
+          class: `jnode st-${n.state} ${n.isToday ? 'is-today' : ''} ${right ? 'lbl-r' : 'lbl-l'}`,
+          style: `left:${x}%;top:${12 + STEP / 2 + i * STEP}px`,
+          'aria-label': `Day ${n.day}: ${n.title}. ${n.state === 'cleared' ? `Cleared, ${n.stars} of 3 stars` : n.state === 'available' ? 'Available' : n.note ?? 'Locked'}`,
+        },
+        h(
+          'span',
+          { class: 'jn-medal' },
+          h('span', { class: 'jn-num' }, String(n.day)),
+          n.state === 'locked' || n.state === 'soon' ? h('span', { class: 'jn-lock', html: icon(n.state === 'soon' ? 'clock' : 'lock', 14) }) : null,
+          n.state === 'cleared' ? h('span', { class: 'jn-check', html: icon('check', 12) }) : null,
+        ),
+        n.isToday ? h('span', { class: 'jn-today' }, 'Today') : null,
+        h('span', { class: 'jn-label' }, h('span', { class: 'jn-title' }, n.title), sub),
+      );
+      b.addEventListener('click', () => openSheet(n));
+      nodeEls.set(n.day, b);
+      track.append(b);
+    });
+    list.append(
       h(
-        'div',
-        { class: 'mc-text' },
-        h('div', { class: 'mc-kicker' }, `Day ${ch.day} · Act ${roman(ch.act)}`),
-        h('h3', { class: 'mc-title' }, ch.title),
-        h('p', { class: 'mc-teaser' }, ch.teaser),
-        status,
-        action,
+        'section',
+        { class: `jm-act act-${act.n} ${allLocked ? 'is-locked' : ''}`, 'aria-label': `Act ${roman(act.n)}: ${act.title}` },
+        h(
+          'header',
+          { class: 'jm-act-head' },
+          h('span', { class: 'ds-eyebrow' }, `Act ${roman(act.n)} · Days ${act.days[0]}–${act.days[1]}`),
+          h('h3', { class: 'jm-act-title' }, act.title),
+          h('span', { class: 'jm-act-count ds-num' }, `${actCleared}/${nodes.length}`),
+        ),
+        track,
       ),
-      btn('', () => closeCard(), { kind: 'icon', icon: closeSvg(), cls: 'mc-close', aria: 'Close' }),
     );
-    cards.append(card);
-    cards.classList.add('open');
-    requestAnimationFrame(() => liftFor(ch.day));
-  };
-  const liftTo = (target: number) => {
-    cancelAnimationFrame(liftRaf);
-    const from = lift;
-    if (isReduced() || Math.abs(target - from) < 1) {
-      lift = target;
-      apply();
-      return;
-    }
-    const t0 = performance.now();
-    const step = (now: number) => {
-      const k = Math.min(1, (now - t0) / 360);
-      lift = from + (target - from) * (1 - Math.pow(1 - k, 3));
-      apply();
-      if (k < 1) liftRaf = requestAnimationFrame(step);
-    };
-    liftRaf = requestAnimationFrame(step);
-  };
-  const liftFor = (day: number) => {
-    const node = nodes[day - 1];
-    if (!node) return;
-    const n = node.getBoundingClientRect();
-    const hostTop = cards.getBoundingClientRect().top + 8;
-    const topLimit = top.getBoundingClientRect().bottom + 8;
-    const baseTop = n.top - lift;
-    const baseBottom = n.bottom - lift + 22;
-    // only lift as much as needed, never past the header
-    const need = Math.min(0, hostTop - baseBottom);
-    liftTo(Math.max(need, Math.min(0, topLimit - baseTop)));
-  };
-  const closeCard = () => {
-    cards.classList.remove('open');
-    cards.innerHTML = '';
-    liftTo(0);
+  }
+  list.append(h('footer', { class: 'jm-foot' }, h('div', { class: 'ds-rule' }), "Based on Valmiki's Ramayana. Retold with devotion."));
+
+  // ---- chapter sheet
+  let sheetHost: HTMLElement | null = null;
+  const openSheet = (n: MapNode) => {
+    sfx.play('tap');
+    const canPlay = n.state === 'available' || n.state === 'cleared';
+    const art = h('div', { class: `cs-art ${canPlay ? '' : 'is-locked'}`, html: chapterArt(n.day) });
+    fillArt(art);
+    const statsRow = n.best
+      ? h(
+          'div',
+          { class: 'cs-best' },
+          stars(n.stars, 18),
+          chip([h('b', null, formatTime(msTicks(n.best.ms)))], { icon: 'clock', tone: 'gold' }),
+          chip([h('b', null, String(n.best.falls)), n.best.falls === 1 ? ' fall' : ' falls'], { icon: 'fall' }),
+        )
+      : null;
+    const cta = canPlay
+      ? button(n.state === 'cleared' ? 'Play again' : 'Play chapter', () => {
+          m.close();
+          o.onPlay(n.day);
+        }, { kind: 'primary', size: 'lg', icon: 'play', block: true, sheen: n.state === 'available', cls: 'mc-leap' })
+      : h('p', { class: 'cs-locked' }, h('span', { html: icon(n.state === 'soon' ? 'clock' : 'lock', 18) }), n.state === 'soon' ? 'This chapter is still being painted.' : `${n.note ?? 'Locked'} — come back then.`);
+    const m = modal(
+      sheetHost ?? document.body,
+      { label: `Day ${n.day}: ${n.title}`, sheet: true, cls: 'chapter-sheet' },
+      art,
+      h('p', { class: 'ds-eyebrow cs-kicker' }, `Day ${n.day} · Act ${roman(n.act)}${n.isToday ? ' · Today' : ''}`),
+      h('h3', { class: 'cs-title' }, n.title),
+      h('p', { class: 'cs-teaser' }, n.teaser),
+      statsRow,
+      cta,
+    );
   };
 
-  const top = h(
+  const head = h(
     'header',
-    { class: 'map-top' },
-    btn('', () => o.onBack(), { kind: 'icon', icon: backSvg(), cls: 'map-back', aria: o.backLabel }),
-    h('div', { class: 'map-heading' }, h('span', { class: 'mh-k' }, 'The Saga Scroll'), h('span', { class: 'mh-t' }, `Day ${init.todayDay} of 30`)),
-    h('div', { class: 'map-badges' }, rankBadge(init.rankTitle), streakBadge(init.streak)),
+    { class: 'jm-head' },
+    iconButton('back', o.backLabel, () => o.onBack(), 'jm-back map-back'),
+    h('div', { class: 'jm-heading' }, h('h2', { class: 'jm-title' }, 'Chapters'), h('p', { class: 'jm-sub ds-num' }, `${cleared} of 30 cleared · `, h('span', { html: icon('star', 13), class: 'jm-star' }), ` ${starSum}/90`)),
+    h('div', { class: 'jm-prog' }, progress(cleared / 30, { label: 'Saga progress' }).el),
   );
 
-  const scroll = h(
-    'div',
-    { class: 'scroll' },
-    h('div', { class: 'roller left', 'aria-hidden': 'true' }, h('i', { class: 'knob t' }), h('i', { class: 'knob b' })),
-    h('div', { class: 'scroll-paper' }, viewport, h('div', { class: 'scroll-edge l' }), h('div', { class: 'scroll-edge r' })),
-    h('div', { class: 'roller right', 'aria-hidden': 'true' }, h('i', { class: 'knob t' }), h('i', { class: 'knob b' })),
-  );
+  const scroller = h('div', { class: 'jm-scroll', tabindex: '-1' }, list);
+  const el = h('section', { class: 'screen journey storymap', 'aria-label': 'Chapter map' }, keyArt('vigil', { embers: 8, rays: false, cls: 'jm-art' }), head, scroller);
+  sheetHost = el;
 
-  const el = h(
-    'section',
-    { class: 'screen storymap', 'aria-label': 'Story map' },
-    top,
-    scroll,
-    h('footer', { class: 'map-foot' }, "Based on Valmiki's Ramayana. Retold with devotion."),
-    cards,
-  );
-
-  const onResize = () => {
-    layout();
-    measure();
-  };
   return {
     el,
     mount() {
-      layout();
-      measure();
-      pos = 0;
-      apply();
-      centerOn(o.focusDay, isReduced() ? 0 : 1100);
-      window.addEventListener('resize', onResize);
+      const target = nodeEls.get(data.focusDay) ?? nodeEls.get(data.todayDay);
+      if (!target) return;
+      const sr = scroller.getBoundingClientRect();
+      const tr = target.getBoundingClientRect();
+      const y = scroller.scrollTop + tr.top - sr.top - sr.height / 2 + tr.height / 2;
+      if (isReduced()) scroller.scrollTop = y;
+      else {
+        scroller.scrollTop = Math.max(0, y - 260);
+        requestAnimationFrame(() => scroller.scrollTo({ top: y, behavior: 'smooth' }));
+      }
+      target.classList.add('is-focus');
     },
     destroy() {
-      stopAnim();
-      cancelAnimationFrame(liftRaf);
-      window.removeEventListener('resize', onResize);
+      /* nothing global to release */
     },
   };
 };
