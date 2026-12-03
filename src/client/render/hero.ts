@@ -35,7 +35,7 @@ import {
   type HeroPose,
 } from './heroArt';
 import type { Particles } from './fx';
-import { PHOTO_FRAMES, PHOTO_GADA, PHOTO_KEY, PHOTO_PPW, photoReady, type PhotoPose } from './heroPhoto';
+import { PHOTO_FRAMES, PHOTO_GADA, PHOTO_KEY, PHOTO_PPW, photoReady, photoRes, type PhotoPose } from './heroPhoto';
 import { GOLD_N, hexNum } from './paint';
 import type { Stage } from './stage';
 
@@ -57,6 +57,16 @@ export type HeroInput = {
 
 /** What the scene is doing with him; picks the photo puppet's base stance (no-op when painted). */
 export type HeroMode = 'run' | 'climb' | 'dive' | 'arena';
+/**
+ * A world's grade for him (the photoreal backdrops): tint multiplies his colours, rimColor
+ * lights his outline (and the heat rim), rimDir is where that light comes from (radians,
+ * screen space: 0 = from the right, -PI/2 = from above).
+ */
+export type HeroLighting = { tint?: number; rimColor?: number; rimDir?: number };
+/** the photo hero is drawn this much bigger than the painted one (the hitbox never changes) */
+const PHOTO_BIG = 1.35;
+/** how far the key light's rim reaches (Shadow filter offset units) */
+const RIM_OFF = 0.6;
 
 type Action = { kind: 'smash' | 'hurt' | 'stagger'; t: number; dir: -1 | 1 | 0 };
 /** gada on the back (slung) → reaching over the shoulder (drawing) → in hand (armed) → back again */
@@ -228,6 +238,18 @@ export class HeroView {
   private pgadaBack = false;
   private mount: Phaser.GameObjects.Image | null = null;
   private swing: XY[] = [];
+  /** directional rim: a light-coloured 'shadow' cast toward the key light (an edge of light on that side) */
+  private rimLight: Phaser.Filters.Shadow | null = null;
+  private light = { tint: 0xffffff, rimColor: 0xffb060, rimDir: -2.2 };
+  private glowWarm: Phaser.Filters.Glow | null = null;
+  private warmBase = 0;
+  /** ground contact shadow (follows the last floor he stood on while airborne) */
+  private shadow: Phaser.GameObjects.Image;
+  private groundY = NaN;
+  /** smash impact: the hero's own animation runs slow for a beat (the sim never does) */
+  private slowT = 0;
+  /** smash impact hook (Climb punches the camera) */
+  onImpact: (() => void) | null = null;
 
   constructor(scene: Phaser.Scene, layer: Phaser.GameObjects.Layer, U: number, form: HeroForm, goldenTail: boolean, parts: Particles | null, level?: Level) {
     this.scene = scene;
@@ -274,7 +296,8 @@ export class HeroView {
       // readability against busy Lanka backdrops: a tight dark rim, then a warm halo
       const f = this.rig.enableFilters().filters;
       f?.external.addGlow(0x1a0804, 2.2, 0, 1, false, 6, 3);
-      f?.external.addGlow(0xff8a3a, this.look.build === 'fierce' ? 1.6 : 1.1, 0, 1, false, 6, 7);
+      this.warmBase = this.look.build === 'fierce' ? 1.6 : 1.1;
+      this.glowWarm = f?.external.addGlow(0xff8a3a, this.warmBase, 0, 1, false, 6, 7) ?? null;
     }
     if (this.canSling) {
       this.gada = scene.add.image(0, 0, gadaKey(this.look));
@@ -292,7 +315,8 @@ export class HeroView {
       this.herbGlow = add('glow', 0xb8ff70);
       this.rig.add(this.herbGlow);
     }
-    layer.add([this.fire, this.saffron, this.rays, this.auraGrow, this.auraShrink]);
+    this.shadow = scene.add.image(0, 0, 'glow').setTint(0x000000).setAlpha(0);
+    layer.add([this.shadow, this.fire, this.saffron, this.rays, this.auraGrow, this.auraShrink]);
     if (this.rage > 0) {
       // the battle aura licks upward like flame
       this.aura = scene.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
@@ -372,6 +396,17 @@ export class HeroView {
   land(big: boolean) {
     this.squash(big ? BIG_LAND_SQ : LAND_SQ);
     this.whip = big ? 1 : 0.6;
+    if (this.parts && this.photoOn && !this.reducedMotion) {
+      // a heavyweight lands: dust kicked out low on both sides of his feet
+      const U = this.U;
+      const m = this.size * PHOTO_BIG;
+      const n = big ? 12 : 7;
+      for (let i = 0; i < n; i++) {
+        const d = i % 2 ? 1 : -1;
+        const v = 0.6 + Math.random() * 0.9;
+        this.parts.emit({ key: 'p_puff', x: this.rig.x + d * U * 0.18 * m, y: this.rig.y - U * 0.03, vx: d * U * v * (big ? 3.2 : 2.2), vy: -U * (0.2 + Math.random() * 0.5), drag: 4, life: 0.45 + Math.random() * 0.3, s0: (U / 90) * m, s1: (U / 45) * m, a0: 0.55, a1: 0, tint: 0xcdb79a });
+      }
+    }
   }
 
   /** Gada swing: wind-up then impact (combat hook). dir overrides facing for the swing. */
@@ -531,6 +566,11 @@ export class HeroView {
   }
 
   update(dt: number, h: HeroInput) {
+    if (this.slowT > 0) {
+      // the smash's slow-mo beat: his own animation only (the sim is untouched)
+      this.slowT -= dt;
+      dt *= 0.3;
+    }
     this.last = h;
     this.t += dt;
     const job = this.queue.shift();
@@ -576,7 +616,11 @@ export class HeroView {
       else {
         pose = act.kind === 'smash' ? (act.t < WINDUP_T ? 'windup' : 'smash') : act.kind;
         if (act.dir) facing = act.dir;
-        if (act.kind === 'smash' && act.t >= WINDUP_T && act.t - dt < WINDUP_T) this.squash(IMPACT);
+        if (act.kind === 'smash' && act.t >= WINDUP_T && act.t - dt < WINDUP_T) {
+          this.squash(IMPACT);
+          if (!this.reducedMotion) this.slowT = 0.07;
+          this.onImpact?.();
+        }
       }
     }
     if (this.hurtT > 0) this.hurtT -= dt;
@@ -663,7 +707,8 @@ export class HeroView {
     this.blinkT -= dt;
     if (this.blinkT < -0.12) this.blinkT = 2 + Math.random() * 2.5;
     const blink = this.blinkT < 0 && (expr === 'determined' || expr === 'awe');
-    const sc = this.scaleV * this.extraScale * humble * this.size * finScale;
+    const big = this.photoOn ? PHOTO_BIG : 1;
+    const sc = this.scaleV * this.extraScale * humble * this.size * finScale * big;
     const glow = divine && (h.power === 'grow' || ft >= 0 || pose === 'smash' || pose === 'windup' || this.extraScale > 1.3);
     const glowExpr = glow && (expr === 'determined' || expr === 'snarl' || expr === 'joy' || expr === 'eager');
     const bruise = this.day === 2 && this.bruised;
@@ -682,9 +727,9 @@ export class HeroView {
       if (this.sq.t >= (this.sq.keys[this.sq.keys.length - 1]?.[0] ?? 0)) this.sq = null;
     } else if (h.grounded && !act && !felled) {
       // breathing: the chest rises, the shoulders lift a touch
-      const b = Math.sin(t * 2.6) * 0.016;
+      const b = Math.sin(t * 2.6) * (this.photoOn ? 0.024 : 0.016);
       sy = 1 + b;
-      sx = 1 - b * 0.5;
+      sx = 1 - b * (this.photoOn ? 0.25 : 0.5);
     }
     // mid-air: tuck at the apex, then open out and reach for the landing
     if (!h.grounded && !cling && !act && !felled) {
@@ -755,7 +800,7 @@ export class HeroView {
     }
     if (hop > 0) offY -= hop;
     // the bigger battle-form hero stands off a wall he clings to (so he never sinks into it)
-    if (cling) offX -= h.wall * (this.size - 1) * 0.32 * this.scaleV;
+    if (cling) offX -= h.wall * (this.size * big - 1) * 0.32 * this.scaleV;
     const X = (h.x + offX) * U;
     const Y = -(h.y - offY) * U;
     this.rig.setPosition(X, Y).setScale(sx * sc * facing, sy * sc).setRotation(rot);
@@ -859,6 +904,18 @@ export class HeroView {
     this.rig.setAlpha(vis);
     this.tail.setAlpha(vis);
     this.flames?.setAlpha(vis);
+    // ---- contact shadow: a soft blob on the floor under him, shrinking as he rises
+    if (h.grounded) this.groundY = Y;
+    if (!Number.isFinite(this.groundY)) this.groundY = Y;
+    {
+      const up = Math.max(0, this.groundY - Y) / U;
+      const k = clamp01(1 - up / 3.2);
+      const w = U * (L.form === 'child' ? 0.75 : 1.05) * sc * (0.55 + 0.45 * k);
+      this.shadow
+        .setPosition(X, this.groundY + U * 0.02)
+        .setScale(w / 128, (w * 0.22) / 128)
+        .setAlpha((h.wall !== 0 && !h.grounded ? 0 : 0.42 * k) * vis);
+    }
     // ---- auras
     const pulse = 0.85 + Math.sin(this.t * 8) * 0.15;
     const midY = Y - U * (L.form === 'child' ? 0.6 : 0.95) * sc;
@@ -1292,6 +1349,26 @@ export class HeroView {
     this.mode = mode;
   }
 
+  /** Match a world's grade (photoreal backdrops): see HeroLighting. Safe before the photo loads. */
+  setLighting(l: HeroLighting) {
+    if (l.tint !== undefined) this.light.tint = l.tint;
+    if (l.rimColor !== undefined) this.light.rimColor = l.rimColor;
+    if (l.rimDir !== undefined) this.light.rimDir = l.rimDir;
+    this.rimLight = this.rig.enableFilters().filters?.external.addShadow(0, 0, 0.06, 1.4, this.light.rimColor, 6, 0.8) ?? null;
+    this.applyLighting();
+  }
+
+  private applyLighting() {
+    const L = this.light;
+    for (const o of [this.photo, this.pgada, this.ghosts[0]]) if (o && this.photoOn) o.setTint(L.tint);
+    if (this.glowWarm) this.glowWarm.color = L.rimColor;
+    if (this.rimLight) {
+      this.rimLight.color = L.rimColor;
+      this.rimLight.x = Math.cos(L.rimDir) * RIM_OFF;
+      this.rimLight.y = Math.sin(L.rimDir) * RIM_OFF;
+    }
+  }
+
   /** Swap the painted layers for the photo puppet (once; the atlas is shared by every scene). */
   private enablePhoto() {
     const sc = this.scene;
@@ -1317,8 +1394,10 @@ export class HeroView {
     if (this.look.build === 'lean') {
       const f = this.rig.enableFilters().filters;
       f?.external.addGlow(0x1a0804, 1.6, 0, 1, false, 6, 3);
-      f?.external.addGlow(0xff9a4a, 0.8, 0, 1, false, 6, 6);
+      this.warmBase = 0.8;
+      this.glowWarm = f?.external.addGlow(0xff9a4a, this.warmBase, 0, 1, false, 6, 6) ?? null;
     }
+    this.applyLighting();
     // the video's tail: long, thick and brown like his hair, not skin-toned
     this.col = { ...this.col, tail: '#5e3b24', tailSh: '#2c1a0e', tailHi: '#b07a4a', tuft: '#24150b' };
   }
@@ -1339,9 +1418,10 @@ export class HeroView {
     const mode = this.mode;
     const air = !h.grounded && !o.cling;
     const base: PhotoPose = mode === 'run' ? 'stride' : mode === 'arena' ? 'crouch' : 'idle';
-    const bare = (p: PhotoPose): PhotoPose => (p === 'idle' ? 'idleBare' : p === 'stride' ? 'strideBare' : p === 'crouch' ? 'crouchBare' : p);
-    // held-gada angle per stance (0 = upright, + = tipped forward)
-    const held = (p: PhotoPose) => (p.startsWith('stride') ? 0.55 : p.startsWith('crouch') ? 0.95 : -0.12);
+    const BARE: Partial<Record<PhotoPose, PhotoPose>> = { idle: 'idleBare', stride: 'strideBare', crouch: 'crouchBare', launch: 'launchBare', fly: 'flyBare' };
+    const bare = (p: PhotoPose): PhotoPose => BARE[p] ?? p;
+    // held-gada angle per stance (0 = upright, + = tipped forward): forward and up in flight
+    const held = (p: PhotoPose) => (p.startsWith('stride') ? 0.55 : p.startsWith('crouch') ? 0.95 : p.startsWith('launch') ? 0.45 : p.startsWith('fly') ? 0.85 : -0.12);
     let f: PhotoPose = base;
     let rot = 0;
     let mid = false;
@@ -1389,10 +1469,9 @@ export class HeroView {
       lift = Math.abs(Math.sin(t * 9)) * 0.035;
       rot = Math.sin(t * 9) * 0.025;
     }
-    // the gada in his hand (drawn over the shoulder, held at the side, swung)
-    // (a swing always has it in hand, even mid-air; otherwise airborne frames keep it slung)
-    const grounded = !air && !o.cling && !o.felled;
-    if (gRot === null && inHand && grounded && f !== 'front') {
+    // the gada in his hand (drawn over the shoulder, held at the side, swung): once drawn it
+    // stays in his fist through leaps, flight and clinging, until he slings it back
+    if (gRot === null && inHand && !o.felled && f !== 'front') {
       gRot = held(f);
       if (ph === 'drawing') draw = clamp01(this.armT / DRAW_T);
       else if (ph === 'sheathing') draw = 1 - clamp01(this.armT / SHEATH_T);
@@ -1400,6 +1479,7 @@ export class HeroView {
     if (gRot !== null) f = bare(f);
     const F = PHOTO_FRAMES[f];
     const k = (U / PHOTO_PPW) * (f === 'front' ? 0.83 : 1);
+    const res = photoRes();
     const fw = F.r[2];
     const fh = F.r[3];
     const ox = mid ? fw / 2 : F.foot[0];
@@ -1414,7 +1494,13 @@ export class HeroView {
       return { x: dx * c - dy * s, y: py0 + dx * s + dy * c };
     };
     if (img.frame.name !== f) this.ghost(0, img);
-    img.setFrame(f).setOrigin(ox / fw, oy / fh).setPosition(0, py0).setRotation(rot).setScale(k).setVisible(true).setAlpha(1);
+    img.setFrame(f).setOrigin(ox / fw, oy / fh).setPosition(0, py0).setRotation(rot).setScale(k / res).setVisible(true).setAlpha(1);
+    if (this.glowWarm) {
+      // the heat rim: hotter (and flickering harder) the deeper into the war
+      const heat = clamp01((this.day - 4) / 26);
+      const fl = Math.sin(t * 6.3) * 0.5 + Math.sin(t * 10.7 + 1.3) * 0.3 + Math.sin(t * 17.1) * 0.2;
+      this.glowWarm.outerStrength = this.warmBase * (0.85 + 0.45 * heat) + fl * (0.08 + 0.3 * heat);
+    }
     this.fadeGhosts(dt);
     // gada: from the strap on his back (behind him) to his fist (in front)
     const swingOn = gRot !== null && pose === 'smash';
@@ -1432,7 +1518,7 @@ export class HeroView {
       }
       pg.setPosition(back.x + (fist.x - back.x) * e, back.y + (fist.y - back.y) * e)
         .setRotation(gr + rot)
-        .setScale(k * 1.15)
+        .setScale((k * 1.15) / res)
         .setVisible(true);
       if (swingOn) {
         // the head of the gada leaves a short bronze smear through the swing
@@ -1497,6 +1583,7 @@ export class HeroView {
     this.auraGrow.destroy();
     this.auraShrink.destroy();
     this.fire.destroy();
+    this.shadow.destroy();
     this.rays.destroy();
     this.saffron.destroy();
     for (const p of this.petals) p.destroy();
