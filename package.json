@@ -16,6 +16,7 @@
     "test": "npm run test:types && npm run lint && npm run test:unit && npm run build",
     "solve": "tsx tools/solve.ts",
     "check-levels": "tsx tools/check-all.ts",
+    "check-human": "SLACK=9 tsx tools/human-check.ts",
     "dev:local": "npm run build && tsx tools/dev-server.ts"
   },
   "engines": {

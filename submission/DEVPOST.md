@@ -52,7 +52,8 @@ That arc fits a daily game perfectly. You start strong, lose your powers, strugg
   - 400 concurrent mixed API requests: p99 338 ms with zero 5xx.
   - All valid runs accepted and all forged runs rejected.
   - Validation of the worst real run takes 10 ms.
-- A full browser pipeline test: real UI taps → server verification → ranked result card, with zero console errors.
+- A full browser pipeline test on **all 30 days**: real UI taps → server verification (an exact time match) → ranked result card, with zero console errors.
+- A "human hands" playability check in CI. Every chapter must be clearable when each tap fires up to 150 ms late. It caught a frame-perfect gale on Day 28 before any player did.
 
 ## What's next
 

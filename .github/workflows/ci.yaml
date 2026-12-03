@@ -37,6 +37,8 @@ jobs:
         run: npm run test:unit
       - name: Level lint (all chapters)
         run: npm run check-levels
+      - name: Human-timing playability (every tap survives 150 ms of slop)
+        run: npm run check-human
       - name: Build
         run: npm run build
       - name: Bundle budgets

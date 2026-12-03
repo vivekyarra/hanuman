@@ -59,7 +59,8 @@ export const CHAPTERS: Chapter[] = [
 ];
 
 export const SEASON_DAYS = 30;
-export const DEFAULT_SEASON_START = '2026-12-02';
+/** Day 1 = Dec 9 2026, the first judging day (Dec 9–16 → Days 1–8). Mods can move it from the subreddit menu. */
+export const DEFAULT_SEASON_START = '2026-12-09';
 
 export const chapter = (day: number): Chapter => CHAPTERS[Math.max(1, Math.min(30, day)) - 1] ?? CHAPTERS[0]!;
 
@@ -76,7 +77,7 @@ const DAY_MS = 86400000;
 
 export const parseDate = (iso: string): number => {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
-  if (!m) return Date.UTC(2026, 11, 2);
+  if (!m) return Date.UTC(2026, 11, 9);
   return Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
 };
 

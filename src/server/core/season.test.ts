@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BUILT_DAYS } from '../../shared/levels/index';
-import { dayFor } from '../../shared/story';
+import { DEFAULT_SEASON_START, dayFor } from '../../shared/story';
 import { Hono } from 'hono';
 import { World } from './fakes';
 import { buildInit } from './init';
@@ -11,23 +11,23 @@ import { DAY1_NOON, DAY_MS } from './testkit';
 import { K, isPlayable, playableToday, todayDay } from './util';
 
 test('dayFor: UTC midnight rollover, before the season and after the last day', () => {
-  const start = '2026-12-02';
-  assert.equal(dayFor(Date.UTC(2026, 11, 2, 0, 0, 0), start), 1);
-  assert.equal(dayFor(Date.UTC(2026, 11, 2, 23, 59, 59, 999), start), 1);
-  assert.equal(dayFor(Date.UTC(2026, 11, 3, 0, 0, 0), start), 2);
-  assert.equal(dayFor(Date.UTC(2026, 11, 3, 0, 1, 0), start), 2);
-  assert.equal(dayFor(Date.UTC(2026, 11, 1, 23, 59, 59), start), 1); // before the season clamps to 1
-  assert.equal(dayFor(Date.UTC(2026, 11, 9, 12), start), 8);
+  const start = '2026-12-09';
+  assert.equal(dayFor(Date.UTC(2026, 11, 9, 0, 0, 0), start), 1);
+  assert.equal(dayFor(Date.UTC(2026, 11, 9, 23, 59, 59, 999), start), 1);
+  assert.equal(dayFor(Date.UTC(2026, 11, 10, 0, 0, 0), start), 2);
+  assert.equal(dayFor(Date.UTC(2026, 11, 10, 0, 1, 0), start), 2);
+  assert.equal(dayFor(Date.UTC(2026, 11, 8, 23, 59, 59), start), 1); // before the season clamps to 1
+  assert.equal(dayFor(Date.UTC(2026, 11, 16, 12), start), 8);
   assert.equal(dayFor(Date.UTC(2027, 5, 1), start), 30);
   // same instant expressed in other time zones is the same day (we only use UTC)
-  const instant = new Date('2026-12-02T23:59:00-08:00').getTime(); // = Dec 3 07:59 UTC
+  const instant = new Date('2026-12-09T23:59:00-08:00').getTime(); // = Dec 10 07:59 UTC
   assert.equal(dayFor(instant, start), 2);
-  const instant2 = new Date('2026-12-03T00:01:00+14:00').getTime(); // = Dec 2 10:01 UTC
+  const instant2 = new Date('2026-12-10T00:01:00+14:00').getTime(); // = Dec 9 10:01 UTC
   assert.equal(dayFor(instant2, start), 1);
 });
 
 test('todayDay / playable follow the clock and the stored season start', async () => {
-  const w = new World(Date.UTC(2026, 11, 2, 23, 59, 59));
+  const w = new World(Date.UTC(2026, 11, 9, 23, 59, 59));
   const d = () => w.as('t2_a');
   assert.equal(await todayDay(d()), 1);
   w.advance(1000);
@@ -39,11 +39,11 @@ test('todayDay / playable follow the clock and the stored season start', async (
   assert.equal(isPlayable(1.5, 5), false);
   assert.equal(playableToday(2), Math.min(2, BUILT_DAYS));
   assert.equal(playableToday(30), BUILT_DAYS);
-  assert.equal(await setSeasonStart(d(), '2026-12-03'), true);
+  assert.equal(await setSeasonStart(d(), '2026-12-10'), true);
   assert.equal(await todayDay(d()), 1);
   assert.equal(await setSeasonStart(d(), '2026-02-30'), false);
   assert.equal(await setSeasonStart(d(), 'tomorrow'), false);
-  assert.equal(await w.store.get(K.seasonStart), '2026-12-03');
+  assert.equal(await w.store.get(K.seasonStart), '2026-12-10');
 });
 
 test('init: logged-out users get a full read-only response', async () => {
@@ -54,7 +54,7 @@ test('init: logged-out users get a full read-only response', async () => {
   assert.equal(r.todayDay, 1);
   assert.equal(r.postDay, 1);
   assert.equal(r.builtDays, BUILT_DAYS);
-  assert.equal(r.seasonStart, '2026-12-02');
+  assert.equal(r.seasonStart, '2026-12-09');
   assert.deepEqual(r.myBests, {});
   assert.equal(r.streak, 0);
   assert.equal(r.climbed, null);
@@ -112,7 +112,7 @@ test('internal routes: install trigger, scheduler, menu and season form', async 
 
   const inst = await post('/internal/triggers/on-app-install', { type: 'AppInstall' });
   assert.equal(inst.status, 200);
-  assert.equal(await w.store.get(K.seasonStart), '2026-12-02');
+  assert.equal(await w.store.get(K.seasonStart), '2026-12-09');
   assert.equal(w.reddit.posts.length, 1);
 
   const sched = await post('/internal/scheduler/daily-chapter', { name: 'daily-chapter' });
@@ -132,16 +132,25 @@ test('internal routes: install trigger, scheduler, menu and season form', async 
   assert.equal(form.showForm.name, 'seasonStartForm');
   assert.equal(form.showForm.form.fields[0].name, 'date');
   assert.equal(form.showForm.form.fields[0].type, 'string');
-  assert.equal(form.showForm.form.fields[0].defaultValue, '2026-12-02');
+  assert.equal(form.showForm.form.fields[0].defaultValue, '2026-12-09');
 
   const bad = await (await post('/internal/form/season-start', { date: '12/03/2026' })).json();
   assert.match(bad.showToast, /Invalid date/);
-  assert.equal(await w.store.get(K.seasonStart), '2026-12-02');
-  const good = await (await post('/internal/form/season-start', { date: ' 2026-12-03 ' })).json();
+  assert.equal(await w.store.get(K.seasonStart), '2026-12-09');
+  const good = await (await post('/internal/form/season-start', { date: ' 2026-12-10 ' })).json();
   assert.equal(good.showToast.appearance, 'success');
-  assert.equal(await w.store.get(K.seasonStart), '2026-12-03');
+  assert.equal(await w.store.get(K.seasonStart), '2026-12-10');
 
   // ensureSeasonStart never overwrites
   await ensureSeasonStart(w.as('t2_mod'));
-  assert.equal(await w.store.get(K.seasonStart), '2026-12-03');
+  assert.equal(await w.store.get(K.seasonStart), '2026-12-10');
+});
+
+test('default season: Day 1 until judging starts, judging week = Days 1–8', () => {
+  assert.equal(DEFAULT_SEASON_START, '2026-12-09');
+  // demo post created before judging shows Day 1
+  assert.equal(dayFor(Date.UTC(2026, 11, 3, 12), DEFAULT_SEASON_START), 1);
+  // deadline Dec 8 18:00 PST = Dec 9 02:00 UTC
+  assert.equal(dayFor(Date.UTC(2026, 11, 9, 2), DEFAULT_SEASON_START), 1);
+  assert.equal(dayFor(Date.UTC(2026, 11, 16, 23, 59), DEFAULT_SEASON_START), 8);
 });
