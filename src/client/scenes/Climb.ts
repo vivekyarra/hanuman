@@ -250,6 +250,19 @@ export class ClimbScene extends Phaser.Scene {
     ses.inputs.push([ses.s.tick, dir]);
   }
 
+  /**
+   * End-to-end test hook (localhost only, never on Reddit): a Playwright run can
+   * set `window.__hlScript = [[tick, dir], …]` to play a reference solution
+   * through the real UI → submit → result pipeline at exact ticks.
+   */
+  private scriptedTaps() {
+    if (location.hostname !== 'localhost') return;
+    const sc: unknown = Reflect.get(window, '__hlScript');
+    if (!Array.isArray(sc)) return;
+    const t = this.session.s.tick;
+    for (const e of sc) if (Array.isArray(e) && e[0] === t && (e[1] === 0 || e[1] === 1)) this.tap(e[1]);
+  }
+
   private openPause() {
     if (this.hud.menuOpen || this.finishT >= 0) return;
     this.paused = true;
@@ -304,6 +317,7 @@ export class ClimbScene extends Phaser.Scene {
       let n = 0;
       while (this.acc >= DT && n < 5) {
         this.snapPrev();
+        this.scriptedTaps();
         step(ses.c, ses.s, ses.feed);
         this.onEvents(ses.s);
         this.acc -= DT;

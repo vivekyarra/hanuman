@@ -1,13 +1,43 @@
 # 🐒 Hanuman: The Leap
 
-A daily, one-thumb vertical leaping game for Reddit (Devvit Web). You ARE Hanuman — from the child who leapt for the sun to the night he lifted a mountain. 30 chapters, one per day.
+A daily, one-thumb vertical leaping game for Reddit (Devvit Web). You **are** Hanuman, from the child who leapt for the sun to the night he lifted a mountain. There are 30 chapters, one per day, and the whole subreddit climbs beside you as a living vanara army.
+
+## For judges
+
+1. Open the demo post and tap **LEAP**. There's no tutorial wall: tap the left half to leap left and the right half to leap right.
+2. Today's chapter takes about 60–90 s. Afterwards you get **one result card** with your time, medal, rank among today's players, streak, the community **Jai meter**, and **"Where the army fell"** (a heat-map of everyone's falls).
+3. Tap **Story Map** to see the 30-day saga and what unlocks tomorrow.
+4. Tap **Become Storm Crows** on the result card to *invade* another player's live climb, or set traps that ambush later climbers.
+
+Every submitted run is **re-simulated on the server** with the same deterministic engine, so leaderboard times can't be forged.
+
+## How it's built
+
+| Layer | What |
+|---|---|
+| `src/shared/sim` | Deterministic 60 Hz simulation (integer RNG, no transcendental math). Client and server run the same code. |
+| `src/shared/levels` | 30 hand-authored chapters, each proven solvable by `tools/solver.ts`. Reference runs live in `levels/solutions/`. |
+| `src/client` | `splash.html` is a light inline feed card with no Phaser. `game.html` is the Phaser 4 climb, painted story panels, the result card and the story map. All art is drawn in code in a Pattachitra folk style, and all music and SFX are synthesized with WebAudio. |
+| `src/server` | Hono on Devvit: run verification, leaderboards, streaks, the Jai meter, fall maps, realtime invasions, the daily-post scheduler and mod menu items. |
 
 ## Develop
 
 ```bash
 npm install
-npm test          # types + lint + unit/stress tests + build
-npm run dev       # devvit playtest (needs `npm run login` first)
+npm test            # types + lint + unit/stress tests + build
+npm run dev:local   # build + local dev server with seeded players (http://localhost:5178)
+npm run check-levels
+npm run dev         # devvit playtest (needs `npm run login` first)
 ```
 
-Design spec: [`docs/SPEC.md`](docs/SPEC.md).
+Design spec: [`docs/SPEC.md`](docs/SPEC.md). Submission material: [`submission/`](submission/).
+
+## Install on a subreddit
+
+```bash
+npm run login
+npm run deploy      # types + lint + devvit upload (never `devvit publish`)
+npx devvit playtest r/HanumanLeap
+```
+
+Then, from the subreddit's mod menu, run **"Hanuman: post today's chapter"**. After that, a post is created automatically every day at 00:01 UTC. **"Hanuman: set season start"** moves Day 1.
