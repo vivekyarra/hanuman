@@ -88,6 +88,16 @@ const vignetteCanvas = () => {
   return c;
 };
 
+/** The act's colour grade (multiplied into land and walls; the sky keeps its own keys). */
+const gradeFor = (day: number, theme: Theme): number => {
+  if (day >= 28) return 0xe6ecff; // the Sanjeevani night: cold moonlit blue, warming toward dawn
+  if (day >= 23) return 0xffe0c2; // Lanka: amber torchlight and smoke
+  if (day >= 17) return 0xf6fbff; // the crossing: clear salt air
+  if (day >= 5) return 0xf0e6d6; // the forgotten years: dusty
+  if (day >= 1) return 0xfff2dc; // the childhood dawn: warm gold
+  return theme === 'lanka' ? 0xffe0c2 : 0xffffff;
+};
+
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 const lerp2 = (r: [number, number] | undefined, p: number) => (r ? r[0] + (r[1] - r[0]) * p : 0);
 const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
@@ -173,6 +183,13 @@ export class Backdrop {
   private clear = 0;
   private rumbleT = 3;
   private midDrift = 0;
+  /** per-act colour grade multiplied into the landmarks and walls */
+  private grade = 0xffffff;
+  private cloudyMid = false;
+  /** Lanka nights: torchlight flickering on the tower walls */
+  private torches: { o: Phaser.GameObjects.Image; y: number; side: number; ph: number }[] = [];
+  /** mist pooling low in the valley */
+  private fogLow: Phaser.GameObjects.Image;
   /** warm glow overlay driven by the sun (kept for callers) */
   readonly warm: Phaser.GameObjects.Image;
 
@@ -185,6 +202,8 @@ export class Backdrop {
     this.L = L;
     this.rm = !!opts.reducedMotion;
     const w = this.world;
+    this.grade = gradeFor(opts.day ?? 0, theme);
+    this.cloudyMid = theme === 'sky' || theme === 'storm' || theme === 'wind' || theme === 'ocean';
     ensureWorld(scene, w);
     const ADD = Phaser.BlendModes.ADD;
     // sky: three vertex-tinted bands (continuous time-of-day grading, zero overdraw)
@@ -216,6 +235,16 @@ export class Backdrop {
     this.warm = this.add(scene.add.image(0, 0, 'glow_soft').setBlendMode(ADD).setTint(0xffb040).setAlpha(0));
     for (let i = 0; i < 2; i++) {
       this.nears.push(this.add(scene.add.tileSprite(0, 0, 4, 4, tileKey(theme, 'near', w.mute)).setOrigin(0, 0).setAlpha(this.spec.nearAlpha * 0.8)));
+    }
+    // mist pooling at the bottom of the frame, in front of the walls' feet
+    this.fogLow = this.add(scene.add.image(0, 0, 'white').setOrigin(0, 1).setAlpha(0));
+    this.layer.moveBelow(this.fogLow, this.nears[0] ?? this.mid);
+    if (theme === 'lanka' && (w.fire || w.layers.some((l) => l.o.night))) {
+      for (let i = 0; i < 4; i++) {
+        const o = this.add(scene.add.image(0, 0, 'glow_soft').setBlendMode(ADD).setTint(0xff9a40).setAlpha(0));
+        this.layer.moveAbove(o, this.mid);
+        this.torches.push({ o, y: i / 4, side: i % 2, ph: i * 2.1 });
+      }
     }
     this.weather.buildNear();
     // light overlays
@@ -455,7 +484,7 @@ export class Backdrop {
     }
     // ---- distant landmarks: the earth falls away as you climb
     const gloom = clamp01(this.curse + dz * 0.7 + this.shock * 0.5);
-    const land = mulHex(toNum(f.land), gloom > 0 ? toNum(mix('#FFFFFF', '#8E86A0', gloom * 0.8)) : 0xffffff);
+    const land = mulHex(mulHex(toNum(f.land), this.grade), gloom > 0 ? toNum(mix('#FFFFFF', '#8E86A0', gloom * 0.8)) : 0xffffff);
     const mistCol = toNum(dz > 0.01 ? mix(f.mist, '#4A4058', dz * 0.45) : f.mist);
     const loomS = 1 + this.loom * 0.07;
     for (const l of this.lands) {
@@ -480,12 +509,31 @@ export class Backdrop {
     this.weather.update(dt, { w, h, dy, prog: p, alt, t: this.t, mist: mistCol, bird: birdA });
     // ---- climbing walls
     const ts = w / 512;
-    const tile = mulHex(mulHex(this.spec.midTint, toNum(f.tile)), gloom > 0 ? toNum(mix('#FFFFFF', '#A098A8', gloom * 0.7)) : 0xffffff);
+    const tile = mulHex(mulHex(mulHex(this.spec.midTint, toNum(f.tile)), this.grade), gloom > 0 ? toNum(mix('#FFFFFF', '#A098A8', gloom * 0.7)) : 0xffffff);
     this.mid.setTint(tile);
-    const nearTint = mulHex(toNum(mix(hexOf(this.spec.midTint), '#FFFFFF', 0.25)), toNum(f.tile));
-    this.mid.tilePositionY = (-cy * ppu * 0.3) / ts;
-    this.midDrift += dt * (rm ? 2 : 4) * (1 + dz * (rm ? 2 : 7));
-    this.mid.tilePositionX = this.midDrift / ts;
+    const nearTint = mulHex(mulHex(toNum(mix(hexOf(this.spec.midTint), '#FFFFFF', 0.25)), toNum(f.tile)), this.grade);
+    const midY = (-cy * ppu * 0.3) / ts;
+    this.mid.tilePositionY = midY;
+    // only cloud walls drift (and churn in danger); rock, forest and towers stay put
+    if (this.cloudyMid) {
+      this.midDrift += dt * (rm ? 2 : 4) * (1 + dz * (rm ? 2 : 7));
+      this.mid.tilePositionX = this.midDrift / ts;
+    }
+    // torchlight licking the tower walls, scrolling with them
+    for (const tc of this.torches) {
+      const span = h * 1.3;
+      let ty = (tc.y * span + midY * ts) % span;
+      if (ty < 0) ty += span;
+      ty -= h * 0.15;
+      const fl = rm ? 0.8 : 0.7 + 0.18 * Math.sin(this.t * 9.1 + tc.ph) + 0.12 * Math.sin(this.t * 23.7 + tc.ph * 3);
+      tc.o.setPosition(tc.side ? w * 0.9 : w * 0.1, ty).setDisplaySize(w * 0.55, w * 0.7).setAlpha(0.22 * fl);
+    }
+    // valley mist: thicker low down, early in the climb, and in danger
+    {
+      const fk = clamp01(0.55 - alt * 0.6 + dz * 0.25) * (W.fire ? 0.6 : 1);
+      this.fogLow.setVisible(fk > 0.08).setPosition(0, h).setDisplaySize(w, h * 0.22).setTint(mistCol);
+      this.fogLow.setAlpha(0, 0, fk * 0.55, fk * 0.55);
+    }
     for (const n of this.nears) {
       n.setTint(nearTint);
       n.tilePositionY = (-cy * ppu * 0.55) / ts;

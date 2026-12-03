@@ -1,7 +1,9 @@
 // Distant painted landmarks for the parallax backdrop (Pattachitra landscapes with
 // atmospheric perspective). Each painter draws a bottom-anchored silhouette band
 // onto an offscreen canvas once; the backdrop then only moves/tints the textures.
-import { circle, ellipse, fillInk, GOLD, hexToRgb, ink, INK, makeCanvas, mix, rgba, rgbToHex, rng, shade, swirl, TURM, VERM, type Ctx } from './paint';
+import { circle, ellipse, GOLD, hexToRgb, INK, makeCanvas, mix, rgba, rgbToHex, rng, shade, TURM, VERM, type Ctx } from './paint';
+// background art never gets hard cartoon outlines: dark ink becomes a faint tonal edge
+import { blurred as blurredSprite, clump, mottleCanvas, paintRealTree, tonalFill as fillInk, tonalInk as ink, volCloud } from './realism';
 
 /** Light direction: -1 = light from the left, 1 = from the right. */
 export type PaintOpts = {
@@ -78,6 +80,7 @@ export const painterly = (c: HTMLCanvasElement, blur: number, grain: number, see
     m.g.filter = 'none';
     out = m.c;
   }
+  if (grain > 0) mottleCanvas(out, Math.min(1, grain * 0.8), seed + 3, 1.5);
   const g = out.getContext('2d');
   if (!g || grain <= 0) return out;
   const r = rng(seed);
@@ -130,69 +133,17 @@ const boulder = (g: Ctx, x: number, y: number, rx: number, ry: number, col: stri
   ink(g, line, rgba(INK, 0.85));
 };
 
-/** Rounded canopy blob (forest), lit on one side, folk leaf ticks inside. */
+/** An irregular foliage clump (forest crowns): shadow mass, leaves leaning to the light. */
 const canopy = (g: Ctx, x: number, y: number, rad: number, col: string, o: PaintOpts, r: () => number, line: number, flowers?: string) => {
+  void line;
+  // a few branch tips peeking between clumps
+  g.strokeStyle = o.night ? '#2A2630' : '#4A3020';
+  g.lineWidth = Math.max(1, rad * 0.06);
   g.beginPath();
-  const n = 7;
-  for (let i = 0; i <= n; i++) {
-    const a = Math.PI + (i / n) * Math.PI;
-    const px = x + Math.cos(a) * rad;
-    const py = y + Math.sin(a) * rad * 0.92;
-    if (i === 0) g.moveTo(px, py);
-    else {
-      const am = a - Math.PI / n / 2;
-      g.quadraticCurveTo(x + Math.cos(am) * rad * 1.18, y + Math.sin(am) * rad * 1.1, px, py);
-    }
-  }
-  g.lineTo(x + rad, y + rad * 0.9);
-  g.lineTo(x - rad, y + rad * 0.9);
-  g.closePath();
-  g.save();
-  g.fillStyle = col;
-  g.fill();
-  g.clip();
-  g.fillStyle = dim(col, o, 0.3);
-  ellipse(g, x - o.lx * rad * 0.55, y + rad * 0.35, rad * 0.9, rad * 0.9);
-  g.fill();
-  g.fillStyle = lit(col, o, 0.16);
-  ellipse(g, x + o.lx * rad * 0.35, y - rad * 0.45, rad * 0.5, rad * 0.35);
-  g.fill();
-  // leaf ticks
-  g.strokeStyle = rgba(INK, 0.35);
-  g.lineWidth = Math.max(1, line * 0.5);
-  for (let i = 0; i < 5; i++) {
-    const a = Math.PI + r() * Math.PI;
-    const d = rad * (0.3 + r() * 0.5);
-    const lx = x + Math.cos(a) * d;
-    const ly = y + Math.sin(a) * d * 0.8;
-    g.beginPath();
-    g.moveTo(lx - rad * 0.12, ly + rad * 0.06);
-    g.quadraticCurveTo(lx, ly - rad * 0.1, lx + rad * 0.12, ly + rad * 0.06);
-    g.stroke();
-  }
-  if (flowers) {
-    for (let i = 0; i < 7; i++) {
-      const a = Math.PI + r() * Math.PI;
-      const d = rad * r() * 0.85;
-      circle(g, x + Math.cos(a) * d, y + Math.sin(a) * d * 0.8, rad * (0.06 + r() * 0.05));
-      g.fillStyle = r() < 0.6 ? flowers : TURM;
-      g.fill();
-    }
-  }
-  g.restore();
-  // ink only the crown (bottom is buried in the row)
-  g.beginPath();
-  for (let i = 0; i <= n; i++) {
-    const a = Math.PI + (i / n) * Math.PI;
-    const px = x + Math.cos(a) * rad;
-    const py = y + Math.sin(a) * rad * 0.92;
-    if (i === 0) g.moveTo(px, py);
-    else {
-      const am = a - Math.PI / n / 2;
-      g.quadraticCurveTo(x + Math.cos(am) * rad * 1.18, y + Math.sin(am) * rad * 1.1, px, py);
-    }
-  }
-  ink(g, line, rgba(INK, 0.8));
+  g.moveTo(x, y + rad * 0.9);
+  g.quadraticCurveTo(x + (r() - 0.5) * rad * 0.4, y + rad * 0.2, x + (r() - 0.5) * rad * 0.6, y - rad * 0.3);
+  g.stroke();
+  clump(g, x, y, rad * 1.05, o.night ? mix(col, '#1A2238', 0.35) : col, o.lx, r, flowers);
 };
 
 /** Band of dense forest canopy along the bottom edge. */
@@ -444,123 +395,161 @@ const snowPeaks: Painter = (g, w, h, r, o) => {
   const night = !!o.night;
   const rockC = o.cols?.[0] ?? (night ? '#2E3A66' : '#7A6E8A');
   const snowC = o.cols?.[1] ?? (night ? '#E4ECFF' : '#FFF6EC');
-  const rockLit = lit(rockC, o, 0.22);
-  const rockDark = dim(rockC, o, 0.25);
-  const snowSh = night ? '#7484BC' : mix(snowC, '#8A7AA8', 0.38);
+  const snowSh = night ? '#6474AC' : mix(snowC, '#7A84B8', 0.42);
+  const rockDark = night ? mix(rockC, '#0A1028', 0.45) : mix(rockC, '#2B1A30', 0.35);
   const single = o.v === 'single';
+  const sx = o.lx >= 0 ? 1 : -1;
+  /** midpoint-displaced ridge line between two points */
+  const ridgeLine = (a: [number, number], b: [number, number], rough: number, depth: number): [number, number][] => {
+    if (depth <= 0) return [a, b];
+    const m: [number, number] = [(a[0] + b[0]) / 2 + (r() - 0.5) * rough * 0.4, (a[1] + b[1]) / 2 + (r() - 0.5) * rough];
+    const L = ridgeLine(a, m, rough * 0.55, depth - 1);
+    const R2 = ridgeLine(m, b, rough * 0.55, depth - 1);
+    return [...L.slice(0, -1), ...R2];
+  };
   const peaks: [number, number, number][] = [];
-  if (single) {
-    peaks.push([w * 0.55, h * 0.03, w * 0.44], [w * 0.12, h * 0.42, w * 0.3], [w * 0.95, h * 0.36, w * 0.3]);
-  } else {
-    const n = 6;
+  if (single) peaks.push([w * 0.55, h * 0.03, w * 0.46], [w * 0.14, h * 0.4, w * 0.3], [w * 0.95, h * 0.34, w * 0.3]);
+  else {
+    const n = 5;
     for (let i = 0; i < n; i++) {
-      const top = h * (0.04 + r() * 0.36);
-      peaks.push([(i + 0.2 + r() * 0.6) * (w / n), top, (h - top) * (0.85 + r() * 0.45)]);
+      const top = h * (0.04 + r() * 0.34);
+      peaks.push([(i + 0.2 + r() * 0.6) * (w / n), top, (h - top) * (0.9 + r() * 0.4)]);
     }
   }
+  // back ranges first, a haze veil between them
   peaks.sort((a, b) => a[1] - b[1]);
-  const sx = o.lx >= 0 ? 1 : -1;
-  for (const [cx, top, hw] of peaks) {
+  peaks.forEach(([cx, top, hw], pi) => {
     const ph = h - top;
-    const side = (dir: number) => {
-      const pts: [number, number][] = [];
-      const k = 7;
-      for (let i = 1; i <= k; i++) {
-        const t = i / k;
-        const notch = i % 2 ? 0.03 : -0.02;
-        pts.push([cx + dir * hw * t * (0.85 + r() * 0.3), top + ph * (t + notch + (r() - 0.5) * 0.04)]);
-      }
-      return pts;
-    };
-    const L = side(-1);
-    const R = side(1);
+    const Lp = ridgeLine([cx - hw * 1.1, h + 4], [cx, top], ph * 0.14, 5);
+    const Rp = ridgeLine([cx, top], [cx + hw * 1.1, h + 4], ph * 0.14, 5);
     const outline = () => {
       g.beginPath();
-      g.moveTo(L[L.length - 1]?.[0] ?? cx - hw, h + 4);
-      for (let i = L.length - 1; i >= 0; i--) g.lineTo(L[i]?.[0] ?? cx, Math.min(h + 4, L[i]?.[1] ?? top));
-      g.lineTo(cx, top);
-      for (const p of R) g.lineTo(p[0], Math.min(h + 4, p[1]));
-      g.lineTo(R[R.length - 1]?.[0] ?? cx + hw, h + 4);
+      Lp.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])));
+      Rp.slice(1).forEach((p) => g.lineTo(p[0], p[1]));
       g.closePath();
     };
-    // the ridge that splits light from shadow
-    const ridge: [number, number][] = [[cx, top]];
-    let rx = cx;
-    for (let i = 1; i <= 6; i++) {
-      rx += (r() - 0.35) * hw * 0.09 * -sx;
-      ridge.push([rx, top + (ph * i) / 6]);
+    // spur ridges running down from the summit: each splits light from shadow
+    const spurs: [number, number][][] = [];
+    const ns = 4 + Math.floor(r() * 3);
+    for (let k = 0; k < ns; k++) {
+      const t = (k + 0.5) / ns;
+      const ex = cx + (t - 0.5) * hw * 2.1;
+      const st: [number, number] = [cx + (t - 0.5) * hw * 0.3, top + ph * (0.04 + Math.abs(t - 0.5) * 0.3)];
+      spurs.push(ridgeLine(st, [ex, h + 4], ph * 0.08, 4));
     }
-    const litSide = () => {
-      g.beginPath();
-      g.moveTo(cx, top - 30);
-      for (const p of ridge) g.lineTo(p[0], p[1]);
-      g.lineTo(cx + sx * hw * 2, h + 10);
-      g.lineTo(cx + sx * hw * 2, top - 30);
-      g.closePath();
-    };
     outline();
     g.save();
-    g.fillStyle = rockDark;
-    g.fill();
     g.clip();
-    litSide();
-    g.fillStyle = rockLit;
-    g.fill();
-    // strata ticks on the rock
-    g.globalAlpha = 0.3;
-    for (let y = top + ph * 0.45; y < h; y += 10) {
-      for (let x = cx - hw + ((y / 10) % 2) * 9; x < cx + hw; x += 18) {
-        g.beginPath();
-        g.moveTo(x, y);
-        g.lineTo(x + 7, y - 3);
-        ink(g, 1, night ? '#9AA8D8' : shade(rockC, 0.4));
-      }
-    }
-    g.globalAlpha = 1;
-    // deep snow with tongues running down the gullies
-    const snowLine = top + ph * (single ? 0.5 : 0.4 + r() * 0.16);
-    const snow = () => {
+    // base: shadowed rock
+    g.fillStyle = rockDark;
+    g.fillRect(cx - hw * 1.3, top - 4, hw * 2.6, ph + 8);
+    // lit faces: wedge from each spur toward the light
+    for (const sp of spurs) {
       g.beginPath();
-      g.moveTo(cx - hw * 1.6, top - 30);
-      g.lineTo(cx + hw * 1.6, top - 30);
-      const steps = 12;
+      sp.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])));
+      for (let i = sp.length - 1; i >= 0; i--) {
+        const p = sp[i];
+        if (p) g.lineTo(p[0] + sx * hw * (0.16 + r() * 0.06), p[1] + ph * 0.03);
+      }
+      g.closePath();
+      g.fillStyle = night ? mix(rockC, '#8090C8', 0.25) : shade(rockC, 0.14);
+      g.fill();
+    }
+    // the main summit ridge: whole sunlit/moonlit side
+    g.beginPath();
+    g.moveTo(cx, top - 4);
+    const main = ridgeLine([cx, top], [cx - sx * hw * 0.12, h + 4], ph * 0.06, 4);
+    main.forEach((p) => g.lineTo(p[0], p[1]));
+    g.lineTo(cx + sx * hw * 1.4, h + 4);
+    g.lineTo(cx + sx * hw * 1.4, top - 4);
+    g.closePath();
+    g.fillStyle = rgba(night ? '#A8B8E8' : '#FFF0DC', 0.12);
+    g.fill();
+    // snow: a noisy snowline, deep in the gullies, thin on the ribs
+    const snowLine = top + ph * (single ? 0.52 : 0.38 + r() * 0.18);
+    const snowPath = () => {
+      g.beginPath();
+      g.moveTo(cx - hw * 1.4, top - 10);
+      g.lineTo(cx + hw * 1.4, top - 10);
+      const steps = 40;
       for (let i = steps; i >= 0; i--) {
-        const x = cx - hw * 1.2 + (i / steps) * hw * 2.4;
+        const x = cx - hw * 1.3 + (i / steps) * hw * 2.6;
         const d = Math.abs(x - cx) / hw;
-        const tongue = i % 2 ? ph * (0.06 + r() * 0.12) : -ph * 0.03;
-        g.lineTo(x, snowLine + tongue + d * ph * 0.12);
+        const gully = Math.sin(i * 1.7 + pi) * 0.5 + Math.sin(i * 0.63) * 0.5;
+        g.lineTo(x, snowLine + gully * ph * 0.09 + (r() - 0.5) * ph * 0.03 + d * ph * 0.1);
       }
       g.closePath();
     };
-    snow();
+    snowPath();
     g.fillStyle = snowSh;
     g.fill();
+    // lit snow on the light-facing planes
     g.save();
-    litSide();
+    snowPath();
     g.clip();
-    snow();
     g.fillStyle = snowC;
+    g.beginPath();
+    g.moveTo(cx, top - 6);
+    main.forEach((p) => g.lineTo(p[0], p[1]));
+    g.lineTo(cx + sx * hw * 1.4, h);
+    g.lineTo(cx + sx * hw * 1.4, top - 6);
+    g.closePath();
     g.fill();
-    g.restore();
-    // wind-blown cornice dots and gully strokes
-    g.globalAlpha = 0.5;
-    for (let i = 0; i < 5; i++) {
-      const gx = cx + (r() - 0.5) * hw * 1.2;
-      const gy = top + ph * (0.12 + r() * 0.25);
+    for (const sp of spurs) {
+      g.beginPath();
+      sp.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])));
+      for (let i = sp.length - 1; i >= 0; i--) {
+        const p = sp[i];
+        if (p) g.lineTo(p[0] + sx * hw * 0.14, p[1] + ph * 0.02);
+      }
+      g.closePath();
+      g.fillStyle = rgba(snowC, 0.85);
+      g.fill();
+    }
+    // exposed rock ribs streaking down through the snow
+    g.filter = 'blur(1.5px)';
+    for (const sp of spurs) {
+      g.beginPath();
+      sp.forEach((p, i) => (i ? g.lineTo(p[0] - sx * 2, p[1]) : g.moveTo(p[0] - sx * 2, p[1])));
+      g.strokeStyle = rgba(rockDark, 0.45);
+      g.lineWidth = 3 + r() * 3;
+      g.stroke();
+    }
+    g.filter = 'none';
+    // wind-scoured texture
+    g.strokeStyle = rgba(night ? '#4A5890' : '#9A94B8', 0.35);
+    g.lineWidth = 1;
+    for (let i = 0; i < 26; i++) {
+      const gx = cx + (r() - 0.5) * hw * 1.6;
+      const gy = top + ph * (0.08 + r() * 0.4);
       g.beginPath();
       g.moveTo(gx, gy);
-      g.quadraticCurveTo(gx + (r() - 0.5) * 10, gy + ph * 0.08, gx + (r() - 0.5) * 6, gy + ph * 0.16);
-      ink(g, 1.2, night ? '#5A6AA0' : '#9A8AB0');
+      g.lineTo(gx + (r() - 0.5) * 6, gy + ph * (0.04 + r() * 0.07));
+      g.stroke();
     }
-    g.globalAlpha = 1;
     g.restore();
-    // ridge ink in the snow, then the bold outline
-    g.beginPath();
-    ridge.slice(0, 4).forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])));
-    ink(g, 1.4, rgba(INK, 0.45));
-    outline();
-    ink(g, lw(), rgba(INK, 0.85));
-  }
+    // glacier glow pooling in the cirques under the snowline
+    const gl = g.createRadialGradient(cx - sx * hw * 0.2, snowLine + ph * 0.1, 2, cx - sx * hw * 0.2, snowLine + ph * 0.1, hw * 0.7);
+    gl.addColorStop(0, night ? 'rgba(150,210,255,0.32)' : 'rgba(180,230,255,0.3)');
+    gl.addColorStop(1, 'rgba(150,210,255,0)');
+    g.fillStyle = gl;
+    g.fillRect(cx - hw * 1.3, top, hw * 2.6, ph);
+    // the foot of each range dissolves into valley haze
+    const hz = g.createLinearGradient(0, top + ph * 0.55, 0, h);
+    hz.addColorStop(0, rgba(night ? '#3A4A7A' : '#C8C0D8', 0));
+    hz.addColorStop(1, rgba(night ? '#3A4A7A' : '#C8C0D8', 0.55));
+    g.fillStyle = hz;
+    g.fillRect(cx - hw * 1.3, top, hw * 2.6, ph + 4);
+    g.restore();
+    // haze veil between this range and the next one in front
+    if (pi < peaks.length - 1) {
+      g.save();
+      g.globalCompositeOperation = 'source-atop';
+      g.fillStyle = rgba(night ? '#2A3866' : '#D8D0E4', 0.14);
+      g.fillRect(0, 0, w, h);
+      g.restore();
+    }
+  });
   if (o.v === 'herbs') {
     // Dronagiri: the herb-mountain's slopes glow faintly in the dark
     for (let i = 0; i < 40; i++) {
@@ -574,7 +563,12 @@ const snowPeaks: Painter = (g, w, h, r, o) => {
       g.fillRect(x - rr * 4, y - rr * 4, rr * 8, rr * 8);
     }
   }
-  if (o.v === 'pines') forestBand(g, w, h, h * 0.8, ['#2E5A4A', '#244A3E', '#365E4E'], o, r, 16);
+  if (o.v === 'pines') {
+    for (let i = 0; i < 26; i++) {
+      const x = (i / 26) * w + r() * 12;
+      paintRealTree(g, x, h * (0.92 + r() * 0.08), 26 + r() * 20, 'pine', '#2E5A4A', '#3A2A22', o.lx, r);
+    }
+  }
 };
 
 /** Endless ocean with folk wave scallops shrinking toward the horizon and a light path. */
@@ -980,68 +974,16 @@ const cloudBank: Painter = (g, w, h, r, o) => {
   const cols = o.cols ?? ['#F6E6D8', '#D8C0C8', '#8A86B8'];
   const fill = cols[0] ?? '#F6E6D8';
   const shadeC = cols[1] ?? '#D8C0C8';
-  const rim = cols[2] ?? '#8A86B8';
   const storm = o.v === 'storm';
   const heaps: [number, number, number][] = [];
   const n = storm ? 4 : 6;
   for (let i = 0; i < n; i++) heaps.push([(i + 0.1 + r() * 0.8) * (w / n), h * (storm ? 0.02 + r() * 0.25 : 0.25 + r() * 0.35), (storm ? 90 : 60) + r() * 50]);
+  // a low continuous deck first, then the towering heaps on it
+  volCloud(g, -40, h * 0.62, w + 80, h * 0.4, { light: fill, shadow: shadeC, lx: o.lx, seed: 11, alpha: 0.95, rim: storm ? 'rgba(232,224,255,0.7)' : undefined });
   for (const [cx, top, rad] of heaps) {
-    // a heap = column of scalloped puffs widening downward
-    const puffs: [number, number, number][] = [];
-    const rows = storm ? 6 : 4;
-    for (let k = 0; k < rows; k++) {
-      const t = k / (rows - 1);
-      const y = top + t * (h - top);
-      const ww = rad * (storm ? (k === 0 ? 1.6 : 0.6 + t * 0.7) : 0.6 + t * 0.9);
-      const m = 2 + Math.round(ww / 30);
-      for (let j = 0; j < m; j++) puffs.push([cx - ww + (j / Math.max(1, m - 1)) * ww * 2, y + (r() - 0.5) * 10, 16 + r() * 16 + t * 14]);
-    }
-    const path = () => {
-      g.beginPath();
-      for (const [x, y, pr] of puffs) {
-        g.moveTo(x + pr, y);
-        g.arc(x, y, pr, 0, Math.PI * 2);
-      }
-    };
-    path();
-    g.lineWidth = lw(1.5);
-    g.strokeStyle = rgba(INK, 0.6);
-    g.stroke();
-    path();
-    g.fillStyle = fill;
-    g.fill();
-    g.save();
-    path();
-    g.clip();
-    g.fillStyle = shadeC;
-    for (const [x, y, pr] of puffs) {
-      circle(g, x - o.lx * pr * 0.35, y + pr * 0.45, pr * 0.95);
-      g.fill();
-    }
-    // Pattachitra curls in the shade
-    g.globalAlpha = 0.5;
-    for (let k = 0; k < puffs.length; k += 3) {
-      const p = puffs[k];
-      if (!p) continue;
-      swirl(g, p[0], p[1] + p[2] * 0.2, p[2] * 0.45, 1.4, k % 2 ? 1 : -1);
-      ink(g, 1.4, rim);
-    }
-    g.globalAlpha = 1;
-    // lit rim toward the light
-    if (storm) {
-      g.strokeStyle = rgba('#E8E0FF', 0.6);
-      g.lineWidth = 3;
-      for (const [x, y, pr] of puffs) {
-        g.beginPath();
-        g.arc(x, y, pr - 2, -Math.PI / 2 - 0.9 + o.lx * 0.6, -Math.PI / 2 + 0.9 + o.lx * 0.6);
-        g.stroke();
-      }
-    }
-    g.restore();
+    const hh = h - top;
+    volCloud(g, cx - rad * 1.3, top, rad * 2.6, hh * 0.85, { light: fill, shadow: shadeC, lx: o.lx, seed: Math.floor(cx * 7 + top), rim: storm ? 'rgba(232,224,255,0.7)' : undefined });
   }
-  // fill the bottom so the bank has no holes
-  g.fillStyle = shadeC;
-  g.fillRect(0, h * 0.9, w, h * 0.1 + 2);
   if (o.v !== 'storm') {
     // banks seen from above float on haze: dissolve their feet
     g.save();
@@ -1111,62 +1053,70 @@ export const PAINTERS: Record<string, Painter> = { range, hills, fort, forest, s
 export const paintSprite = (key: string): HTMLCanvasElement | null => {
   switch (key) {
     case 'bg_moon': {
-      const { c, g } = makeCanvas(160, 160);
-      const x = 80;
-      const y = 80;
+      // a luminous moon: bloom, limb darkening, soft maria — no outline or ornament ring
+      const { c, g } = makeCanvas(256, 256);
+      const x = 128;
+      const y = 128;
       const R = 56;
-      // ornamental halo ring
-      for (let i = 0; i < 24; i++) {
-        const a = (i / 24) * Math.PI * 2;
-        circle(g, x + Math.cos(a) * (R + 14), y + Math.sin(a) * (R + 14), 3);
-        g.fillStyle = 'rgba(255,248,220,0.8)';
-        g.fill();
-      }
+      const bloom = g.createRadialGradient(x, y, R * 0.9, x, y, 128);
+      bloom.addColorStop(0, 'rgba(230,236,255,0.55)');
+      bloom.addColorStop(0.35, 'rgba(200,214,255,0.18)');
+      bloom.addColorStop(1, 'rgba(200,214,255,0)');
+      g.fillStyle = bloom;
+      g.fillRect(0, 0, 256, 256);
       circle(g, x, y, R);
-      const gr = g.createRadialGradient(x - R * 0.3, y - R * 0.3, R * 0.1, x, y, R);
-      gr.addColorStop(0, '#FFFBEA');
-      gr.addColorStop(1, '#E8DDBF');
-      fillInk(g, gr, 3);
-      // soft maria in folk dots
-      g.fillStyle = 'rgba(170,160,190,0.45)';
-      for (const [mx, my, mr] of [[-14, -10, 14], [16, 8, 10], [-4, 22, 8], [20, -18, 6]] as const) {
+      const gr = g.createRadialGradient(x - R * 0.25, y - R * 0.25, R * 0.1, x, y, R);
+      gr.addColorStop(0, '#FFFDF4');
+      gr.addColorStop(0.75, '#F2EEDC');
+      gr.addColorStop(1, '#D6D0C4');
+      g.fillStyle = gr;
+      g.fill();
+      g.save();
+      circle(g, x, y, R);
+      g.clip();
+      g.filter = 'blur(3px)';
+      g.fillStyle = 'rgba(150,146,170,0.4)';
+      for (const [mx, my, mr] of [[-14, -10, 15], [16, 8, 11], [-4, 22, 9], [20, -18, 7], [-24, 12, 6]] as const) {
         ellipse(g, x + mx, y + my, mr, mr * 0.8);
         g.fill();
       }
-      g.fillStyle = 'rgba(150,140,175,0.5)';
-      for (let i = 0; i < 14; i++) {
-        const a = (i / 14) * Math.PI * 2;
-        circle(g, x + Math.cos(a) * R * 0.8, y + Math.sin(a) * R * 0.8, 1.8);
+      g.filter = 'none';
+      for (let i = 0; i < 18; i++) {
+        const a = Math.sin(i * 12.9) * Math.PI;
+        const d = R * Math.abs(Math.sin(i * 4.1)) * 0.85;
+        circle(g, x + Math.cos(a) * d, y + Math.sin(a) * d, 1 + (i % 3));
+        g.fillStyle = 'rgba(140,136,160,0.25)';
         g.fill();
       }
-      circle(g, x, y, R);
-      ink(g, 3);
+      g.restore();
       return c;
     }
     case 'bg_sun': {
-      // a soft painted sun disc: fine ornament rings, no spiky rays (those belong to the
-      // collectible sun-motes and to Surya's face on Day 1)
-      const { c, g } = makeCanvas(160, 160);
-      const x = 80;
-      const y = 80;
+      // a glowing sun disc: white-hot core, limb darkening, bloom and lens haze
+      // (no spiky rays: those belong to the collectible sun-motes and Surya's face)
+      const { c, g } = makeCanvas(256, 256);
+      const x = 128;
+      const y = 128;
       const R = 40;
+      const bloom = g.createRadialGradient(x, y, R * 0.8, x, y, 128);
+      bloom.addColorStop(0, 'rgba(255,236,170,0.7)');
+      bloom.addColorStop(0.3, 'rgba(255,210,120,0.22)');
+      bloom.addColorStop(1, 'rgba(255,200,110,0)');
+      g.fillStyle = bloom;
+      g.fillRect(0, 0, 256, 256);
+      // faint lens-haze ring
+      circle(g, x, y, R * 2.3);
+      g.strokeStyle = 'rgba(255,230,180,0.08)';
+      g.lineWidth = 6;
+      g.stroke();
       circle(g, x, y, R);
-      const gr = g.createRadialGradient(x - R * 0.2, y - R * 0.2, 0, x, y, R);
-      gr.addColorStop(0, '#FFFBE0');
-      gr.addColorStop(0.6, '#FFE08A');
-      gr.addColorStop(1, '#F6B848');
+      const gr = g.createRadialGradient(x, y, 0, x, y, R);
+      gr.addColorStop(0, '#FFFFF6');
+      gr.addColorStop(0.55, '#FFF4C8');
+      gr.addColorStop(0.9, '#FFD878');
+      gr.addColorStop(1, '#F8B850');
       g.fillStyle = gr;
       g.fill();
-      circle(g, x, y, R);
-      ink(g, 2, 'rgba(200,110,40,0.7)');
-      circle(g, x, y, R * 0.78);
-      ink(g, 1.2, 'rgba(232,140,50,0.45)');
-      for (let i = 0; i < 20; i++) {
-        const a = (i / 20) * Math.PI * 2;
-        circle(g, x + Math.cos(a) * R * 0.89, y + Math.sin(a) * R * 0.89, 1.6);
-        g.fillStyle = 'rgba(220,110,40,0.55)';
-        g.fill();
-      }
       return c;
     }
     case 'bg_chariot': {
@@ -1303,13 +1253,8 @@ export const paintSprite = (key: string): HTMLCanvasElement | null => {
         g.fillStyle = '#FFFFFF';
         g.fill();
       }
-      g.globalAlpha = 0.35;
-      swirl(g, 30, 46, 10, 1.3, -1);
-      ink(g, 1.5, '#FFFFFF');
-      swirl(g, 226, 46, 10, 1.3, 1);
-      ink(g, 1.5, '#FFFFFF');
       g.globalAlpha = 1;
-      return c;
+      return blurredSprite(c, 4);
     }
     case 'bg_smoke': {
       const { c, g } = makeCanvas(128, 128);
@@ -1323,11 +1268,7 @@ export const paintSprite = (key: string): HTMLCanvasElement | null => {
         circle(g, x, y, rr);
         g.fill();
       }
-      g.globalAlpha = 0.45;
-      swirl(g, 62, 66, 16, 1.5, 1);
-      ink(g, 2, '#8A8A8A');
-      g.globalAlpha = 1;
-      return c;
+      return blurredSprite(c, 3);
     }
     case 'bg_rays': {
       // a fan of soft light shafts from the top centre (divine / dawn light)

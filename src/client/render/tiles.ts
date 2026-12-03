@@ -1,8 +1,9 @@
 // Size-dependent tile textures (platforms, blocks, hedges, hazards), cached by key.
 import type * as Phaser from 'phaser';
 import type { HazardType, PlatType, Theme } from '../../shared/types';
-import { addTex, circle, CREAM, ellipse, fillInk, GOLD, ink, INK, makeCanvas, rgba, rng, swirl, TURM, VERM } from './paint';
+import { addTex, circle, CREAM, ellipse, fillInk, GOLD, ink, INK, makeCanvas, mix, rgba, rng, shade, swirl, TURM, VERM } from './paint';
 import { paintPlatform } from './platforms';
+import { masonry } from './realism';
 import { THEMES } from './themes';
 
 export type TexInfo = { key: string; ox: number; oy: number; w: number; h: number };
@@ -19,9 +20,11 @@ export const platTex = (scene: Phaser.Scene, T: number, theme: Theme, type: Plat
   const pad = 0.22;
   const padTop = style === 'cloud' || style === 'moving' || style === 'dissolve' ? 0.3 : style === 'roof' ? 0.12 : 0.16;
   const bodyH = style === 'branch' ? 0.55 : style === 'cloud' || style === 'moving' || style === 'dissolve' ? 0.72 : 0.62;
+  const cloudy = style === 'cloud' || style === 'moving' || style === 'dissolve';
+  const padBot = cloudy ? 0.2 : 0.5;
   const W = (w + pad * 2) * T;
-  const H = (padTop + bodyH + 0.12) * T;
-  const info: TexInfo = { key, ox: pad / (w + pad * 2), oy: padTop / (padTop + bodyH + 0.12), w: W, h: H };
+  const H = (padTop + bodyH + padBot) * T;
+  const info: TexInfo = { key, ox: pad / (w + pad * 2), oy: padTop / (padTop + bodyH + padBot), w: W, h: H };
   if (scene.textures.exists(key)) return info;
   const { c, g } = makeCanvas(W, H);
   const x0 = pad * T;
@@ -29,6 +32,15 @@ export const platTex = (scene: Phaser.Scene, T: number, theme: Theme, type: Plat
   const pw = w * T;
   const lw = Math.max(2, T * 0.05);
   const r = rng(Math.round(w * 100) + style.length * 31);
+  // soft shadow cast on the wall behind (light from the upper left)
+  g.save();
+  g.filter = `blur(${(T * 0.1).toFixed(1)}px)`;
+  g.fillStyle = cloudy ? 'rgba(20,16,40,0.12)' : 'rgba(12,6,16,0.3)';
+  g.beginPath();
+  g.ellipse(x0 + pw / 2 + T * 0.1, y0 + bodyH * T * 0.95, pw * 0.5, T * 0.2, 0, 0, Math.PI * 2);
+  g.fill();
+  g.filter = 'none';
+  g.restore();
   paintPlatform({ g, x0, y0, pw, bh: bodyH * T, T, lw, r, cloud: spec.cloud, stone: spec.stone }, style);
   addTex(scene, key, c);
   return info;
@@ -52,35 +64,22 @@ export const blockTex = (scene: Phaser.Scene, T: number, theme: Theme, type: 'st
   const r = rng(Math.round(w * 37 + h * 91) + type.length);
   const spec = THEMES[theme];
   if (type === 'stone') {
-    const [st, sb, sc] = spec.stone;
+    const [st, sb] = spec.stone;
+    const base = mix(sb, st, 0.35);
+    const mossy = theme === 'rock' || theme === 'forest' || theme === 'shore';
+    masonry(g, x0, y0, bw, bh, base, { row: T * 0.32, lx: -1, moss: mossy, grime: 1, ao: 0.45, edge: true, seed: Math.round(w * 37 + h * 91) });
+    // coping stone: the crisp, readable top edge
+    const cap = g.createLinearGradient(0, y0, 0, y0 + T * 0.14);
+    cap.addColorStop(0, shade(st, 0.3));
+    cap.addColorStop(1, shade(st, -0.1));
+    g.fillStyle = cap;
+    g.fillRect(x0 - T * 0.03, y0, bw + T * 0.06, T * 0.14);
+    g.fillStyle = 'rgba(14,6,12,0.35)';
+    g.fillRect(x0, y0 + T * 0.14, bw, Math.max(2, T * 0.04));
+    // a faint silhouette so the wall reads against busy backgrounds
     g.beginPath();
     g.rect(x0, y0, bw, bh);
-    g.save();
-    fillInk(g, sb, lw);
-    g.clip();
-    const rowH = T * 0.4;
-    for (let yy = y0, row = 0; yy < y0 + bh; yy += rowH, row++) {
-      g.beginPath();
-      g.moveTo(x0, yy);
-      g.lineTo(x0 + bw, yy);
-      ink(g, lw * 0.5, rgba(INK, 0.7));
-      for (let xx = x0 + (row % 2 ? T * 0.35 : 0); xx < x0 + bw; xx += T * 0.7) {
-        g.beginPath();
-        g.moveTo(xx, yy);
-        g.lineTo(xx, yy + rowH);
-        ink(g, lw * 0.5, rgba(INK, 0.7));
-        if (r() < 0.25) {
-          circle(g, xx + T * 0.35, yy + rowH / 2, T * 0.09);
-          fillInk(g, st, lw * 0.4);
-          circle(g, xx + T * 0.35, yy + rowH / 2, T * 0.035);
-          g.fillStyle = sc;
-          g.fill();
-        }
-      }
-    }
-    g.fillStyle = st;
-    g.fillRect(x0, y0, bw, T * 0.12);
-    g.restore();
+    ink(g, lw * 0.6, rgba(INK, 0.45));
   } else if (type === 'gap') {
     // woven thorn lattice hedge with tiny holes
     g.beginPath();

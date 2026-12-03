@@ -25,6 +25,7 @@ import {
   vignette,
   type Ctx,
 } from './paint';
+import { masonry } from './realism';
 
 type Painter = (g: Ctx, s: number) => void;
 
@@ -538,76 +539,149 @@ const motePaint = (kind: string): Painter => (g, s) => {
 };
 
 const shrine = (g: Ctx, s: number) => {
-  // origin at canvas centre; base at +0.9 s
-  const lw = s * 0.05;
+  // a small weathered stone shrine; origin at canvas centre, base at +0.9 s, lit from the left
+  const lw = s * 0.035;
   const by = 0.9 * s;
-  // steps
+  const edge = rgba(INK, 0.55);
+  const shadeX = (x0: number, x1: number, a = 0.4) => {
+    const gr = g.createLinearGradient(x0, 0, x1, 0);
+    gr.addColorStop(0, 'rgba(255,240,214,0.22)');
+    gr.addColorStop(0.45, 'rgba(0,0,0,0)');
+    gr.addColorStop(1, `rgba(20,10,16,${a})`);
+    return gr;
+  };
+  // contact shadow
+  g.save();
+  g.filter = `blur(${(s * 0.05).toFixed(1)}px)`;
+  g.fillStyle = 'rgba(10,6,12,0.35)';
   g.beginPath();
-  g.rect(-0.62 * s, by - 0.12 * s, 1.24 * s, 0.12 * s);
-  fillInk(g, '#C9A97A', lw);
-  g.beginPath();
-  g.rect(-0.52 * s, by - 0.24 * s, 1.04 * s, 0.12 * s);
-  fillInk(g, '#E3C99A', lw);
-  // body
+  g.ellipse(0.06 * s, by, 0.7 * s, 0.07 * s, 0, 0, Math.PI * 2);
+  g.fill();
+  g.filter = 'none';
+  g.restore();
+  // plinth steps
+  for (const [w, y0, col] of [[1.24, 0.12, '#A8906A'], [1.04, 0.24, '#BCA47C']] as const) {
+    g.beginPath();
+    g.rect((-w / 2) * s, by - y0 * s, w * s, 0.12 * s);
+    g.fillStyle = col;
+    g.fill();
+    g.fillStyle = shadeX((-w / 2) * s, (w / 2) * s);
+    g.fill();
+    g.fillStyle = 'rgba(255,240,214,0.35)';
+    g.fillRect((-w / 2) * s, by - y0 * s, w * s, 0.018 * s);
+    ink(g, lw, edge);
+  }
+  // body: coursed stone
+  masonry(g, -0.42 * s, by - 0.78 * s, 0.84 * s, 0.54 * s, '#C8B088', { row: 0.11 * s, lx: -1, grime: 1.4, moss: true, ao: 0.35, edge: true, seed: 5 });
   g.beginPath();
   g.rect(-0.42 * s, by - 0.78 * s, 0.84 * s, 0.54 * s);
-  fillInk(g, CREAM, lw);
-  // shikhara tower: curved with ribs
-  g.beginPath();
-  g.moveTo(-0.46 * s, by - 0.78 * s);
-  g.bezierCurveTo(-0.46 * s, by - 1.2 * s, -0.2 * s, by - 1.5 * s, 0, by - 1.56 * s);
-  g.bezierCurveTo(0.2 * s, by - 1.5 * s, 0.46 * s, by - 1.2 * s, 0.46 * s, by - 0.78 * s);
-  g.closePath();
-  g.save();
-  fillInk(g, '#F0D8A8', lw);
-  g.clip();
-  for (let k = 1; k < 6; k++) {
+  ink(g, lw, edge);
+  // shikhara: curved, ribbed courses lit on the left, shadowed right
+  const tower = () => {
     g.beginPath();
-    g.moveTo(-0.5 * s, by - (0.78 + k * 0.13) * s);
-    g.quadraticCurveTo(0, by - (0.74 + k * 0.13) * s, 0.5 * s, by - (0.78 + k * 0.13) * s);
-    ink(g, lw * 0.5, rgba(INK, 0.6));
+    g.moveTo(-0.46 * s, by - 0.78 * s);
+    g.bezierCurveTo(-0.46 * s, by - 1.2 * s, -0.2 * s, by - 1.5 * s, 0, by - 1.56 * s);
+    g.bezierCurveTo(0.2 * s, by - 1.5 * s, 0.46 * s, by - 1.2 * s, 0.46 * s, by - 0.78 * s);
+    g.closePath();
+  };
+  tower();
+  g.save();
+  g.fillStyle = '#D2BA92';
+  g.fill();
+  g.clip();
+  for (let k = 0; k < 7; k++) {
+    const yk = by - (0.78 + k * 0.115) * s;
+    g.beginPath();
+    g.moveTo(-0.5 * s, yk);
+    g.quadraticCurveTo(0, yk + 0.04 * s, 0.5 * s, yk);
+    g.lineTo(0.5 * s, yk - 0.03 * s);
+    g.quadraticCurveTo(0, yk + 0.01 * s, -0.5 * s, yk - 0.03 * s);
+    g.closePath();
+    g.fillStyle = 'rgba(30,16,16,0.28)';
+    g.fill();
+    g.fillStyle = 'rgba(255,240,214,0.3)';
+    g.fillRect(-0.5 * s, yk - 0.035 * s, s, 0.008 * s);
   }
-  g.beginPath();
-  g.moveTo(0, by - 0.78 * s);
-  g.lineTo(0, by - 1.6 * s);
-  ink(g, lw * 0.5, rgba(INK, 0.5));
+  // vertical rathas (offsets) catching light
+  for (const x of [-0.24, -0.08, 0.08, 0.24]) {
+    g.fillStyle = x < 0 ? 'rgba(255,240,214,0.16)' : 'rgba(20,10,16,0.18)';
+    g.fillRect((x - 0.03) * s, by - 1.6 * s, 0.03 * s, 0.85 * s);
+  }
+  g.fillStyle = shadeX(-0.46 * s, 0.46 * s, 0.5);
+  g.fillRect(-0.5 * s, by - 1.6 * s, s, 0.85 * s);
+  // lichen and streaks
+  for (let k = 0; k < 10; k++) {
+    const x = (Math.sin(k * 7.3) * 0.36) * s;
+    const y = by - (0.85 + Math.abs(Math.cos(k * 3.1)) * 0.55) * s;
+    g.fillStyle = k % 2 ? 'rgba(120,140,70,0.35)' : 'rgba(40,24,20,0.18)';
+    g.beginPath();
+    g.ellipse(x, y, 0.035 * s, 0.02 * s, 0, 0, Math.PI * 2);
+    g.fill();
+  }
   g.restore();
-  // amalaka + kalash
+  tower();
+  ink(g, lw, edge);
+  // amalaka + kalash in weathered gold
   ellipse(g, 0, by - 1.58 * s, 0.14 * s, 0.06 * s);
-  fillInk(g, GOLD, lw * 0.7);
+  const gg = g.createLinearGradient(-0.14 * s, 0, 0.14 * s, 0);
+  gg.addColorStop(0, '#F4D27A');
+  gg.addColorStop(1, '#8A6224');
+  g.fillStyle = gg;
+  g.fill();
+  ink(g, lw * 0.6, edge);
   circle(g, 0, by - 1.68 * s, 0.06 * s);
-  fillInk(g, GOLD, lw * 0.6);
+  g.fillStyle = gg;
+  g.fill();
+  ink(g, lw * 0.6, edge);
   // flag
   g.beginPath();
   g.moveTo(0, by - 1.72 * s);
   g.lineTo(0, by - 2.0 * s);
-  ink(g, lw * 0.6);
+  ink(g, lw * 0.8, '#3A2414');
   g.beginPath();
   g.moveTo(0, by - 2.0 * s);
   g.quadraticCurveTo(0.2 * s, by - 1.98 * s, 0.34 * s, by - 1.9 * s);
   g.lineTo(0, by - 1.84 * s);
   g.closePath();
-  fillInk(g, VERM, lw * 0.6);
-  // doorway
-  g.beginPath();
-  g.moveTo(-0.17 * s, by - 0.24 * s);
-  g.lineTo(-0.17 * s, by - 0.56 * s);
-  g.quadraticCurveTo(0, by - 0.74 * s, 0.17 * s, by - 0.56 * s);
-  g.lineTo(0.17 * s, by - 0.24 * s);
-  g.closePath();
-  fillInk(g, '#3A2414', lw * 0.8);
-  // frieze dots
-  for (let i = -3; i <= 3; i++) {
-    circle(g, i * 0.11 * s, by - 0.7 * s, 0.025 * s);
-    g.fillStyle = VERM;
-    g.fill();
-  }
-  // diya in doorway
+  g.fillStyle = VERM;
+  g.fill();
+  // doorway: deep recess with warm lamplight spilling out
+  const door = () => {
+    g.beginPath();
+    g.moveTo(-0.17 * s, by - 0.24 * s);
+    g.lineTo(-0.17 * s, by - 0.56 * s);
+    g.quadraticCurveTo(0, by - 0.74 * s, 0.17 * s, by - 0.56 * s);
+    g.lineTo(0.17 * s, by - 0.24 * s);
+    g.closePath();
+  };
+  door();
+  const dg = g.createLinearGradient(0, by - 0.7 * s, 0, by - 0.24 * s);
+  dg.addColorStop(0, '#1A0C08');
+  dg.addColorStop(1, '#4A2410');
+  g.fillStyle = dg;
+  g.fill();
+  g.save();
+  door();
+  g.clip();
+  const lg = g.createRadialGradient(0, by - 0.32 * s, 0, 0, by - 0.32 * s, 0.3 * s);
+  lg.addColorStop(0, 'rgba(255,190,90,0.85)');
+  lg.addColorStop(1, 'rgba(255,140,40,0)');
+  g.fillStyle = lg;
+  g.fillRect(-0.2 * s, by - 0.75 * s, 0.4 * s, 0.52 * s);
+  g.restore();
+  // lamplight spilling onto the step
+  const sp = g.createRadialGradient(0, by - 0.24 * s, 0, 0, by - 0.24 * s, 0.35 * s);
+  sp.addColorStop(0, 'rgba(255,190,100,0.35)');
+  sp.addColorStop(1, 'rgba(255,190,100,0)');
+  g.fillStyle = sp;
+  g.fillRect(-0.4 * s, by - 0.3 * s, 0.8 * s, 0.2 * s);
+  // diya in the doorway
   g.beginPath();
   g.moveTo(-0.1 * s, by - 0.3 * s);
   g.quadraticCurveTo(0, by - 0.22 * s, 0.1 * s, by - 0.3 * s);
   g.closePath();
-  fillInk(g, '#B8742A', lw * 0.5);
+  g.fillStyle = '#B8742A';
+  g.fill();
 };
 
 const seal = (power: 'grow' | 'shrink', dull: boolean): Painter => (g, s) => {

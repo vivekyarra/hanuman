@@ -1,7 +1,7 @@
 // Platforms as real things in the world (per theme): carved temple cornices, mossy rock
 // ledges, gnarled boughs, driftwood, sea-rock outcrops, tiled Lanka roofs, snow ledges,
 // ice shelves and inked cumulus. The walking surface is always the crisp top edge at y0.
-import { circle, ellipse, fillInk, GOLD, ink, INK, mix, rgba, shade, swirl, VERM, type Ctx } from './paint';
+import { circle, ellipse, fillInk, GOLD, ink, INK, makeCanvas, mix, rgba, shade, VERM, type Ctx } from './paint';
 
 export type PlatPaint = {
   g: Ctx;
@@ -105,84 +105,134 @@ const moss = (p: PlatPaint, col: string) => {
   }
 };
 
-/** Union-of-puffs cumulus with lit tops and shadowed undersides, inked outline. */
+/**
+ * A dense cumulus platform: a soft volumetric body below, and a flat-topped cap of
+ * tight puffs with a crisp sunlit edge at y0 (the walking line). Type cues stay loud:
+ * moving = gilded belly + vermilion beads; dissolve = translucent with a dotted veil.
+ */
 const cumulus = (p: PlatPaint, kind: 'cloud' | 'moving' | 'dissolve') => {
   const { g, x0, y0, pw, bh, T, lw, r } = p;
-  const [light, shadeC, curl] = p.cloud;
-  const puffs: [number, number, number][] = [];
-  // top row: small even bumps keep the walking line flat
-  const nTop = Math.max(2, Math.round(pw / (T * 0.34)));
-  for (let i = 0; i <= nTop; i++) {
-    const x = x0 - T * 0.04 + (i / nTop) * (pw + T * 0.08);
-    puffs.push([x, y0 + T * 0.17, T * (0.17 + r() * 0.04)]);
+  const [light, shadeC] = p.cloud;
+  const under = kind === 'moving' ? mix(shadeC, '#E8A317', 0.55) : kind === 'dissolve' ? mix(shadeC, '#B8B4E0', 0.5) : shadeC;
+  const alpha = kind === 'dissolve' ? 0.78 : 1;
+  // body: lobes hanging under the cap, deepest mid-span, tapering to the ends
+  const lobes: [number, number, number][] = [];
+  const nl = Math.max(2, Math.round(pw / (T * 0.4)));
+  for (let i = 0; i < nl; i++) {
+    const t = (i + 0.5) / nl;
+    const sag = Math.sin(Math.PI * t);
+    const rad = T * (0.16 + sag * 0.14 + r() * 0.04);
+    lobes.push([x0 + t * pw + (r() - 0.5) * T * 0.08, y0 + T * 0.2 + sag * (bh - T * 0.2) * 0.45, rad]);
   }
-  // body: bigger puffs below, tapering at the ends
-  const nb = Math.max(2, Math.round(pw / (T * 0.45)));
-  for (let i = 0; i < nb; i++) {
-    const t = (i + 0.5) / nb;
-    const end = Math.sin(Math.PI * t);
-    puffs.push([x0 + t * pw, y0 + bh * (0.42 + end * 0.12), T * (0.2 + end * 0.12 + r() * 0.04)]);
+  const body = makeCanvas(Math.ceil(pw + T), Math.ceil(bh + T * 0.6));
+  const bg = body.g;
+  const ox = x0 - T / 2;
+  const oy = y0 - T * 0.1;
+  bg.beginPath();
+  for (const [x, y, pr] of lobes) {
+    bg.moveTo(x - ox + pr, y - oy);
+    bg.arc(x - ox, y - oy, pr, 0, Math.PI * 2);
   }
-  const path = () => {
+  bg.rect(x0 - ox, y0 + T * 0.1 - oy, pw, T * 0.14);
+  const bgr = bg.createLinearGradient(0, 0, 0, bh + T * 0.2);
+  bgr.addColorStop(0, light);
+  bgr.addColorStop(0.55, mix(light, under, 0.45));
+  bgr.addColorStop(1, mix(under, '#20142C', 0.25));
+  bg.fillStyle = bgr;
+  bg.fill();
+  // soft core shadows and bright lobe crowns, inside the silhouette
+  bg.save();
+  bg.globalCompositeOperation = 'source-atop';
+  bg.filter = `blur(${(T * 0.05).toFixed(1)}px)`;
+  for (const [x, y, pr] of lobes) {
+    bg.fillStyle = rgba(mix(under, '#1A1028', 0.35), 0.45);
+    bg.beginPath();
+    bg.ellipse(x - ox + pr * 0.15, y - oy + pr * 0.55, pr * 0.9, pr * 0.45, 0, 0, Math.PI * 2);
+    bg.fill();
+    bg.fillStyle = 'rgba(255,255,255,0.55)';
+    bg.beginPath();
+    bg.ellipse(x - ox - pr * 0.2, y - oy - pr * 0.35, pr * 0.5, pr * 0.3, 0, 0, Math.PI * 2);
+    bg.fill();
+  }
+  bg.filter = 'none';
+  bg.restore();
+  g.save();
+  g.globalAlpha = alpha;
+  // the underside feathers off softly (vapour), the cap stays crisp
+  g.filter = `blur(${(T * 0.02).toFixed(1)}px)`;
+  g.drawImage(body.c, ox, oy);
+  g.filter = 'none';
+  g.restore();
+  // cap: tight even puffs whose tops sit on the walking line
+  const n = Math.max(3, Math.round(pw / (T * 0.26)));
+  const cap: [number, number, number][] = [];
+  for (let i = 0; i <= n; i++) {
+    const pr = T * (0.15 + r() * 0.03);
+    cap.push([x0 + (i / n) * pw, y0 + pr, pr]);
+  }
+  const capPath = () => {
     g.beginPath();
-    for (const [x, y, pr] of puffs) {
+    for (const [x, y, pr] of cap) {
       g.moveTo(x + pr, y);
       g.arc(x, y, pr, 0, Math.PI * 2);
     }
   };
-  if (kind === 'dissolve') {
-    g.globalAlpha = 0.82;
-    g.setLineDash([T * 0.09, T * 0.07]);
-  }
-  path();
-  ink(g, lw * 2.1, kind === 'dissolve' ? rgba(INK, 0.75) : INK);
-  g.setLineDash([]);
-  const under = kind === 'moving' ? mix(shadeC, '#E8A317', 0.45) : kind === 'dissolve' ? mix(shadeC, '#B8B4E0', 0.5) : shadeC;
-  path();
-  g.fillStyle = vgrad(g, y0, y0 + bh + T * 0.25, shade(light, 0.35), kind === 'dissolve' ? mix(light, '#D8D4F0', 0.5) : light, under);
-  g.fill();
   g.save();
-  path();
-  g.clip();
-  // shadowed undersides of each lower puff
-  g.fillStyle = rgba(mix(under, '#2B1A30', 0.25), 0.55);
-  for (const [x, y, pr] of puffs.slice(nTop + 1)) {
-    ellipse(g, x - pr * 0.1, y + pr * 0.7, pr * 1.05, pr * 0.55);
-    g.fill();
+  g.globalAlpha = alpha;
+  // a soft shadow line under the cap separates it from the body
+  g.filter = `blur(${(T * 0.04).toFixed(1)}px)`;
+  g.fillStyle = rgba(mix(under, '#1A1028', 0.4), 0.45);
+  g.beginPath();
+  g.ellipse(x0 + pw / 2, y0 + T * 0.3, pw * 0.5, T * 0.07, 0, 0, Math.PI * 2);
+  g.fill();
+  g.filter = 'none';
+  capPath();
+  const gr = g.createLinearGradient(0, y0, 0, y0 + T * 0.32);
+  gr.addColorStop(0, '#FFFFFF');
+  gr.addColorStop(0.4, light);
+  gr.addColorStop(1, mix(light, under, 0.55));
+  g.fillStyle = gr;
+  g.fill();
+  // crisp sunlit rim along the top of each puff
+  g.strokeStyle = 'rgba(255,255,255,0.95)';
+  g.lineWidth = Math.max(1.5, lw * 0.6);
+  for (const [x, y, pr] of cap) {
+    g.beginPath();
+    g.arc(x, y, pr - g.lineWidth / 2, Math.PI * 1.08, Math.PI * 1.92);
+    g.stroke();
   }
-  // sunlit crowns
-  g.fillStyle = rgba('#FFFFFF', 0.55);
-  for (const [x, y, pr] of puffs.slice(0, nTop + 1)) {
-    ellipse(g, x + pr * 0.15, y - pr * 0.45, pr * 0.5, pr * 0.22);
-    g.fill();
-  }
-  // folk curls in the shade
-  g.globalAlpha = kind === 'dissolve' ? 0.4 : 0.6;
-  for (let i = 0; i < nb; i++) {
-    const p2 = puffs[nTop + 1 + i];
-    if (!p2) continue;
-    swirl(g, p2[0], p2[1] + p2[2] * 0.15, p2[2] * 0.45, 1.4, i % 2 ? 1 : -1);
-    ink(g, lw * 0.6, curl);
-  }
-  g.globalAlpha = kind === 'dissolve' ? 0.82 : 1;
+  // a faint silhouette so platform clouds never melt into the sky clouds
+  capPath();
+  g.strokeStyle = rgba(INK, 0.32);
+  g.lineWidth = Math.max(1, lw * 0.5);
+  g.globalCompositeOperation = 'destination-over';
+  g.stroke();
+  g.globalCompositeOperation = 'source-over';
   if (kind === 'dissolve') {
-    for (let yy = y0 + T * 0.1; yy < y0 + bh + T * 0.2; yy += T * 0.13) {
-      for (let xx = x0 - T * 0.1 + ((yy / (T * 0.13)) % 2) * T * 0.08; xx < x0 + pw + T * 0.1; xx += T * 0.16) {
+    g.setLineDash([T * 0.09, T * 0.07]);
+    g.beginPath();
+    g.moveTo(x0, y0 + T * 0.02);
+    g.lineTo(x0 + pw, y0 + T * 0.02);
+    g.strokeStyle = rgba('#5A66A8', 0.7);
+    g.lineWidth = lw * 0.8;
+    g.stroke();
+    g.setLineDash([]);
+    for (let yy = y0 + T * 0.2; yy < y0 + bh + T * 0.1; yy += T * 0.13) {
+      for (let xx = x0 + ((yy / (T * 0.13)) % 2) * T * 0.08; xx < x0 + pw; xx += T * 0.16) {
         circle(g, xx, yy, T * 0.022);
-        g.fillStyle = rgba('#5A66A8', 0.55);
+        g.fillStyle = rgba('#5A66A8', 0.5);
         g.fill();
       }
     }
   }
   if (kind === 'moving') {
     for (let x = x0 + T * 0.08; x < x0 + pw; x += T * 0.18) {
-      circle(g, x, y0 + bh * 0.72, T * 0.028);
+      circle(g, x, y0 + bh * 0.72, T * 0.03);
       g.fillStyle = VERM;
       g.fill();
     }
   }
   g.restore();
-  g.globalAlpha = 1;
 };
 
 /** A thick bark bough (forest), forked twig and leaf sprays. */
@@ -261,7 +311,7 @@ export type PlatStyle = 'cornice' | 'ledge' | 'drift' | 'outcrop' | 'roof' | 'wo
 
 export const paintPlatform = (p: PlatPaint, style: PlatStyle) => {
   const { g, x0, y0, pw, bh, T, lw, r } = p;
-  const [st, sb, sc] = p.stone;
+  const [st, sb] = p.stone;
   switch (style) {
     case 'cloud':
     case 'moving':
@@ -274,62 +324,10 @@ export const paintPlatform = (p: PlatPaint, style: PlatStyle) => {
     case 'branch':
       bough(p, 0.3);
       return;
-    case 'roof': {
-      // Lanka: gilt clay-tiled roof with a ridge cap, vermilion eave and carved brackets
-      const eave = y0 + bh;
-      const path = () => {
-        g.beginPath();
-        g.moveTo(x0 - T * 0.14, y0 + T * 0.34);
-        g.quadraticCurveTo(x0 + pw / 2, y0 - T * 0.05, x0 + pw + T * 0.14, y0 + T * 0.34);
-        g.lineTo(x0 + pw + T * 0.04, eave);
-        g.lineTo(x0 - T * 0.04, eave);
-        g.closePath();
-      };
-      path();
-      g.save();
-      g.fillStyle = vgrad(g, y0, eave, shade(st, 0.3), st, shade(sb, -0.25));
-      g.fill();
-      g.clip();
-      for (let yy = y0 + T * 0.06, row = 0; yy < eave; yy += T * 0.12, row++) {
-        for (let xx = x0 - T * 0.2 + (row % 2) * T * 0.08; xx < x0 + pw + T * 0.2; xx += T * 0.16) {
-          g.beginPath();
-          g.arc(xx, yy, T * 0.08, 0, Math.PI);
-          g.fillStyle = rgba('#6A3A10', 0.18);
-          g.fill();
-          ink(g, lw * 0.45, shade(sb, -0.3));
-        }
-      }
-      g.fillStyle = VERM;
-      g.fillRect(x0 - T, eave - T * 0.15, pw + T * 2, T * 0.15);
-      g.restore();
-      path();
-      ink(g, lw);
-      // ridge cap: the readable top
-      g.beginPath();
-      g.moveTo(x0 - T * 0.06, y0 + T * 0.3);
-      g.quadraticCurveTo(x0 + pw / 2, y0 - T * 0.02, x0 + pw + T * 0.06, y0 + T * 0.3);
-      ink(g, lw * 1.5, INK);
-      g.beginPath();
-      g.moveTo(x0 - T * 0.04, y0 + T * 0.28);
-      g.quadraticCurveTo(x0 + pw / 2, y0 - T * 0.03, x0 + pw + T * 0.04, y0 + T * 0.28);
-      ink(g, lw * 0.6, '#FFE6A0');
-      // carved brackets under the eave
-      for (let xx = x0 + T * 0.15; xx < x0 + pw - T * 0.05; xx += T * 0.45) {
-        g.beginPath();
-        g.moveTo(xx - T * 0.05, eave);
-        g.quadraticCurveTo(xx, eave + T * 0.12, xx + T * 0.05, eave);
-        fillInk(g, GOLD, lw * 0.5);
-      }
-      for (const fx of [x0 + T * 0.05, x0 + pw - T * 0.05]) {
-        g.beginPath();
-        g.moveTo(fx, y0 + T * 0.12);
-        g.lineTo(fx, y0 - T * 0.12);
-        ink(g, lw * 0.6);
-        circle(g, fx, y0 - T * 0.13, T * 0.05);
-        fillInk(g, GOLD, lw * 0.4);
-      }
+    case 'roof':
+      // Lanka: carved sandstone cornice with gilt mouldings
+      cornice(p, true);
       return;
-    }
     case 'ledge':
     case 'crumble':
     case 'snow': {
@@ -503,63 +501,100 @@ export const paintPlatform = (p: PlatPaint, style: PlatStyle) => {
       }
       return;
     }
-    default: {
-      // carved temple cornice: overhanging lit slab, lotus frieze, tapering corbels
-      const oh = T * 0.06;
-      const slabH = T * 0.16;
-      const depth = bh * 0.85;
-      // corbels
-      for (let xx = x0 + T * 0.08; xx < x0 + pw - T * 0.05; xx += T * 0.3) {
-        g.beginPath();
-        g.moveTo(xx, y0 + T * 0.36);
-        g.lineTo(xx + T * 0.16, y0 + T * 0.36);
-        g.lineTo(xx + T * 0.12, y0 + depth);
-        g.lineTo(xx + T * 0.04, y0 + depth);
-        g.closePath();
-        g.fillStyle = vgrad(g, y0 + T * 0.36, y0 + depth, sb, shade(sb, -0.2), shade(sb, -0.5));
-        g.fill();
-        ink(g, lw * 0.6);
-      }
-      // frieze band
-      g.beginPath();
-      g.rect(x0, y0 + slabH, pw, T * 0.22);
-      g.save();
-      g.fillStyle = vgrad(g, y0 + slabH, y0 + slabH + T * 0.22, shade(sb, 0.1), sb, shade(sb, -0.3));
+    default:
+      cornice(p, false);
+  }
+};
+
+/** Carved temple cornice: overhanging lit slab, lotus frieze, tapering corbels (gilt for Lanka). */
+const cornice = (p: PlatPaint, gilt: boolean) => {
+  const { g, x0, y0, pw, bh, T, lw, r } = p;
+  const [st0, sb0, sc0] = p.stone;
+  const st = gilt ? '#E8C890' : st0;
+  const sb = gilt ? '#B88A5A' : sb0;
+  const sc = gilt ? GOLD : sc0;
+  const oh = T * 0.06;
+  const slabH = T * 0.16;
+  const depth = bh * 0.85;
+  // corbels
+  for (let xx = x0 + T * 0.08; xx < x0 + pw - T * 0.05; xx += T * 0.3) {
+    g.beginPath();
+    g.moveTo(xx, y0 + T * 0.36);
+    g.lineTo(xx + T * 0.16, y0 + T * 0.36);
+    g.lineTo(xx + T * 0.12, y0 + depth);
+    g.lineTo(xx + T * 0.04, y0 + depth);
+    g.closePath();
+    g.fillStyle = vgrad(g, y0 + T * 0.36, y0 + depth, sb, shade(sb, -0.2), shade(sb, -0.5));
+    g.fill();
+    ink(g, lw * 0.6, rgba(INK, 0.7));
+    if (gilt) {
+      circle(g, xx + T * 0.08, y0 + depth - T * 0.02, T * 0.03);
+      g.fillStyle = GOLD;
       g.fill();
-      g.clip();
-      const fr = T * 0.16;
-      for (let xx = x0 + fr / 2; xx < x0 + pw; xx += fr) {
-        g.beginPath();
-        g.moveTo(xx - fr * 0.42, y0 + slabH + T * 0.22);
-        g.quadraticCurveTo(xx, y0 + slabH - T * 0.02, xx + fr * 0.42, y0 + slabH + T * 0.22);
-        g.fillStyle = shade(sb, 0.22);
-        g.fill();
-        ink(g, lw * 0.45, sc);
-      }
-      g.restore();
-      g.beginPath();
-      g.rect(x0, y0 + slabH, pw, T * 0.22);
-      ink(g, lw * 0.8);
-      // the overhanging top slab (walking surface)
-      g.beginPath();
-      g.rect(x0 - oh, y0, pw + oh * 2, slabH);
-      g.fillStyle = vgrad(g, y0, y0 + slabH, shade(st, 0.3), st, shade(st, -0.2));
-      g.fill();
-      ink(g, lw);
-      g.beginPath();
-      g.moveTo(x0 - oh + T * 0.03, y0 + lw * 0.8);
-      g.lineTo(x0 + pw + oh - T * 0.03, y0 + lw * 0.8);
-      ink(g, lw * 0.6, rgba('#FFF6DC', 0.85));
-      // weathering stains
-      g.globalAlpha = 0.25;
-      for (let k = 0; k < Math.round(pw / (T * 0.5)); k++) {
-        const sx = x0 + r() * pw;
-        g.beginPath();
-        g.moveTo(sx, y0 + slabH);
-        g.lineTo(sx + (r() - 0.5) * T * 0.04, y0 + slabH + T * 0.22);
-        ink(g, lw * 0.8, '#3A2A20');
-      }
-      g.globalAlpha = 1;
+    }
+  }
+  // frieze band
+  g.beginPath();
+  g.rect(x0, y0 + slabH, pw, T * 0.22);
+  g.save();
+  g.fillStyle = vgrad(g, y0 + slabH, y0 + slabH + T * 0.22, shade(sb, 0.1), sb, shade(sb, -0.3));
+  g.fill();
+  g.clip();
+  const fr = T * 0.16;
+  for (let xx = x0 + fr / 2; xx < x0 + pw; xx += fr) {
+    g.beginPath();
+    g.moveTo(xx - fr * 0.42, y0 + slabH + T * 0.22);
+    g.quadraticCurveTo(xx, y0 + slabH - T * 0.02, xx + fr * 0.42, y0 + slabH + T * 0.22);
+    g.fillStyle = gilt ? shade(GOLD, 0.1) : shade(sb, 0.22);
+    g.fill();
+    ink(g, lw * 0.45, gilt ? rgba('#6A4018', 0.7) : sc);
+  }
+  // grime in the recesses
+  const gm = g.createLinearGradient(0, y0 + slabH, 0, y0 + slabH + T * 0.22);
+  gm.addColorStop(0, 'rgba(20,10,10,0.25)');
+  gm.addColorStop(1, 'rgba(20,10,10,0)');
+  g.fillStyle = gm;
+  g.fillRect(x0, y0 + slabH, pw, T * 0.22);
+  g.restore();
+  g.beginPath();
+  g.rect(x0, y0 + slabH, pw, T * 0.22);
+  ink(g, lw * 0.8, rgba(INK, 0.8));
+  if (gilt) {
+    // gilt bead moulding under the slab
+    g.fillStyle = GOLD;
+    g.fillRect(x0, y0 + slabH + T * 0.2, pw, T * 0.04);
+    g.fillStyle = 'rgba(255,240,190,0.7)';
+    g.fillRect(x0, y0 + slabH + T * 0.2, pw, T * 0.012);
+  }
+  // the overhanging top slab (walking surface)
+  g.beginPath();
+  g.rect(x0 - oh, y0, pw + oh * 2, slabH);
+  g.fillStyle = vgrad(g, y0, y0 + slabH, shade(st, 0.3), st, shade(st, -0.2));
+  g.fill();
+  ink(g, lw);
+  g.beginPath();
+  g.moveTo(x0 - oh + T * 0.03, y0 + lw * 0.8);
+  g.lineTo(x0 + pw + oh - T * 0.03, y0 + lw * 0.8);
+  ink(g, lw * 0.6, gilt ? rgba('#FFE6A0', 0.95) : rgba('#FFF6DC', 0.85));
+  // weathering stains and pitting
+  g.globalAlpha = 0.25;
+  for (let k = 0; k < Math.round(pw / (T * 0.5)); k++) {
+    const sx = x0 + r() * pw;
+    g.beginPath();
+    g.moveTo(sx, y0 + slabH);
+    g.lineTo(sx + (r() - 0.5) * T * 0.04, y0 + slabH + T * 0.22);
+    ink(g, lw * 0.8, '#3A2A20');
+  }
+  g.globalAlpha = 1;
+  for (let k = 0; k < Math.round(pw / (T * 0.15)); k++) {
+    circle(g, x0 + r() * pw, y0 + T * 0.05 + r() * slabH * 0.7, T * (0.008 + r() * 0.012));
+    g.fillStyle = r() < 0.5 ? 'rgba(40,20,16,0.3)' : 'rgba(255,246,226,0.35)';
+    g.fill();
+  }
+  if (gilt) {
+    for (const fx of [x0 + T * 0.02, x0 + pw - T * 0.02]) {
+      circle(g, fx, y0 - T * 0.05, T * 0.05);
+      fillInk(g, GOLD, lw * 0.4);
     }
   }
 };
