@@ -39,12 +39,17 @@ export interface RedditLike {
     title: string;
     subredditName: string;
     entry: string;
-    postData: { day: number };
+    postData: PostData;
     textFallback: { text: string };
   }): Promise<{ id: string }>;
   submitComment(opts: { id: string; text: string; runAs: 'USER' | 'APP' }): Promise<CommentHandle>;
   subscribeToCurrentSubreddit(): Promise<void>;
+  /** moderator removal of an app post (Trials of Lanka mod menu) */
+  removePost(id: string): Promise<void>;
 }
+
+/** Custom-post data: daily chapter posts carry `{ day }`, Trial posts `{ kind: 'trial', trialId }`. */
+export type PostData = { day: number } | { kind: 'trial'; trialId: string };
 
 export interface RealtimeLike {
   send(channel: string, msg: ClimbMsg): Promise<void>;

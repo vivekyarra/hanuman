@@ -7,6 +7,7 @@ import { emblemSvg, gearSvg, lotusCrest, mandala, mapSvg, roleIconSvg, soundSvg 
 import { h, uName } from './dom';
 import { btn, rankBadge, streakBadge } from './kit';
 import { roleFor } from './roles';
+import { laddooSvg } from './trials';
 
 export type StartOpts = {
   init: InitResponse;
@@ -23,6 +24,8 @@ export type StartOpts = {
   practice: boolean;
   onEnemy(): void;
   onInvade(c: OpenClimb): void;
+  /** Trials of Lanka hub */
+  onTrials(): void;
   onSettings(): void;
   onMute(muted: boolean): void;
 };
@@ -117,6 +120,14 @@ export const renderStart = (o: StartOpts): HTMLElement => {
     invadeBox ? null : btn(`Become ${role.name}`, () => o.onEnemy(), { kind: 'indigo', size: 'sm', icon: roleIconSvg(role.icon, 24), cls: 'become' }),
   );
 
+  const trials = h(
+    'button',
+    { type: 'button', class: 'start-trials', 'aria-label': `Trials of Lanka. You have ${init.prasad} Prasad, forger rank ${init.forgerRank}` },
+    h('span', { class: 'st-k' }, '⚔ Trials of Lanka'),
+    h('span', { class: 'st-v' }, h('span', { html: laddooSvg(18) }), h('b', null, String(init.prasad)), ` Prasad · ${init.forgerRank}`),
+  );
+  trials.addEventListener('click', () => o.onTrials());
+
   const todayLink =
     o.todayPlayable !== null && o.todayPlayable !== day
       ? btn(`Play today's chapter · Day ${o.todayPlayable} →`, () => o.onLeap(o.todayPlayable ?? day), { kind: 'link', cls: 'today-link' })
@@ -137,6 +148,7 @@ export const renderStart = (o: StartOpts): HTMLElement => {
     choose,
     invadeBox,
     row,
+    trials,
     todayLink,
   );
 

@@ -1,7 +1,7 @@
 // Inline feed card (spec §8.1). Must stay tiny: no Phaser, no panels —
 // only @devvit/web/client, shared/story and the light splash painting.
 import { requestExpandedMode } from '@devvit/web/client';
-import type { InitResponse, TodayStats } from '../shared/api';
+import type { InitResponse, TodayStats, TrialCard } from '../shared/api';
 import { chapter, dayFor, DEFAULT_SEASON_START, SEASON_DAYS, unlockDate } from '../shared/story';
 import { paintSplash } from './ui/story/splash-art';
 
@@ -76,7 +76,56 @@ const fallbackStats = () => {
   if (live) live.hidden = false;
 };
 
+// Trial posts paint the chapter art of a matching world.
+const THEME_DAY: Record<string, number> = { sky: 1, storm: 2, wind: 3, forest: 4, rock: 5, shore: 17, ocean: 19, lanka: 24, himalaya: 18 };
+let trialId: string | null = null;
+
+/** A player-forged Trial post: title, forger, tries / clears / best, PLAY. */
+const showTrial = (t: TrialCard) => {
+  trialId = t.id;
+  root?.classList.add('sp-trial');
+  day = THEME_DAY[t.theme] ?? 24;
+  setText('sp-chapter', `⚔ Trial of Lanka · forged by u/${t.creator}`);
+  setText('sp-date', t.title);
+  setText('sp-teaser', t.taunt ? `“${t.taunt}”` : "A climb forged by one of the vanara army. Beat the Forger's mark!");
+  const st = $('sp-stats');
+  if (st) {
+    st.classList.remove('sp-stats-off');
+    st.replaceChildren();
+    const stat = (v: string, label: string) => {
+      const span = document.createElement('span');
+      span.className = 'sp-stat';
+      const b = document.createElement('b');
+      b.className = 'sp-tv';
+      b.textContent = v;
+      span.append(b, ` ${label}`);
+      return span;
+    };
+    const sep = () => {
+      const x = document.createElement('span');
+      x.className = 'sp-sep';
+      x.textContent = '·';
+      return x;
+    };
+    st.append(stat(fmtNum(t.attempts), t.attempts === 1 ? 'attempt' : 'attempts'), sep(), stat(fmtNum(t.clears), t.clears === 1 ? 'clear' : 'clears'), sep(), stat(t.bestMs === null ? '—' : fmtTime(t.bestMs), 'best'));
+  }
+  const live = $('sp-live');
+  if (live) {
+    live.textContent = t.undefeated ? 'UNDEFEATED' : `Forger's mark ${fmtTime(t.forgerMs)}`;
+    live.classList.toggle('sp-undef', t.undefeated);
+    live.hidden = false;
+  }
+  const leapLabel = $('sp-leap')?.firstElementChild;
+  if (leapLabel) leapLabel.textContent = 'Play';
+  const done = $('sp-done');
+  const actions = $('sp-actions');
+  if (done) done.hidden = true;
+  if (actions) actions.hidden = false;
+  paint();
+};
+
 const apply = (init: InitResponse) => {
+  if (init.postTrial) return showTrial(init.postTrial);
   seasonStart = init.seasonStart || DEFAULT_SEASON_START;
   showChapter(init.postDay || init.todayDay || day);
   showStats(init.postDay && init.postDay !== init.todayDay ? init.postStats : init.today);
@@ -121,7 +170,7 @@ const load = async () => {
 /** Tell the expanded game what the player tapped (read once, valid 60 s). */
 const leaveIntent = (mode: 'play' | 'map') => {
   try {
-    localStorage.setItem('hl:intent', JSON.stringify({ mode, at: Date.now() }));
+    localStorage.setItem('hl:intent', JSON.stringify(trialId ? { mode: 'trial', trial: trialId, at: Date.now() } : { mode, at: Date.now() }));
   } catch {
     /* storage blocked: the game falls back to its start screen */
   }

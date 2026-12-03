@@ -12,12 +12,26 @@ export const scoreOf = (ms: number, falls: number) => ms * 100 + falls;
 
 export const nameOf = async (deps: Deps, uid: string): Promise<string> => (await deps.redis.hGet(K.profile(uid), 'name')) ?? 'vanara';
 
+/**
+ * Where a board lives. Daily chapters use `lb:{day}` / `user:{uid}:best:{day}` / `falls:{day}`;
+ * Trials of Lanka pass their own `trial:{id}:*` keys, so the same code ranks both
+ * while their data never mixes.
+ */
+export type BoardKeys = { lb: string; best: (uid: string) => string; falls: string };
+
+export const dayBoard = (day: number): BoardKeys => ({ lb: K.lb(day), best: (uid) => K.best(uid, day), falls: K.falls(day) });
+
 /** Turn leaderboard members into LbEntry rows. startRank is the 1-based rank of members[0]. */
-export const entriesFor = async (deps: Deps, day: number, members: ZMember[], startRank: number): Promise<LbEntry[]> => {
+export const entriesFor = async (deps: Deps, day: number, members: ZMember[], startRank: number): Promise<LbEntry[]> =>
+  boardEntries(deps, dayBoard(day), members, startRank);
+
+export const boardEntries = async (deps: Deps, keys: BoardKeys, members: ZMember[], startRank: number): Promise<LbEntry[]> => {
   const me = deps.ctx.userId;
   return Promise.all(
     members.map(async (m, i) => {
-      const [name, best] = await Promise.all([nameOf(deps, m.member), deps.redis.hGetAll(K.best(m.member, day))]);
+      const best = await deps.redis.hGetAll(keys.best(m.member));
+      // Trial boards keep the name on the best record (no write to the daily profile)
+      const name = best.name ?? (await nameOf(deps, m.member));
       const ms = hnum(best, 'ms') || Math.floor(m.score / 100);
       const falls = best.falls !== undefined ? hnum(best, 'falls') : m.score % 100;
       const e: LbEntry = { rank: startRank + i, name, ms, falls };
@@ -57,8 +71,17 @@ export const leaderboard = async (deps: Deps, day: number): Promise<LeaderboardR
   return { ok: true, day, top, me, total };
 };
 
-export const fallsHeat = async (deps: Deps, day: number): Promise<FallsResponse> => {
-  const all = await deps.redis.hGetAll(K.falls(day));
+export const fallsHeat = async (deps: Deps, day: number): Promise<FallsResponse> => ({ ...(await fallsHeatAt(deps, K.falls(day))), day });
+
+/** Record a run's falls into a heat-map hash (bucketed by FALL_BUCKET wu). */
+export const addFalls = async (deps: Deps, key: string, fallYs: readonly number[]): Promise<void> => {
+  for (const y of fallYs) {
+    if (Number.isFinite(y)) await deps.redis.hIncrBy(key, String(Math.max(0, Math.floor(y / FALL_BUCKET) * FALL_BUCKET)), 1);
+  }
+};
+
+export const fallsHeatAt = async (deps: Deps, key: string): Promise<FallsResponse> => {
+  const all = await deps.redis.hGetAll(key);
   const buckets: [number, number][] = [];
   for (const [b, c] of Object.entries(all)) {
     const y = Number(b);
@@ -66,7 +89,7 @@ export const fallsHeat = async (deps: Deps, day: number): Promise<FallsResponse>
     if (Number.isFinite(y) && Number.isFinite(n) && n > 0) buckets.push([y, n]);
   }
   buckets.sort((a, b) => b[1] - a[1] || a[0] - b[0]);
-  return { ok: true, day, bucket: FALL_BUCKET, buckets: buckets.slice(0, 30) };
+  return { ok: true, day: 0, bucket: FALL_BUCKET, buckets: buckets.slice(0, 30) };
 };
 
 const parseRunBlob = (raw: string | undefined): NonNullable<BestRunResponse['run']> | null => {

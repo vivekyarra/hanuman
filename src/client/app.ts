@@ -1,11 +1,13 @@
 // App shell flow controller: init → start / story → climb → post-story (+Day 6
-// choice) → submit → Result Card; Story Map; Become the Enemy (live + ambush).
+// choice) → submit → Result Card; Story Map; Become the Enemy (live + ambush);
+// Trials of Lanka (hub, Trial posts, Forge → prove → publish, Defend).
 import type * as Phaser from 'phaser';
-import { context } from '@devvit/web/client';
-import type { InitResponse, MyBest, OpenClimb, SubmitOk, SubmitRequest } from '../shared/api';
+import { context, navigateTo } from '@devvit/web/client';
+import type { DefendAlert, ForgerProfile, InitResponse, MyBest, OpenClimb, PublishResponse, SubmitOk, SubmitRequest, TrialInfo, TrialTab } from '../shared/api';
 import { LEVELS } from '../shared/levels/index';
 import { ticksToMs } from '../shared/sim/engine';
 import { chapter, medalFor } from '../shared/story';
+import { PRASAD, TRIAL_ID_RE, tierFor, trialLevel, type TrialLayout } from '../shared/trial';
 import type { Level } from '../shared/types';
 import type { AmbushController, ClimbController, ClimbFinish, InvadeController } from './bridge';
 import { api, flushPending, offlineInit, savePending, type PracticeOk } from './net/api';
@@ -25,8 +27,10 @@ import { openSettings } from './ui/settings';
 import { sfx } from './ui/sound';
 import { renderPicker } from './ui/picker';
 import { renderStart } from './ui/start';
+import { renderDefend, renderHub, renderMyTrials, renderTrialCard, renderTrialResult, type TrialResultData } from './ui/trials';
 
-type Mode = 'start' | 'play' | 'map' | 'enemy' | 'best';
+type Mode = 'start' | 'play' | 'map' | 'enemy' | 'best' | 'trials' | 'forge' | 'mine' | 'trial';
+type ForgeMod = typeof import('./ui/forge');
 
 type Live = {
   sub: ClimbSub | null;
@@ -38,6 +42,8 @@ type Live = {
   everInvader: string | null;
   lastInv: number;
   ended: boolean;
+  /** a Trial climb: leaving early is reported as a quit (Defend rewards) */
+  trial: boolean;
 };
 
 export class App {
@@ -54,6 +60,13 @@ export class App {
   private lastResult: ResultData | null = null;
   private busy = false;
   private invasionClose: (() => void) | null = null;
+  // Trials of Lanka
+  private forgeMod: Promise<ForgeMod> | null = null;
+  private forgeProfile: ForgerProfile | null = null;
+  private forgeLayout: TrialLayout | null = null;
+  private defendSeen = new Set<string>();
+  private defendEl: HTMLElement | null = null;
+  private defendTimer = 0;
 
   constructor(
     private readonly game: Phaser.Game,
@@ -87,7 +100,17 @@ export class App {
     document.getElementById('boot')?.classList.add('gone');
     setTimeout(() => document.getElementById('boot')?.remove(), 500);
 
+    this.startDefendPoll();
     switch (want.mode) {
+      case 'trial':
+        if (want.trial) return this.openTrial(want.trial, 'fade', want.autoplay);
+        return this.openHub('fade');
+      case 'trials':
+        return this.openHub('fade');
+      case 'forge':
+        return this.openForge('fade');
+      case 'mine':
+        return this.openMine('fade');
       case 'play':
         if (this.playable(day)) return this.playDay(day);
         return this.openStart(day, 'fade');
@@ -98,21 +121,31 @@ export class App {
       case 'best':
         return this.watchBest(day);
       default:
+        if (this.init.postTrial) return this.openTrial(this.init.postTrial.id, 'fade');
         return this.openStart(day, 'fade');
     }
   }
 
   /** `?mode=` (dev / deep link), postData.mode, or the splash card's intent. */
-  private readMode(): { mode: Mode; day: number | null } {
+  private readMode(): { mode: Mode; day: number | null; trial: string | null; autoplay: boolean } {
     const norm = (m: unknown): Mode | null =>
-      m === 'play' || m === 'map' || m === 'enemy' || m === 'best' || m === 'start' ? m : m === 'replay' ? 'best' : null;
+      m === 'play' || m === 'map' || m === 'enemy' || m === 'best' || m === 'start' || m === 'trials' || m === 'forge' || m === 'mine' || m === 'trial'
+        ? m
+        : m === 'replay'
+          ? 'best'
+          : null;
+    const tid = (v: unknown) => (typeof v === 'string' && TRIAL_ID_RE.test(v) ? v : null);
     let mode: Mode | null = null;
     let day: number | null = null;
+    let trial: string | null = null;
+    let autoplay = false;
     try {
       const q = new URL(document.URL).searchParams;
       mode = norm(q.get('mode'));
       const d = Number(q.get('day'));
       if (Number.isInteger(d) && d > 0) day = d;
+      trial = tid(q.get('trial'));
+      if (trial && !mode) mode = 'trial';
     } catch {
       /* ignore */
     }
@@ -120,16 +153,21 @@ export class App {
     if (!mode && intent) {
       mode = norm(intent.mode);
       if (intent.day !== undefined) day = intent.day;
+      // the splash card's PLAY on a Trial post opens straight into the Trial
+      if (mode === 'trial' && intent.trial) [trial, autoplay] = [intent.trial, true];
     }
-    if (!mode) {
+    if (!mode || (mode === 'trial' && !trial)) {
       try {
         const pd = context?.postData;
-        if (pd && typeof pd === 'object' && !Array.isArray(pd)) mode = norm(pd.mode);
+        if (pd && typeof pd === 'object' && !Array.isArray(pd)) {
+          if (pd.kind === 'trial' && tid(pd.trialId)) [mode, trial] = ['trial', tid(pd.trialId)];
+          else mode ??= norm(pd.mode);
+        }
       } catch {
         /* not in Reddit */
       }
     }
-    return { mode: mode ?? 'start', day };
+    return { mode: mode ?? 'start', day, trial, autoplay };
   }
 
   // ================================================================ helpers
@@ -168,6 +206,7 @@ export class App {
 
   /** Swap the overlay content with a painted wipe. */
   private async show(el: HTMLElement | null, wipe: Wipe = 'ink', mounted?: () => void) {
+    if (!el) this.hideDefend();
     await transition(wipe, () => {
       this.cleanup?.();
       this.cleanup = null;
@@ -208,6 +247,7 @@ export class App {
       practice: this.isPractice(day),
       onEnemy: () => this.guard(() => this.openLobby(day)),
       onInvade: (c) => this.guard(() => this.joinInvasion(c)),
+      onTrials: () => this.guard(() => this.openHub()),
       onSettings: () => this.settings(),
       onMute: (m) => sfx.setMuted(m),
     });
@@ -293,7 +333,7 @@ export class App {
       },
     );
     // practice is a solo climb: no presence, no invaders
-    if (!practice) this.beginLive(level.day);
+    if (!practice) this.beginLive(level.day, null);
   }
 
   private destroyGame() {
@@ -319,18 +359,23 @@ export class App {
 
   // ---------------------------------------------------------------- live (climber side)
 
-  private beginLive(day: number) {
-    const live: Live = { sub: null, climbId: null, timers: [], invader: null, everInvader: null, lastInv: 0, ended: false };
+  private beginLive(day: number, trial: TrialInfo | null) {
+    const live: Live = { sub: null, climbId: null, timers: [], invader: null, everInvader: null, lastInv: 0, ended: false, trial: !!trial };
     this.live = live;
-    void api.presence(day);
-    live.timers.push(window.setInterval(() => void api.presence(day), 30_000));
+    if (!trial) {
+      void api.presence(day);
+      live.timers.push(window.setInterval(() => void api.presence(day), 30_000));
+    }
     const peace = prefs.peace;
     if (!this.online) return;
-    void api.climbStart(peace ? { day, peace: true } : { day }).then((r) => {
-      if (!r || live.ended || peace) return;
+    // A Trial climb always registers (attempts are counted from real started
+    // runs); peace mode only keeps its forger from being told to defend.
+    const started = trial ? api.trialStart(trial.id, peace ? { peace: true } : {}) : api.climbStart(peace ? { day, peace: true } : { day });
+    void started.then((r) => {
+      if (!r || !r.ok || live.ended || (peace && !trial)) return;
       live.climbId = r.climbId;
-      const role = roleFor(day).name;
-      live.sub = subscribeClimb(r.climbId, (m) => {
+      const role = trial ? 'the Guardian' : roleFor(day).name;
+      if (!peace) live.sub = subscribeClimb(r.climbId, (m) => {
         const c = this.climb;
         if (!c || live.ended) return;
         try {
@@ -393,12 +438,12 @@ export class App {
     if (live.climbId && this.climb) {
       try {
         const s = this.climb.snapshot();
-        void api.climbPos({ climbId: live.climbId, x: s.x, y: s.y, tick: s.tick, falls: s.falls, done: true });
+        void api.climbPos({ climbId: live.climbId, x: s.x, y: s.y, tick: s.tick, falls: s.falls, done: true, ...(live.trial && !finished ? { quit: true } : {}) });
       } catch {
         /* ignore */
       }
     } else if (live.climbId && !finished) {
-      void api.climbPos({ climbId: live.climbId, x: 0, y: 0, tick: 0, falls: 0, done: true });
+      void api.climbPos({ climbId: live.climbId, x: 0, y: 0, tick: 0, falls: 0, done: true, ...(live.trial ? { quit: true } : {}) });
     }
     live.sub?.close();
     return live.everInvader;
@@ -561,6 +606,8 @@ export class App {
       onReplay: () => this.guard(() => this.playDay(data.day, true)),
       onWatchBest: () => this.guard(() => this.watchBest(data.day)),
       onEnemy: () => this.guard(() => this.openLobby(data.day, 'ink', () => this.reshowResult())),
+      onForge: () => this.guard(() => this.openForge()),
+      onTrials: () => this.guard(() => this.openHub()),
     });
     await this.show(r.el, 'curtain');
     if (animate) await r.play();
@@ -705,19 +752,30 @@ export class App {
     );
   }
 
-  private async joinInvasion(c: OpenClimb) {
-    const level = LEVELS[c.day];
-    if (!level) return;
+  /** Invade a live climb; for a Trial climb this is its forger defending it. */
+  private async joinInvasion(c: Pick<OpenClimb, 'climbId' | 'day'>) {
+    const isTrial = /^t\d/.test(c.climbId);
+    if (!isTrial && !LEVELS[c.day]) return;
     if (!this.init.user.loggedIn) {
-      toast('Log in to Reddit to become the enemy.');
+      toast(isTrial ? 'Log in to Reddit to defend your Trial.' : 'Log in to Reddit to become the enemy.');
       return;
     }
     const res = await api.climbJoin(c.climbId);
     if (!res || !res.ok) {
       toast(res && !res.ok ? res.reason : 'That climb just ended — try another.');
-      return this.openLobby(c.day, 'fade');
+      return isTrial ? this.openMine('fade') : this.openLobby(c.day, 'fade');
     }
-    const role = roleFor(res.day).name;
+    let trial: TrialInfo | null = null;
+    if (res.trialId) {
+      const tr = await api.trial(res.trialId);
+      trial = tr?.ok ? tr.trial : null;
+    }
+    const level = trial ? trialLevel(trial.layout, trial.title) : LEVELS[res.day];
+    if (!level) {
+      toast('That climb could not be loaded.');
+      return;
+    }
+    const role = trial ? 'the Guardian' : roleFor(res.day).name;
     await this.show(null, 'curtain');
     this.destroyGame();
     let falls = 0;
@@ -739,15 +797,18 @@ export class App {
       this.guard(async () => {
         await new Promise((r) => setTimeout(r, 1200));
         this.destroyGame();
-        this.backdrop(res.day);
+        if (trial) this.themeBackdrop(trial.theme);
+        else this.backdrop(res.day);
+        const prasad = reason === 'left' ? PRASAD.defenderHeld : falls * PRASAD.defenderPerFall;
         await this.show(
           renderInvaderResult({
             day: res.day,
             climber: res.climber,
             falls,
             reason,
-            onDone: () => this.guard(() => this.openStart(this.init.postDay)),
-            onAgain: () => this.guard(() => this.openLobby(res.day)),
+            ...(trial ? { trial: { title: trial.title, prasad } } : {}),
+            onDone: () => this.guard(() => (trial ? this.openMine() : this.openStart(this.init.postDay))),
+            onAgain: () => this.guard(() => (trial ? this.openMine() : this.openLobby(res.day))),
           }),
           'curtain',
         );
@@ -788,5 +849,329 @@ export class App {
         },
       },
     );
+  }
+
+  // ================================================================ Trials of Lanka
+
+  private themeBackdrop(theme: Level['theme']) {
+    try {
+      showBackdrop(this.game, theme);
+    } catch {
+      /* Phaser not ready */
+    }
+  }
+
+  private async openHub(wipe: Wipe = 'ink', tab: TrialTab = 'hot') {
+    this.themeBackdrop('lanka');
+    const hub = renderHub({
+      prasad: this.init.prasad,
+      rank: this.init.forgerRank,
+      loggedIn: this.init.user.loggedIn,
+      tab,
+      load: async (t) => (this.online ? ((await api.trials(t))?.trials ?? null) : null),
+      onOpen: (c) => this.guard(() => this.openTrial(c.id)),
+      onForge: () => this.guard(() => this.openForge()),
+      onMine: () => this.guard(() => this.openMine()),
+      onBack: () => this.guard(() => this.openStart(this.init.postDay)),
+    });
+    await this.show(hub.el, wipe);
+    void this.pollDefend();
+  }
+
+  private async openTrial(id: string, wipe: Wipe = 'ink', autoplay = false) {
+    const r = this.online ? await api.trial(id) : null;
+    if (!r || !r.ok) {
+      toast(r && !r.ok ? r.reason : 'The Trials need a connection.');
+      return this.openHub(wipe);
+    }
+    const t = r.trial;
+    this.themeBackdrop(t.theme);
+    if (autoplay && !t.removed) return this.playTrial(t);
+    const el = renderTrialCard({
+      trial: t,
+      playable: true,
+      onPlay: () => this.guard(() => this.playTrial(t)),
+      onHub: () => this.guard(() => this.openHub()),
+      onForge: () => this.guard(() => this.openForge()),
+      onBack: () => this.guard(() => this.openHub()),
+    });
+    await this.show(el, wipe);
+  }
+
+  private async playTrial(t: TrialInfo) {
+    sfx.unlock();
+    this.lastResult = null;
+    const level = trialLevel(t.layout, t.title);
+    await this.show(null, 'curtain');
+    this.destroyGame();
+    this.climb = startClimb(
+      this.game,
+      { level, ambush: [], goldenTail: this.init.goldenTail, showHints: false, muted: sfx.muted, reducedMotion: prefs.reducedMotion, exitLabel: 'Leave Trial', ribbon: `⚔ ${t.title}` },
+      {
+        onFinish: (f) => this.guard(() => this.onTrialFinish(t, level, f)),
+        onExit: (a) =>
+          this.guard(async () => {
+            this.endLive(false);
+            this.destroyGame();
+            if (a === 'restart') return this.playTrial(t);
+            return this.openTrial(t.id);
+          }),
+        onMuteChange: (m) => sfx.setMuted(m),
+      },
+    );
+    this.beginLive(0, t);
+  }
+
+  private async onTrialFinish(t: TrialInfo, level: Level, f: ClimbFinish) {
+    const everInvader = this.endLive(true);
+    const climbId = this.live?.climbId ?? null;
+    const invader = f.invader ?? everInvader ?? null;
+    const req: SubmitRequest = {
+      day: 0,
+      inputs: f.inputs,
+      claimedTick: f.finishTick,
+      falls: f.falls,
+      motes: f.motes,
+      ...(f.strikes.length ? { strikes: f.strikes } : {}),
+      ...(climbId ? { climbId } : {}),
+      ...(invader ? { invader } : {}),
+    };
+    await new Promise((r) => setTimeout(r, 900));
+    const res = this.online ? await api.trialSubmit(t.id, req) : null;
+    this.destroyGame();
+    this.themeBackdrop(t.theme);
+    if (res && !res.ok) toast(res.reason || 'This run could not be verified.');
+    const server = res && res.ok ? res : null;
+    if (server && server.prasad > 0) {
+      this.init.prasad = server.prasadTotal;
+      this.init.forgerRank = tierFor(server.prasadTotal).name;
+    }
+    const data: TrialResultData = {
+      trial: t,
+      level,
+      ticks: f.ticks,
+      falls: f.falls,
+      motes: f.motes,
+      fallYs: f.fallYs,
+      server,
+      status: server ? 'ok' : res === null ? 'offline' : 'rejected',
+      defender: invader,
+    };
+    const r = renderTrialResult(data, {
+      loadFalls: () => (this.online ? api.trialFalls(t.id) : Promise.resolve(null)),
+      onRetry: () => this.guard(() => this.playTrial(t)),
+      onHub: () => this.guard(() => this.openHub()),
+      onForge: () => this.guard(() => this.openForge()),
+    });
+    await this.show(r.el, 'curtain');
+    await r.play();
+  }
+
+  private async openMine(wipe: Wipe = 'ink') {
+    if (!this.init.user.loggedIn) {
+      toast('Log in to Reddit to forge Trials.');
+      return this.openHub(wipe);
+    }
+    const me = this.online ? await api.forgeMe() : null;
+    if (!me) {
+      toast('My Trials needs a connection.');
+      return this.openHub(wipe);
+    }
+    this.forgeProfile = me.profile;
+    this.init.prasad = me.profile.prasad;
+    this.init.forgerRank = me.profile.tier;
+    this.themeBackdrop('lanka');
+    const m = renderMyTrials({
+      profile: me.profile,
+      trials: me.trials,
+      onOpen: (c) => this.guard(() => this.openTrial(c.id)),
+      onForge: () => this.guard(() => this.openForge()),
+      onHub: () => this.guard(() => this.openHub()),
+      onBack: () => this.guard(() => this.openHub()),
+    });
+    await this.show(m.el, wipe);
+    this.showDefend(me.defend);
+  }
+
+  // ---------------------------------------------------------------- the Forge
+
+  private loadForge(): Promise<ForgeMod> {
+    this.forgeMod ??= import('./ui/forge').catch((e: unknown) => {
+      this.forgeMod = null;
+      throw e;
+    });
+    return this.forgeMod;
+  }
+
+  private async openForge(wipe: Wipe = 'ink') {
+    let mod: ForgeMod;
+    try {
+      mod = await this.loadForge();
+    } catch {
+      toast('The Forge needs a connection to load.');
+      return;
+    }
+    if (this.online && this.init.user.loggedIn) {
+      const me = await api.forgeMe();
+      if (me) this.forgeProfile = me.profile;
+    }
+    const layout = this.forgeLayout ?? mod.loadDraft();
+    this.themeBackdrop(layout.theme);
+    const f = mod.renderForge({
+      profile: this.forgeProfile,
+      loggedIn: this.init.user.loggedIn,
+      layout,
+      onTest: (l) => this.guard(() => this.playProof(l)),
+      onBack: () => this.guard(() => this.openHub()),
+      onMine: () => this.guard(() => this.openMine()),
+    });
+    await this.show(f.el, wipe, () => {
+      f.mount();
+      this.cleanup = () => f.destroy();
+    });
+  }
+
+  /** "Prove it": the forger must clear their own Trial before it can be published. */
+  private async playProof(layout: TrialLayout) {
+    sfx.unlock();
+    this.forgeLayout = layout;
+    const level = trialLevel(layout, 'Your Trial');
+    await this.show(null, 'curtain');
+    this.destroyGame();
+    this.live = null;
+    this.climb = startClimb(
+      this.game,
+      { level, ambush: [], goldenTail: false, showHints: false, muted: sfx.muted, reducedMotion: prefs.reducedMotion, exitLabel: 'Back to Forge', ribbon: '⚒ Prove it: reach the goal' },
+      {
+        onFinish: (f) => this.guard(() => this.onProof(layout, f)),
+        onExit: (a) =>
+          this.guard(async () => {
+            this.destroyGame();
+            if (a === 'restart') return this.playProof(layout);
+            return this.openForge();
+          }),
+        onMuteChange: (m) => sfx.setMuted(m),
+      },
+    );
+  }
+
+  private async onProof(layout: TrialLayout, f: ClimbFinish) {
+    const mod = await this.loadForge();
+    await new Promise((r) => setTimeout(r, 700));
+    this.destroyGame();
+    this.themeBackdrop(layout.theme);
+    await this.show(mod.renderProving(), 'curtain');
+    if (!this.online || !this.init.user.loggedIn) {
+      toast(this.init.user.loggedIn ? 'Proving needs a connection.' : 'Cleared! Log in to Reddit to prove and publish it.');
+      return this.openForge();
+    }
+    const res = await api.prove({ layout, inputs: f.inputs, claimedTick: f.finishTick, falls: f.falls, motes: f.motes });
+    if (!res || !res.ok) {
+      toast(res && !res.ok ? res.reason : 'Could not reach the judges: try again.');
+      return this.openForge();
+    }
+    const draftId = res.draftId;
+    const el = mod.renderPublish({
+      layout,
+      forgerMs: res.forgerMs,
+      falls: f.falls,
+      creator: this.init.user.name,
+      profile: this.forgeProfile,
+      subreddit: this.init.subredditName,
+      onPublish: async (title, taunt) => {
+        const r = await api.publish({ draftId, title, ...(taunt ? { taunt } : {}) });
+        if (!r) return 'Could not reach Reddit: try again.';
+        if (!r.ok) return r.reason;
+        this.guard(() => this.onPublished(mod, r, title));
+        return null;
+      },
+      onRetest: () => this.guard(() => this.playProof(layout)),
+      onEdit: () => this.guard(() => this.openForge()),
+    });
+    await this.show(el, 'ink');
+  }
+
+  private async onPublished(mod: ForgeMod, r: Extract<PublishResponse, { ok: true }>, title: string) {
+    this.forgeLayout = null;
+    const me = await api.forgeMe();
+    if (me) {
+      this.forgeProfile = me.profile;
+      this.init.prasad = me.profile.prasad;
+    }
+    const done = mod.renderPublished({
+      title,
+      creator: this.init.user.name,
+      prasad: this.init.prasad,
+      onOpen: () => this.openPost(r),
+      onMine: () => this.guard(() => this.openMine()),
+      onHub: () => this.guard(() => this.openHub('ink', 'new')),
+    });
+    await this.show(done.el, 'curtain');
+    done.play();
+  }
+
+  private openPost(r: { trialId: string; postId: string; url: string }) {
+    if (location.hostname === 'localhost') {
+      // local dev server: view the fake post's splash card
+      location.href = `/splash.html?post=${encodeURIComponent(r.postId)}`;
+      return;
+    }
+    try {
+      navigateTo(r.url);
+    } catch {
+      this.guard(() => this.openTrial(r.trialId));
+    }
+  }
+
+  // ---------------------------------------------------------------- Defend!
+
+  /** While the forger is on a menu screen, poll for challengers on their Trials. */
+  private startDefendPoll() {
+    if (!this.online || !this.init.user.loggedIn || this.defendTimer) return;
+    this.defendTimer = window.setInterval(() => void this.pollDefend(), 5000);
+    void this.pollDefend();
+  }
+
+  private inGame() {
+    return !!(this.climb || this.invade || this.ambushEd);
+  }
+
+  private async pollDefend() {
+    if (!this.online || !this.init.user.loggedIn || this.inGame() || document.hidden) return;
+    const r = await api.defend();
+    if (r) this.showDefend(r.alerts);
+  }
+
+  private hideDefend() {
+    this.defendEl?.remove();
+    this.defendEl = null;
+  }
+
+  private showDefend(alerts: DefendAlert[]) {
+    const a = alerts.find((x) => !this.defendSeen.has(x.climbId));
+    if (this.defendEl && a && this.defendEl.dataset.climb === a.climbId && this.defendEl.isConnected) return;
+    this.hideDefend();
+    if (!a || this.inGame()) return;
+    const el = renderDefend(
+      a,
+      () => {
+        this.defendSeen.add(a.climbId);
+        this.hideDefend();
+        this.guard(() => this.joinInvasion({ climbId: a.climbId, day: 0 }));
+      },
+      () => {
+        this.defendSeen.add(a.climbId);
+        this.hideDefend();
+      },
+    );
+    el.dataset.climb = a.climbId;
+    const slot = this.ui.querySelector('.tr-defend-slot');
+    if (slot) slot.replaceChildren(el);
+    else {
+      el.classList.add('tr-defend-float');
+      document.body.append(el);
+    }
+    this.defendEl = el;
+    sfx.play('strikeWarn');
   }
 }

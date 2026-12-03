@@ -2,7 +2,7 @@
 // invader's small result card (SPEC §7.6).
 import type { OpenClimb } from '../../shared/api';
 import { chapter } from '../../shared/story';
-import { backSvg, lotusCrest, mandala, roleIconSvg } from './art';
+import { backSvg, lotusCrest, mandala, roleIconSvg, swordsSvg } from './art';
 import { h, uName } from './dom';
 import { btn } from './kit';
 import { roleFor } from './roles';
@@ -70,9 +70,35 @@ export const renderLobby = (o: LobbyOpts): HTMLElement => {
   );
 };
 
-export const renderInvaderResult = (o: { day: number; climber: string; falls: number; reason: 'finished' | 'left'; onDone(): void; onAgain(): void }) => {
+export const renderInvaderResult = (o: {
+  day: number;
+  climber: string;
+  falls: number;
+  reason: 'finished' | 'left';
+  /** set when the forger defended their own Trial (rewards are Prasad) */
+  trial?: { title: string; prasad: number };
+  onDone(): void;
+  onAgain(): void;
+}) => {
   const role = roleFor(o.day);
   const pts = o.falls * 10;
+  if (o.trial) {
+    const held = o.reason === 'left';
+    return h(
+      'section',
+      { class: 'screen lobby', 'aria-label': 'Defence result' },
+      h(
+        'div',
+        { class: 'lobby-card framed indigo inv-result' },
+        h('div', { class: 'crest', html: lotusCrest(96) }),
+        h('div', { class: 'lobby-hero' }, h('div', { class: 'lobby-mandala', html: mandala(180) }), h('div', { class: 'lobby-icon', html: swordsSvg(84) })),
+        h('p', { class: 'lobby-kicker' }, held ? `${uName(o.climber)} gave up on “${o.trial.title}”` : `${uName(o.climber)} conquered “${o.trial.title}”`),
+        h('h2', { class: 'lobby-title' }, held ? 'Your Trial held!' : o.falls ? `You caused ${o.falls} ${o.falls === 1 ? 'fall' : 'falls'}` : 'They slipped past you'),
+        h('p', { class: 'inv-points' }, 'Prasad ', h('b', null, `+${o.trial.prasad}`), held ? '' : ' (falls are paid when the run is verified)'),
+        h('div', { class: 'lobby-actions' }, btn('Done', () => o.onDone(), { kind: 'primary', size: 'lg' }), btn('My Trials', () => o.onAgain(), { kind: 'link' })),
+      ),
+    );
+  }
   return h(
     'section',
     { class: 'screen lobby', 'aria-label': 'Invasion result' },

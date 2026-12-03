@@ -9,6 +9,12 @@
 //   ?anon=1        logged-out user         ?anon=0   back to the test user
 //   ?as=name       play as another local user (open a second browser as the invader)
 //   ?postDay=N     pretend the post being viewed is chapter N's post
+//   ?post=t3_fakeN view that exact post (Trial posts published locally land in /dev/state → posts)
+//   ?post=         (empty) back to the chapter post
+//
+// Trials of Lanka: publishing goes through the fake post-creation path (FakeReddit.submitCustomPost),
+// so forge → prove → publish → open the post as ?as=friend works end to end. A few seed Trials
+// (proved with tools/solver.ts) fill the hub. POST /dev/totd forces a "Trial of the Day" post.
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,10 +26,14 @@ import { serveStatic } from '@hono/node-server/serve-static';
 import { BUILT_DAYS, LEVELS } from '../src/shared/levels/index';
 import { compile, shrineMarks } from '../src/shared/sim/engine';
 import type { SimFn, Deps } from '../src/server/core/types';
-import { FakeRealtime, FakeReddit, RedditState } from '../src/server/core/fakes';
+import { FakeRealtime, FakeReddit, RedditState, postDayOf } from '../src/server/core/fakes';
+import { postTrialOfTheDay, proveTrial, publishTrial, startTrialClimb, submitTrialRun } from '../src/server/core/trials';
+import { simulate } from '../src/shared/sim/engine';
+import { trialLevel, type TrialLayout, type TrialTile } from '../src/shared/trial';
+import { solve } from './solver';
 import { MemStore } from '../src/server/core/memstore';
 import { createDayPost } from '../src/server/core/posts';
-import { startClimb, loadClimb } from '../src/server/core/climb';
+import { climbPos, startClimb, loadClimb } from '../src/server/core/climb';
 import { setAmbush } from '../src/server/core/traps';
 import { submitRun } from '../src/server/core/submit';
 import { K } from '../src/server/core/util';
@@ -137,6 +147,69 @@ const keepAlive = async () => {
   }
 };
 
+// ---------------------------------------------------------------- Trials of Lanka seed
+/** A playable seed Trial: zig-zag ledges with a few hazards/foes, varied by `v`. */
+const seedLayout = (theme: TrialLayout['theme'], height: number, v: number): TrialLayout => {
+  const tiles: TrialTile[] = [];
+  let left = v % 2 === 0;
+  let i = 0;
+  for (let y = 2.5; y < height - 4; y += 2.5, i++) {
+    const kind = i % 5 === 3 && v > 0 ? 'crumble' : i % 7 === 5 ? 'moving' : 'solid';
+    if (kind === 'moving') tiles.push({ k: 'plat', x: left ? 0.5 : 4.5, y, w: 2.5, type: 'moving', move: { dx: 1.5, dy: 0, period: 240 } });
+    else tiles.push({ k: 'plat', x: left ? 1 : 5, y, w: 3, type: kind });
+    if (i % 3 === 1) tiles.push({ k: 'mote', x: left ? 2.5 : 6.5, y: y + 1 });
+    if (i % 6 === 4 && y > 6) tiles.push({ k: 'hazard', x: left ? 6 : 0, y: y + 0.5, w: 1.5, h: 0.5, type: 'spike' });
+    left = !left;
+  }
+  tiles.push({ k: 'enemy', x: 6.5, y: 10, type: 'guard', path: [5.5, 7.5], period: 260 });
+  if (v > 1) tiles.push({ k: 'enemy', x: 2, y: 20, type: 'guard', path: [1, 3.5], period: 320 });
+  tiles.push({ k: 'shrine', x: 2.5, y: 17.5 });
+  tiles.push({ k: 'goal', x: 2.5, y: height - 4, w: 4, h: 3 });
+  return { v: 1, theme, height, tiles };
+};
+
+const SEED_TRIALS = [
+  { uid: 't2_forge0', name: 'ravana_fan', title: 'Gate of the Burning Roofs', taunt: 'Even Hanuman singed his tail here.', theme: 'lanka' as const, height: 48, v: 2 },
+  { uid: 't2_forge1', name: 'meera_builds', title: 'Kishkindha Canopy Run', taunt: 'Mind the crumbling branches!', theme: 'forest' as const, height: 40, v: 1 },
+  { uid: 't2_forge2', name: 'tara_waves', title: 'Leap of the Hundred Yojanas', taunt: '', theme: 'ocean' as const, height: 36, v: 0 },
+  { uid: DEV_UID, name: DEV_NAME, title: 'My First Trial', taunt: 'Welcome to my forge.', theme: 'rock' as const, height: 36, v: 1 },
+];
+
+const seedTrials = async () => {
+  for (const [i, s] of SEED_TRIALS.entries()) {
+    const layout = seedLayout(s.theme, s.height, s.v);
+    const lvl = trialLevel(layout);
+    const sol = solve(lvl, { maxExpand: 60_000 });
+    if (!sol.inputs) {
+      console.warn(`seed Trial ${s.title}: unsolvable, skipped`);
+      continue;
+    }
+    const r = simulate(lvl, { inputs: sol.inputs });
+    const d = depsFor(s.uid, s.name, undefined);
+    const p = await proveTrial(d, { layout, inputs: sol.inputs, claimedTick: r.finishTick, falls: r.falls, motes: r.motes });
+    if (!p.ok) throw new Error(`seed prove: ${p.reason}`);
+    const pub = await publishTrial(d, { draftId: p.draftId, title: s.title, taunt: s.taunt });
+    if (!pub.ok) throw new Error(`seed publish: ${pub.reason}`);
+    // some challengers: attempts (live runs) and a few clears
+    const n = [14, 9, 5, 4][i] ?? 3;
+    for (let k = 0; k < n; k++) {
+      const uid = `t2_seed_tr${i}_${k}`;
+      const pd = depsFor(uid, nameFor(k + i * 7), undefined);
+      const st = await startTrialClimb(pd, pub.trialId, { peace: true });
+      if (!st.ok) continue;
+      await climbPos(pd, { climbId: st.climbId, x: 4.5, y: 4, tick: 120, falls: 0 });
+      const clears = i === 2 ? 0 : i === 3 ? 1 : 3; // the ocean Trial stays undefeated
+      if (k < clears) {
+        const ticks = r.ticks + 60 + k * 45 + (i === 0 && k === 0 ? -40 : 0);
+        const f = { ticks, falls: k % 2, fallYs: k % 2 ? [s.height * 0.4] : [] };
+        await submitTrialRun(depsFor(uid, nameFor(k + i * 7), undefined, fakeSim(f)), pub.trialId, { ...fakeReq(0, f), climbId: st.climbId });
+      } else {
+        await climbPos(pd, { climbId: st.climbId, x: 4.5, y: 4, tick: 200, falls: 2, done: true, quit: true });
+      }
+    }
+  }
+};
+
 const main = async () => {
   await store.set(K.seasonStart, seasonStart);
   const t0 = Date.now();
@@ -146,6 +219,7 @@ const main = async () => {
     await seedDay(d, d === Math.min(day, BUILT_DAYS));
     await seedTraps(d);
   }
+  await seedTrials();
   await keepAlive();
   setInterval(() => void keepAlive().catch((e: unknown) => console.error(e)), 20_000).unref();
   console.log(`seeded ${Math.min(day, BUILT_DAYS)} day(s) in ${Date.now() - t0} ms (season start ${seasonStart}, today = Day ${day})`);
@@ -171,7 +245,10 @@ const main = async () => {
     const anon = flag(req, 'anon') === '1';
     const pd = Number(flag(req, 'postDay'));
     const postDay = Number.isInteger(pd) && pd >= 1 && pd <= 30 ? pd : Math.min(day, BUILT_DAYS);
-    const postId = redditState.posts.find((p) => p.postData.day === postDay)?.id ?? 't3_fake_unmapped';
+    // ?post=t3_fakeN views a specific (e.g. Trial) post; it wins over ?postDay
+    const asPost = flag(req, 'post');
+    const picked = asPost && /^t3_[a-z0-9_]{1,24}$/.test(asPost) && redditState.posts.some((p) => p.id === asPost) ? asPost : undefined;
+    const postId = picked ?? redditState.posts.find((p) => postDayOf(p) === postDay)?.id ?? 't3_fake_unmapped';
     if (anon) return depsFor(undefined, undefined, postId);
     // ?as=<name>: a second local player (two browsers = climber + invader)
     const as = flag(req, 'as');
@@ -182,7 +259,7 @@ const main = async () => {
   const app = new Hono();
   // remember the flags in cookies so later page loads (and /api calls without a Referer) agree
   app.use('*', async (c, next) => {
-    for (const k of ['anon', 'postDay', 'as']) {
+    for (const k of ['anon', 'postDay', 'as', 'post']) {
       const q = new URL(c.req.url).searchParams.get(k);
       if (q !== null && getCookie(c, `dev_${k}`) !== q) setCookie(c, `dev_${k}`, q, { path: '/' });
     }
@@ -195,6 +272,7 @@ const main = async () => {
   app.get('/dev/state', (c) =>
     c.json({ day, seasonStart, posts: redditState.posts, comments: redditState.comments, realtime: realtime.sent.slice(-20), you: { uid: DEV_UID, name: DEV_NAME } })
   );
+  app.post('/dev/totd', async (c) => c.json(await postTrialOfTheDay(depsFor(undefined, undefined, undefined), true)));
   app.get('/dev/rt', (c) => {
     const channel = c.req.query('channel') ?? '';
     return streamSSE(c, async (stream) => {

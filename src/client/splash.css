@@ -229,3 +229,23 @@ html, body {
 @media (prefers-reduced-motion: reduce) {
   .sp-art svg, .sp-art .sp-hero, .sp-leap, .sp-dot { animation: none !important; }
 }
+
+/* ---- player-forged Trial posts ---- */
+.sp-trial .sp-date {
+  margin-top: 4px;
+  font: clamp(22px, 7vw, 30px)/1.08 var(--font-title);
+  color: #fff6cf;
+  text-shadow: 0 2px 0 var(--ink), 0 0 12px rgba(122, 31, 18, 0.9);
+  overflow-wrap: anywhere;
+}
+.sp-trial .sp-tv { font-weight: 800; }
+.sp-live.sp-undef {
+  display: inline-block;
+  padding: 2px 10px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  background: #7a1f12;
+  color: #ffe7a8;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}

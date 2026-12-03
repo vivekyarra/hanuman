@@ -7,6 +7,9 @@ import { dayStats, myBestFor, profileOf, rankOf } from './board';
 import { openClimbs } from './climb';
 import { hasGoldenTail } from './submit';
 import { trapsForPlay } from './traps';
+import { tierFor } from '../../shared/trial';
+import { prasadOf } from './prasad';
+import { trialForPost } from './trials';
 import { K, builtDays, currentName, isPlayable, playableToday, seasonStart, todayDay } from './util';
 
 export const buildInit = async (deps: Deps): Promise<InitResponse> => {
@@ -62,6 +65,10 @@ export const buildInit = async (deps: Deps): Promise<InitResponse> => {
     }
   }
 
+  // Trials of Lanka: a Trial post, plus the viewer's Prasad and forger rank
+  const postTrial = await trialForPost(deps, deps.ctx.postId).catch(() => null);
+  const prasad = uid ? await prasadOf(deps, uid).catch(() => 0) : 0;
+
   const playablePost = isPlayable(postDay, today);
   const [open, ambush] = playablePost
     ? await Promise.all([openClimbs(deps, postDay), trapsForPlay(deps, postDay)])
@@ -89,5 +96,8 @@ export const buildInit = async (deps: Deps): Promise<InitResponse> => {
     ambush,
     asuraPoints,
     peaceMode,
+    postTrial,
+    prasad,
+    forgerRank: tierFor(prasad).name,
   };
 };
