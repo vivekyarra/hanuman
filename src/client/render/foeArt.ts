@@ -8,6 +8,14 @@ export type Pose = 'a' | 'b' | 'w' | 's' | 'd';
 export const POSES: Pose[] = ['a', 'b', 'w', 's', 'd'];
 /** supersampling: foe textures are painted at SS× the world texel density and drawn at 1/SS */
 export const SS = 2;
+/**
+ * Visual scale: k is world units per figure unit (a figure is ~1.85 units tall incl. headgear).
+ * Hanuman stands ≈2 wu, so ordinary foes (k 1.3) are ≈1.2× him, the named champions (k 1.95)
+ * ≈1.8× and Lankini (k 2.55) ≈2.35×. Hitboxes live in the sim and are unaffected.
+ */
+export const FIG_H = 1.85;
+/** per-look supersampling: big figures are painted at lower density to cap texture memory */
+export const ssOf = (L: { k: number }) => Math.min(SS, 2.8 / L.k);
 
 type P = [number, number];
 type Crown = 'horns' | 'crown' | 'tiara' | 'helm' | 'warhelm' | 'jata' | 'flames';
@@ -45,14 +53,14 @@ export type LookDef = {
 };
 
 export const LOOKS: Record<string, LookDef> = {
-  rakshasa: { k: 0.9, skin: '#6E5646', hair: '#17110D', eye: '#F2C230', cloth: '#5A2320', trim: '#B8892E', armour: '#8A6A3A', chest: 'harness', crown: 'horns', weapon: 'club', fangs: true, moustache: true, bulk: 1.2, aura: 0xff7a3a },
-  guard: { k: 0.82, skin: '#8A5E40', hair: '#1A1410', eye: '#D8A030', cloth: '#6E1E22', trim: '#C89A3A', armour: '#7D828C', chest: 'scale', crown: 'helm', weapon: 'spear', moustache: true, bulk: 1.08, aura: 0xff7a3a },
-  jambumali: { k: 1.0, skin: '#7A4A34', hair: '#120D0A', beard: '#140E0B', eye: '#F0B020', cloth: '#3A2418', trim: '#C8962E', armour: '#5E636E', chest: 'plate', crown: 'warhelm', weapon: 'club', shield: '#6A1A1E', fangs: true, bulk: 1.28, aura: 0xff5a2a, title: '#FFB080' },
-  lankini: { k: 1.3, skin: '#5E3E2E', hair: '#0E0A08', eye: '#FF6A22', cloth: '#8E1C22', trim: '#D9A93B', armour: '#C9952E', chest: 'plate', crown: 'tiara', weapon: 'mace', female: true, long: true, fangs: true, bulk: 1.08, aura: 0xff6a2a, title: '#FFD27A' },
-  akshaya: { k: 1.2, skin: '#A06A48', hair: '#14100C', eye: '#E8B040', cloth: '#C8641E', trim: '#F1DFA8', armour: '#C9952E', chest: 'plate', crown: 'crown', weapon: 'sword', shield: '#8E2418', moustache: true, bulk: 1.06, aura: 0xffd060, title: '#FFE2A0' },
-  kalanemi: { k: 1.25, skin: '#4C4A56', hair: '#1A0E0A', beard: '#1A0E0A', eye: '#FF4A1A', cloth: '#C8842A', trim: '#2A1A10', armour: '#6A1A1E', chest: 'bare', crown: 'flames', weapon: 'trident', tiger: true, fangs: true, bulk: 1.25, aura: 0xb050ff, title: '#E0B0FF' },
-  kalanemiSage: { k: 1.25, skin: '#B07A52', hair: '#5E5044', beard: '#DAD4C6', eye: '#B08A3A', cloth: '#D9781E', trim: '#F1DFA8', armour: '#6A3A22', chest: 'robe', crown: 'jata', weapon: 'staff', long: true, bulk: 1.04, aura: 0xffc060 },
-  indrajit: { k: 1.15, skin: '#8E5C40', hair: '#120E0A', eye: '#F0C040', cloth: '#1E2A4A', trim: '#D9A93B', armour: '#2E3A58', chest: 'plate', crown: 'crown', weapon: 'bow', cape: '#5A1420', moustache: true, bulk: 1.06, aura: 0xffd060 },
+  rakshasa: { k: 1.3, skin: '#6E5646', hair: '#17110D', eye: '#F2C230', cloth: '#5A2320', trim: '#B8892E', armour: '#8A6A3A', chest: 'harness', crown: 'horns', weapon: 'club', fangs: true, moustache: true, bulk: 1.2, aura: 0xff7a3a },
+  guard: { k: 1.3, skin: '#8A5E40', hair: '#1A1410', eye: '#D8A030', cloth: '#6E1E22', trim: '#C89A3A', armour: '#7D828C', chest: 'scale', crown: 'helm', weapon: 'spear', moustache: true, bulk: 1.08, aura: 0xff7a3a },
+  jambumali: { k: 1.95, skin: '#7A4A34', hair: '#120D0A', beard: '#140E0B', eye: '#F0B020', cloth: '#3A2418', trim: '#C8962E', armour: '#5E636E', chest: 'plate', crown: 'warhelm', weapon: 'club', shield: '#6A1A1E', fangs: true, bulk: 1.28, aura: 0xff5a2a, title: '#FFB080' },
+  lankini: { k: 2.55, skin: '#5E3E2E', hair: '#0E0A08', eye: '#FF6A22', cloth: '#8E1C22', trim: '#D9A93B', armour: '#C9952E', chest: 'plate', crown: 'tiara', weapon: 'mace', female: true, long: true, fangs: true, bulk: 1.08, aura: 0xff6a2a, title: '#FFD27A' },
+  akshaya: { k: 1.95, skin: '#A06A48', hair: '#14100C', eye: '#E8B040', cloth: '#C8641E', trim: '#F1DFA8', armour: '#C9952E', chest: 'plate', crown: 'crown', weapon: 'sword', shield: '#8E2418', moustache: true, bulk: 1.06, aura: 0xffd060, title: '#FFE2A0' },
+  kalanemi: { k: 1.95, skin: '#4C4A56', hair: '#1A0E0A', beard: '#1A0E0A', eye: '#FF4A1A', cloth: '#C8842A', trim: '#2A1A10', armour: '#6A1A1E', chest: 'bare', crown: 'flames', weapon: 'trident', tiger: true, fangs: true, bulk: 1.25, aura: 0xb050ff, title: '#E0B0FF' },
+  kalanemiSage: { k: 1.95, skin: '#B07A52', hair: '#5E5044', beard: '#DAD4C6', eye: '#B08A3A', cloth: '#D9781E', trim: '#F1DFA8', armour: '#6A3A22', chest: 'robe', crown: 'jata', weapon: 'staff', long: true, bulk: 1.04, aura: 0xffc060 },
+  indrajit: { k: 1.6, skin: '#8E5C40', hair: '#120E0A', eye: '#F0C040', cloth: '#1E2A4A', trim: '#D9A93B', armour: '#2E3A58', chest: 'plate', crown: 'crown', weapon: 'bow', cape: '#5A1420', moustache: true, bulk: 1.06, aura: 0xffd060 },
 };
 
 /** canvas size (wu) for a look */
@@ -1360,48 +1368,37 @@ export const warrior = (g: Ctx, T: number, L: LookDef, pose: Pose) => {
   });
 };
 
-/** Dents and fissures over the chest/armour (stage 1..3), matching every pose closely. */
-export const cracks = (g: Ctx, T: number, L: LookDef, stage: number) => {
-  const s = T * L.k;
-  const b = L.bulk;
-  const r = rng(77 + stage);
-  const starts: P[] = [
-    [-0.08, -1.36],
-    [0.1, -1.2],
-    [-0.04, -1.08],
-    [0.12, -1.38],
-    [-0.12, -1.18],
-    [0.02, -1.28],
-  ];
-  for (let n = 0; n < stage * 2; n++) {
-    const p0 = get(starts, n % starts.length);
-    let x = p0[0] * s * b;
-    let y = p0[1] * s;
+/**
+ * One cracked-armour decal (painted once, ~1x1 wu, centred). Combat stamps a copy on the
+ * foe's chest for every hit point lost, at varied offsets/rotations, so damage accumulates.
+ */
+export const crackDecal = (g: Ctx, T: number) => {
+  const r = rng(77);
+  const s = T;
+  // scorched dent
+  spot(g, 0, 0, s * 0.32, '#140806', 0.5);
+  spot(g, -s * 0.04, -s * 0.04, s * 0.12, '#FFD8A0', 0.18);
+  for (let n = 0; n < 6; n++) {
+    const a0 = (n / 6) * Math.PI * 2 + r() * 0.5;
+    let x = Math.cos(a0) * s * 0.04;
+    let y = Math.sin(a0) * s * 0.04;
     const pts: P[] = [[x, y]];
     for (let k = 0; k < 4; k++) {
-      x += (r() - 0.5) * 0.09 * s;
-      y += (r() - 0.25) * 0.06 * s;
+      const a = a0 + (r() - 0.5) * 0.9;
+      const d = s * (0.06 + r() * 0.06) * (1 - k * 0.12);
+      x += Math.cos(a) * d;
+      y += Math.sin(a) * d;
       pts.push([x, y]);
     }
     g.beginPath();
     pts.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])));
-    stroke(g, Math.max(1.6, s * 0.022), 'rgba(12,6,4,0.9)');
+    stroke(g, Math.max(1.4, s * 0.03 * (n % 2 ? 0.7 : 1)), 'rgba(12,6,4,0.92)');
     g.beginPath();
-    pts.forEach((p, i) => (i ? g.lineTo(p[0] - s * 0.006, p[1] - s * 0.006) : g.moveTo(p[0] - s * 0.006, p[1] - s * 0.006)));
-    stroke(g, Math.max(0.8, s * 0.007), 'rgba(255,236,200,0.75)');
-    spot(g, get(pts, 0)[0], get(pts, 0)[1], s * 0.04, '#000000', 0.25);
+    pts.forEach((p, i) => (i ? g.lineTo(p[0] - s * 0.008, p[1] - s * 0.008) : g.moveTo(p[0] - s * 0.008, p[1] - s * 0.008)));
+    stroke(g, Math.max(0.7, s * 0.009), 'rgba(255,226,180,0.7)');
   }
-  if (stage >= 2) {
-    // a chipped-off chunk showing bruised skin beneath
-    smooth(g, [[0.12 * s * b, -1.42 * s], [0.18 * s * b, -1.38 * s], [0.16 * s * b, -1.3 * s], [0.1 * s * b, -1.33 * s]]);
-    g.fillStyle = mix(L.skin, '#5A1010', 0.3);
-    g.fill();
-    stroke(g, Math.max(1.2, s * 0.012), 'rgba(12,6,4,0.9)');
-  }
-  if (stage >= 3) {
-    // a dented, scorched patch
-    spot(g, -0.03 * s, -1.2 * s, 0.1 * s, '#140806', 0.45);
-  }
+  // glowing heat in the deepest fissure
+  spot(g, 0, 0, s * 0.07, '#FF5A1A', 0.55);
 };
 
 /** A naturalistic mugger crocodile, jaws closed or gaping. Feet at (0,0), facing right. */

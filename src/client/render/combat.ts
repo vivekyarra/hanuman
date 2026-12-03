@@ -1,6 +1,8 @@
-// Gada combat rendering: painted rakshasas and bosses (Pattachitra folk style, bold ink),
-// and the "real damage" feedback — hit flashes, stagger, armour cracks, impact glyphs,
-// debris and sparks, screen shake and hit-stop requests, defeated foes flung spinning,
+// Gada combat rendering: realistic painted rakshasas and bosses (render/foeArt.ts), and the
+// "real damage" feedback — white-hot impact flash + shock ring, red-hot flash on the foe,
+// accumulating armour-crack decals, ember sprays, stone/armour debris and dust (all pooled),
+// screen shake scaled to damage and 2–3 frame hit-stop requests, minor foes flung, bosses kneel
+// and burn away to embers,
 // a boss HP bar in the HUD, duel telegraphs and slams, the boss gate, the Brahmastra's
 // coils (Day 26) and a slow-mo + shockwave + title card when a boss falls.
 //
@@ -10,9 +12,9 @@
 import * as Phaser from 'phaser';
 import type { SfxName } from '../audio/synth';
 import { foePos, isCombatant, type Compiled, type Foe, type SimState } from '../../shared/sim/engine';
-import type { FoeLook, Tile } from '../../shared/types';
+import type { FoeLook, Level, Tile } from '../../shared/types';
 import { addTex, circle, ellipse, FONT_DISPLAY, ink, INK, makeCanvas, ornamentBand, swirl, type Ctx } from './paint';
-import { croc, cracks, dims, LOOKS, POSES, SS, warrior, type LookDef, type Pose } from './foeArt';
+import { crackDecal, croc, dims, FIG_H, LOOKS, POSES, SS, ssOf, warrior, type LookDef, type Pose } from './foeArt';
 import { RES } from './res';
 import type { Stage } from './stage';
 
@@ -54,14 +56,36 @@ const lookOf = (e: { type: string; look?: FoeLook }): string => {
 };
 
 const DEFEAT_WORD: Record<string, string> = { lankini: 'Lankini falls!', akshaya: 'Akshaya Kumara falls!', kalanemi: 'Kalanemi unmasked, and slain!', jambumali: 'Jambumali falls!' };
-const HIT_WORDS = ['DHAM!', 'THAK!', 'DHISH!', 'KRAK!', 'BHAM!'];
+
+/**
+ * Hint ribbons that belong to a boss arena. levelview skips them; CombatView shows them under
+ * the boss bar instead, so they never cover Hanuman mid-fight.
+ */
+export const bossHints = (lvl: Level): Set<Tile> => {
+  const out = new Set<Tile>();
+  if (!lvl.gada) return out;
+  const bosses = lvl.tiles.filter((t) => t.k === 'enemy' && t.type === 'boss');
+  for (const t of lvl.tiles) if (t.k === 'hint' && bosses.some((b) => Math.abs(b.y - t.y) < 5)) out.add(t);
+  return out;
+};
+
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v));
+const smooth01 = (v: number) => {
+  const q = clamp01(v);
+  return q * q * (3 - 2 * q);
+};
+const lerpRGB = (a: number, b: number, t: number) => {
+  const ch = (sh: number) => Math.round(((a >> sh) & 255) + (((b >> sh) & 255) - ((a >> sh) & 255)) * t) << sh;
+  return ch(16) | ch(8) | ch(0);
+};
+const EMBERS = [0xff7a20, 0xffb040, 0xc8341e, 0xffe0a0];
 
 // ---------------------------------------------------------------- painting
 
-/** paint a texture (feet anchored) at SS× the world texel density; draw it at 1/SS */
-const texFor = (scene: Phaser.Scene, key: string, wU: number, hU: number, feetU: number, paint: (g: Ctx, T: number) => void, rim = true) => {
+/** paint a texture (feet anchored) at ss× the world texel density; it is drawn at 1/ss */
+const texFor = (scene: Phaser.Scene, key: string, wU: number, hU: number, feetU: number, paint: (g: Ctx, T: number) => void, ss = SS, rim = true) => {
   if (scene.textures.exists(key)) return;
-  const T = RES.T * SS;
+  const T = RES.T * ss;
   const { c: art, g: ga } = makeCanvas(wU * T, hU * T);
   ga.translate((wU * T) / 2, (hU - feetU) * T);
   paint(ga, T);
@@ -84,9 +108,10 @@ const ensureTextures = (scene: Phaser.Scene, looks: Set<string>, gates: { w: num
     const L = LOOKS[name];
     if (!L) continue;
     const d = dims(L);
-    for (const p of POSES) texFor(scene, `cb_${name}_${p}`, d.w, d.h, d.feet, (g, T) => warrior(g, T, L, p));
-    for (let k = 1; k <= 3; k++) texFor(scene, `cb_${name}_k${k}`, d.w, d.h, d.feet, (g, T) => cracks(g, T, L, k), false);
+    for (const p of POSES) texFor(scene, `cb_${name}_${p}`, d.w, d.h, d.feet, (g, T) => warrior(g, T, L, p), ssOf(L));
   }
+  // one shared armour-crack decal, stamped per hit point lost
+  texFor(scene, 'cb_crackdecal', 1, 1, 0.5, (g, T) => crackDecal(g, T), SS, false);
   for (const gt of gates) {
     const key = `cb_gate_${gt.w}_${gt.h}`;
     if (scene.textures.exists(key)) continue;
@@ -161,24 +186,6 @@ const ensureTextures = (scene: Phaser.Scene, looks: Set<string>, gates: { w: num
       g.restore();
     }
     addTex(scene, 'cb_coil', c);
-  }
-  if (!scene.textures.exists('cb_burst')) {
-    const S = 160;
-    const { c, g } = makeCanvas(S, S);
-    g.translate(S / 2, S / 2);
-    g.beginPath();
-    const n = 12;
-    for (let i = 0; i <= n * 2; i++) {
-      const t = (i / (n * 2)) * Math.PI * 2;
-      const r = i % 2 ? S * 0.22 : S * (0.42 + (i % 4 === 0 ? 0.05 : 0));
-      if (i === 0) g.moveTo(Math.cos(t) * r, Math.sin(t) * r);
-      else g.lineTo(Math.cos(t) * r, Math.sin(t) * r);
-    }
-    g.closePath();
-    g.fillStyle = '#FFFFFF';
-    g.fill();
-    ink(g, 6);
-    addTex(scene, 'cb_burst', c);
   }
   if (!scene.textures.exists('cb_ring')) {
     const S = 256;
@@ -359,7 +366,16 @@ type FoeV = {
   L: LookDef | null;
   body: Phaser.GameObjects.Image;
   flash: Phaser.GameObjects.Image;
-  crack: Phaser.GameObjects.Image;
+  /** base sprite scale (1/ss) */
+  bs: number;
+  /** one crack decal per hit point, revealed as hp is lost */
+  decals: { o: Phaser.GameObjects.Image; dx: number; dy: number; r: number; sz: number; on: boolean }[];
+  /** windup telegraph: glowing eyes (core, halo) */
+  eyes: Phaser.GameObjects.Image[];
+  dustT: number;
+  /** boss death: -1 alive, ≥0 seconds into the kneel-and-burn, -2 done */
+  dying: number;
+  emberAcc: number;
   aura: Phaser.GameObjects.Image | null;
   shadow: Phaser.GameObjects.Image;
   stars: Phaser.GameObjects.Image[];
@@ -398,10 +414,14 @@ export class CombatView {
   private bindTold = false;
   private gateWasOpen = true;
   private shock: Phaser.GameObjects.Image[] = [];
+  /** pooled white-hot impact flashes (core + hot halo pairs) */
+  private impacts: Phaser.GameObjects.Image[] = [];
+  private impactNext = 0;
   private slowT = 0;
   private t = 0;
   // HUD
-  private bar: { c: Phaser.GameObjects.Container; frame: Phaser.GameObjects.Image; ghost: Phaser.GameObjects.Image; fill: Phaser.GameObjects.Image; name: Phaser.GameObjects.Text; pips: Phaser.GameObjects.Image[] } | null = null;
+  private bar: { c: Phaser.GameObjects.Container; frame: Phaser.GameObjects.Image; ghost: Phaser.GameObjects.Image; fill: Phaser.GameObjects.Image; name: Phaser.GameObjects.Text; hint: Phaser.GameObjects.Text; pips: Phaser.GameObjects.Image[] } | null = null;
+  private hints: Tile[] = [];
   private barFoe: FoeV | null = null;
   private barShown = 0;
   private barGhost = 1;
@@ -451,21 +471,32 @@ export class CombatView {
       const shadow = scene.add.image(0, 0, 'glow').setTint(0x000000).setAlpha(0.35);
       const aura = e.type === 'boss' ? scene.add.image(0, 0, 'glow').setBlendMode(ADD).setTint(L?.aura ?? 0xff6a2a).setAlpha(0) : null;
       const key = look === 'croc' ? 'cb_croc_0' : `cb_${look === 'kalanemi' ? 'kalanemiSage' : look}_a`;
-      const body = scene.add.image(0, 0, key).setScale(1 / SS);
+      const bs = 1 / (L ? ssOf(L) : SS);
+      const body = scene.add.image(0, 0, key).setScale(bs);
       const d = L ? dims(L) : { w: 2.6, h: 1.1, feet: 0.25 };
       body.setOrigin(0.5, (d.h - d.feet) / d.h);
-      const flash = scene.add.image(0, 0, key).setScale(1 / SS).setOrigin(body.originX, body.originY).setTintMode(Phaser.TintModes.FILL).setTint(0xffffff).setAlpha(0);
-      const crack = scene.add.image(0, 0, L ? `cb_${look === 'kalanemi' ? 'kalanemiSage' : look}_k1` : 'cb_croc_0').setScale(1 / SS).setOrigin(body.originX, body.originY).setVisible(false);
+      const flash = scene.add.image(0, 0, key).setScale(bs).setOrigin(body.originX, body.originY).setTintMode(Phaser.TintModes.FILL).setTint(0xffffff).setAlpha(0);
+      // crack decals: chest region (figure units) for warriors, the back for the croc
+      const decals = Array.from({ length: Math.max(1, e.maxHp) }, (_, i) => {
+        const o = scene.add.image(0, 0, 'cb_crackdecal').setVisible(false);
+        const a = (i * 2.399) % (Math.PI * 2);
+        const rr = 0.35 + ((i * 0.61) % 1) * 0.65;
+        return L
+          ? { o, dx: Math.cos(a) * 0.11 * rr * L.bulk, dy: -1.2 + Math.sin(a) * 0.17 * rr, r: a, sz: 0.2 + ((i * 0.37) % 1) * 0.08, on: false }
+          : { o, dx: Math.cos(a) * 0.3 * rr, dy: -0.25 + Math.sin(a) * 0.06 * rr, r: a, sz: 0.3, on: false };
+      });
+      const eyes = e.type === 'boss' ? [0, 1].map(() => scene.add.image(0, 0, 'glow').setBlendMode(ADD).setVisible(false)) : [];
       const stars = e.type === 'boss' ? [0, 1, 2].map(() => scene.add.image(0, 0, 'cb_star').setVisible(false)) : [];
-      const objs = [shadow, ...(aura ? [aura] : []), body, crack, flash, ...stars];
+      const objs = [shadow, ...(aura ? [aura] : []), body, ...decals.map((q) => q.o), flash, ...eyes, ...stars];
       for (const o of objs) st.world.add(o);
       const f0 = { hp: e.maxHp };
-      this.foes.push({ e, look, L, body, flash, crack, aura, shadow, stars, water, prevHp: f0.hp, prevSt: 0, flashT: 0, stagger: 0, staggerDir: 1, revealed: look !== 'kalanemi', gone: false });
+      this.foes.push({ e, look, L, body, flash, bs, decals, eyes, dustT: 0, dying: -1, emberAcc: 0, aura, shadow, stars, water, prevHp: f0.hp, prevSt: 0, flashT: 0, stagger: 0, staggerDir: 1, revealed: look !== 'kalanemi', gone: false });
     }
     if (c.level.bind) {
-      const d = dims(LOOKS.indrajit ?? { k: 1.15 } as LookDef);
+      const IL: LookDef = LOOKS.indrajit ?? ({ k: 1.6 } as LookDef);
+      const d = dims(IL);
       const cloud = scene.add.image(0, 0, 'glow').setTint(0x2a1830).setAlpha(0);
-      const o = scene.add.image(0, 0, 'cb_indrajit_a').setScale(1 / SS).setOrigin(0.5, (d.h - d.feet) / d.h).setAlpha(0);
+      const o = scene.add.image(0, 0, 'cb_indrajit_a').setScale(1 / ssOf(IL)).setOrigin(0.5, (d.h - d.feet) / d.h).setAlpha(0);
       st.world.add(cloud);
       st.world.add(o);
       this.indra = { o, cloud, a: 0, side: 1 };
@@ -475,13 +506,19 @@ export class CombatView {
         this.coils.push(o);
       }
     }
-    this.bits = new Bits(scene, st.world, 90);
+    this.bits = new Bits(scene, st.world, 170);
+    for (let i = 0; i < 8; i++) {
+      const o = scene.add.image(0, 0, 'glow').setBlendMode(ADD).setVisible(false);
+      st.world.add(o);
+      this.impacts.push(o);
+    }
+    this.hints = [...bossHints(c.level)];
     for (let i = 0; i < 3; i++) {
       const o = scene.add.image(0, 0, 'cb_ring').setBlendMode(ADD).setVisible(false);
       st.world.add(o);
       this.shock.push(o);
     }
-    this.top = [...this.bits.objects(), ...this.shock, ...this.coils];
+    this.top = [...this.bits.objects(), ...this.shock, ...this.impacts, ...this.coils];
     this.buildBar();
     st.onLayout(() => this.layoutBar());
   }
@@ -498,9 +535,10 @@ export class CombatView {
     const ghost = sc.add.image(0, 0, 'white').setOrigin(0, 0.5).setTint(0xffe6a0);
     const fill = sc.add.image(0, 0, 'white').setOrigin(0, 0.5).setTint(0xd8341e);
     const name = sc.add.text(0, 0, '', { fontFamily: FONT_DISPLAY, color: '#FFE2A0', fontSize: '16px', stroke: INK, strokeThickness: 5 }).setOrigin(0.5, 1);
-    const c = sc.add.container(0, 0, [frame, ghost, fill, name]).setAlpha(0);
+    const hint = sc.add.text(0, 0, '', { fontFamily: FONT_DISPLAY, color: '#F3E3C3', fontSize: '13px', stroke: INK, strokeThickness: 4, align: 'center' }).setOrigin(0.5, 0);
+    const c = sc.add.container(0, 0, [frame, ghost, fill, name, hint]).setAlpha(0);
     this.st.ui.add(c);
-    this.bar = { c, frame, ghost, fill, name, pips: [] };
+    this.bar = { c, frame, ghost, fill, name, hint, pips: [] };
     this.layoutBar();
   }
 
@@ -516,6 +554,7 @@ export class CombatView {
     b.ghost.setPosition(-w / 2 + 11 * u, 0);
     b.fill.setPosition(-w / 2 + 11 * u, 0);
     b.name.setPosition(0, -12 * u).setFontSize(Math.round(16 * u));
+    b.hint.setPosition(0, 16 * u).setFontSize(Math.round(13 * u));
   }
 
   private updateBar(dt: number, s: SimState) {
@@ -536,6 +575,11 @@ export class CombatView {
       this.barFoe = pick;
       this.barGhost = (s.foes[pick.e.i]?.hp ?? 0) / pick.e.maxHp;
       b.name.setText(pick.e.name ?? '').setColor(pick.L?.title ?? '#FFE2A0');
+      // the arena's tutorial line sits under the bar (never over Hanuman)
+      const ey = pick.e.y;
+      let best: Tile | null = null;
+      for (const h of this.hints) if (h.k === 'hint' && Math.abs(h.y - ey) < 5 && (!best || Math.abs(h.y - ey) < Math.abs(best.y - ey))) best = h;
+      b.hint.setText(best && best.k === 'hint' ? best.text : '');
     }
     const want = pick ? 1 : 0;
     this.barShown += Math.sign(want - this.barShown) * Math.min(Math.abs(want - this.barShown), dt * 3);
@@ -556,6 +600,7 @@ export class CombatView {
     // vulnerable window: the bar glows gold so you know to strike
     const open = v.e.type === 'boss' && f?.st === 3;
     b.fill.setTint(open ? 0xffb020 : 0xd8341e);
+    b.hint.setAlpha(f && !f.down ? (open ? 1 : 0.8) : 0).setColor(open ? '#FFE27A' : '#F3E3C3');
     this.barShake = Math.max(0, this.barShake - dt * 4);
     const jx = this.hooks.reducedMotion ? 0 : Math.sin(this.t * 90) * this.barShake * 5 * u;
     b.c.setAlpha(this.barShown).setPosition(L.colX + L.colW / 2 + jx, 12 * u + 102 * u);
@@ -572,6 +617,7 @@ export class CombatView {
       if (f.hp < v.prevHp) this.onHit(s, v, f, v.prevHp - f.hp);
       if (v.e.type === 'boss' && f.st !== v.prevSt) {
         if (f.st === 1 && !v.revealed) this.reveal(v);
+        if (f.st === 1) this.dustKick(v, 1);
         if (f.st === 3) for (const st of v.stars) st.setVisible(true);
       }
       v.prevHp = f.hp;
@@ -588,7 +634,7 @@ export class CombatView {
           this.hooks.hero.playHurt?.(dir);
           this.hooks.sfx('knock', pan);
           this.hooks.shake(e === 'block' ? 5 : 7);
-          this.glyph(s.x * U - dir * U * 0.4, -(s.y + 1) * U, e === 'block' ? 'CLANG!' : 'OOF!', e === 'block' ? '#C8CCD4' : '#FF6A50', 0.8);
+          this.impact(s.x * U - dir * U * 0.4, -(s.y + 1) * U, e === 'block' ? 0.6 : 0.8, e === 'block' ? 0xfff0c0 : 0xff6a3a);
           for (let i = 0; i < 8; i++) this.bits.emit({ key: 'p_spark', x: (s.x - dir * 0.4) * U, y: -(s.y + 0.6) * U, vx: (Math.random() - 0.5) * U * 6 - dir * U * 2, vy: -U * Math.random() * 4, drag: 3, life: 0.35, s0: U / 40, s1: 0, tint: e === 'block' ? 0xfff0c0 : 0xff6a3a, add: true, spin: 9 });
           if (!rm && e === 'heroHit') this.hooks.flash(0xc8141e, 0.18, 0.18);
           break;
@@ -633,11 +679,13 @@ export class CombatView {
     v.revealed = true;
     const U = this.U;
     const x = v.body.x;
-    const y = v.body.y - U;
-    for (let i = 0; i < 22; i++) {
-      this.bits.emit({ key: 'p_puff', x: x + (Math.random() - 0.5) * U * 1.4, y: y + (Math.random() - 0.5) * U * 1.6, vx: (Math.random() - 0.5) * U * 3, vy: -U * Math.random() * 2, drag: 2, life: 0.9, s0: U / 50, s1: U / 22, a0: 0.9, a1: 0, tint: i % 2 ? 0x6a3a9a : 0x2b1a12 });
+    const k = v.L ? v.L.k : 1;
+    // the illusion tears away in a rush of dark smoke and a few cinders
+    for (let i = 0; i < 18; i++) {
+      const h = U * k * FIG_H * Math.random();
+      this.bits.emit({ key: 'glow', x: x + (Math.random() - 0.5) * U * k * 0.6, y: v.body.y - h, vx: (Math.random() - 0.5) * U * 2.5, vy: -U * (0.5 + Math.random() * 1.5), drag: 1.8, life: 1, s0: (U * k * 0.15) / 128, s1: (U * k * 0.6) / 128, a0: 0.5, a1: 0, tint: i % 3 ? 0x2a1a30 : 0x5a2a6a });
+      if (i % 3 === 0) this.bits.emit({ key: 'p_dot', x: x + (Math.random() - 0.5) * U * k * 0.5, y: v.body.y - h, vx: (Math.random() - 0.5) * U * 2, vy: -U * (1 + Math.random() * 2), g: -U * 0.5, drag: 1.2, life: 0.9, s0: U / 32, s1: 0, tint: 0xb050ff, add: true, spin: 4 });
     }
-    this.glyph(x, y - U * 1.4, 'A demon!', '#E0B0FF', 1.3, true);
     this.hooks.sfx('awaken');
     this.hooks.shake(6);
   }
@@ -645,16 +693,14 @@ export class CombatView {
   private glyph(x: number, y: number, word: string, color: string, scale: number, big = false) {
     const sc = this.scene;
     const U = this.U;
-    const burst = sc.add.image(0, 0, 'cb_burst').setScale((U * (big ? 2.2 : 1.25) * scale) / 160).setTint(big ? 0xffe6a0 : 0xfff3d6);
     const txt = sc.add
       .text(0, 0, word, { fontFamily: FONT_DISPLAY, color, fontSize: `${Math.round(U * (big ? 0.62 : 0.5) * scale)}px`, stroke: INK, strokeThickness: Math.max(3, Math.round(U * 0.09)) })
       .setOrigin(0.5);
-    const c = sc.add.container(x, y, [burst, txt]).setScale(0.3).setRotation((Math.random() - 0.5) * 0.3);
+    const c = sc.add.container(x, y, [txt]).setScale(0.6);
     this.st.world.add(c);
     this.glyphs.push(c);
     const rm = this.hooks.reducedMotion;
     sc.tweens.add({ targets: c, scale: 1, duration: rm ? 1 : 140, ease: 'Back.Out' });
-    sc.tweens.add({ targets: burst, rotation: 0.6, duration: 700 });
     sc.tweens.add({
       targets: c,
       y: y - U * (rm ? 0.2 : 0.9),
@@ -668,59 +714,102 @@ export class CombatView {
     });
   }
 
+  /** white-hot impact flash + hot halo + a fast shock ring (all pooled) */
+  private impact(x: number, y: number, scale: number, hot = 0xff7a2a) {
+    const U = this.U;
+    const rm = this.hooks.reducedMotion;
+    for (const [i, tint, s0, s1, dur] of [
+      [0, 0xfff8ec, 0.5, 1.7, 110],
+      [1, hot, 0.9, 2.8, 240],
+    ] as const) {
+      const o = this.impacts[(this.impactNext + i) % this.impacts.length];
+      if (!o) continue;
+      this.scene.tweens.killTweensOf(o);
+      o.setVisible(true).setPosition(x, y).setTint(tint).setAlpha(i ? 0.8 : 1).setScale((U * s0 * scale) / 128);
+      this.scene.tweens.add({ targets: o, scale: (U * s1 * scale * (rm ? 0.7 : 1)) / 128, alpha: 0, duration: dur, ease: 'Quad.Out', onComplete: () => o.setVisible(false) });
+    }
+    this.impactNext = (this.impactNext + 2) % this.impacts.length;
+    const ring = this.shock.find((o) => !o.visible);
+    if (ring && !rm) {
+      ring.setVisible(true).setPosition(x, y).setScale(0.02).setAlpha(0.85).setTint(0xfff0d0);
+      this.scene.tweens.add({ targets: ring, scale: (U * 2.6 * scale) / 256, alpha: 0, duration: 280, ease: 'Cubic.Out', onComplete: () => ring.setVisible(false) });
+    }
+  }
+
+  /** the boss stamps: dust kicked out from both feet */
+  private dustKick(v: FoeV, n: number) {
+    const U = this.U;
+    const k = v.L ? v.L.k : 1;
+    for (let i = 0; i < 4 * n; i++) {
+      const side = i % 2 ? 1 : -1;
+      this.bits.emit({ key: 'glow', x: v.body.x + side * U * k * 0.2, y: v.body.y - U * 0.1, vx: side * U * (1.5 + Math.random() * 2.5), vy: -U * (0.3 + Math.random() * 0.8), drag: 2.5, life: 0.8, s0: (U * k * 0.25) / 128, s1: (U * k * 0.8) / 128, a0: 0.55, a1: 0, tint: 0xb8a68a });
+    }
+  }
+
   private onHit(s: SimState, v: FoeV, f: Foe, dmg: number) {
     const U = this.U;
     const rm = this.hooks.reducedMotion;
     const boss = v.e.type === 'boss';
     const p = foePos(v.e, f, s.tick);
-    const hgt = boss ? 1.6 : 0.8;
-    const cx = p.x * U;
-    const cy = -(p.y + hgt) * U;
-    v.flashT = 0.22;
-    v.stagger = boss ? 0.35 : 0.5;
+    const k = v.L ? v.L.k : 0.6;
+    // contact point: where the gada meets the foe (the hero's height, clamped onto the body)
+    const yC = Math.max(p.y + 0.3, Math.min(p.y + FIG_H * k * 0.72, s.y + 0.9));
+    const cx = (p.x - f.dir * Math.min(0.45, 0.2 * k)) * U;
+    const cy = -yC * U;
+    v.flashT = 0.2;
+    v.stagger = boss ? 0.3 : 0.45;
     v.staggerDir = f.dir;
     const pan = Math.max(-1, Math.min(1, (p.x - 4.5) / 4.5));
-    // sound + feel
+    // sound + feel: shake scales with the damage, heavier on bosses; 2–3 frame hit-stop
     this.hooks.sfx(f.down ? 'break' : boss ? 'strike' : 'bigLand', pan);
     if (f.down) this.hooks.sfx('break', pan);
-    this.hooks.shake(f.down ? (boss ? 16 : 9) : boss ? 9 : 5);
-    this.hooks.hitStop(f.down ? (boss ? 0.2 : 0.11) : boss ? 0.1 : 0.06);
-    // impact glyph + damage
-    const word = HIT_WORDS[(s.tick + v.e.i) % HIT_WORDS.length] ?? 'DHAM!';
-    this.glyph(cx + f.dir * U * 0.2, cy - U * 0.5, f.down ? (boss ? 'DHA-DHAM!' : 'FELLED!') : `${word} -${dmg}`, f.down ? '#FFE27A' : '#FF5A3A', boss ? 1.2 : 0.9);
-    // sparks, armour chips, dust
-    const armour = v.L ? parseInt(v.L.armour.slice(1), 16) : 0x3d6a3a;
-    for (let i = 0; i < (boss ? 16 : 10); i++) {
-      const a = (Math.random() - 0.5) * 1.6 + (f.dir > 0 ? 0 : Math.PI);
-      this.bits.emit({ key: 'p_spark', x: cx - f.dir * U * 0.3, y: cy, vx: Math.cos(a) * U * (4 + Math.random() * 6), vy: Math.sin(a) * U * 5 - U * 2, drag: 3, life: 0.4, s0: U / 30, s1: 0, tint: i % 3 ? 0xffd860 : 0xffffff, add: true, spin: 10 });
+    this.hooks.shake(Math.min(18, (boss ? 7 : 3) + dmg * (boss ? 4 : 2.5) + (f.down ? (boss ? 6 : 3) : 0)));
+    this.hooks.hitStop(boss || f.down ? 0.05 : 0.034);
+    this.impact(cx, cy, boss ? 1.5 : 1);
+    // armour cracks accumulate: one decal per hit point lost
+    const lost = v.e.maxHp - f.hp;
+    v.decals.forEach((d, i) => (d.on = i < lost));
+    // blood-red sparks / embers sprayed away from the blow
+    const away = f.dir > 0 ? 0 : Math.PI;
+    for (let i = 0; i < (boss ? 22 : 14); i++) {
+      const a = away + (Math.random() - 0.5) * 1.7;
+      const sp = U * (4 + Math.random() * 7);
+      this.bits.emit({ key: i % 5 ? 'p_dot' : 'p_spark', x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - U * 2.5, g: U * 12, drag: 2.2, life: 0.35 + Math.random() * 0.35, s0: U / (i % 3 ? 34 : 24), s1: 0, tint: i % 2 ? 0xc8141e : (EMBERS[i % 4] ?? 0xff7a20), add: true, spin: 10 });
     }
-    for (let i = 0; i < (boss ? 9 : 5); i++) {
-      this.bits.emit({ key: 'p_chunk', x: cx, y: cy + (Math.random() - 0.5) * U * 0.6, vx: f.dir * U * (2 + Math.random() * 5), vy: -U * (3 + Math.random() * 5), g: U * 24, life: 0.9, s0: (U / 30) * (0.5 + Math.random() * 0.6), s1: 0.1, a0: 1, a1: 0.7, tint: armour, spin: (Math.random() - 0.5) * 14 });
+    // stone & armour chips with gravity
+    const armour = v.L ? parseInt(v.L.armour.slice(1), 16) : 0x5a5a3a;
+    for (let i = 0; i < (boss ? 10 : 6); i++) {
+      this.bits.emit({ key: 'p_chunk', x: cx, y: cy + (Math.random() - 0.5) * U * 0.4, vx: f.dir * U * (2 + Math.random() * 5) + (Math.random() - 0.5) * U * 2, vy: -U * (3 + Math.random() * 5), g: U * 26, life: 0.9, s0: (U / 64) * (0.5 + Math.random() * 0.8), s1: 0.06, a0: 1, a1: 0.8, tint: i % 2 ? lerpRGB(armour, 0x2a2018, 0.35) : 0x6a5e50, spin: (Math.random() - 0.5) * 14 });
     }
-    for (let i = 0; i < 5; i++) {
-      this.bits.emit({ key: 'p_puff', x: cx + (Math.random() - 0.5) * U, y: -(p.y + 0.1) * U, vx: (Math.random() - 0.5) * U * 3, vy: -U * 0.5, drag: 3, life: 0.6, s0: U / 90, s1: U / 40, a0: 0.8, a1: 0 });
+    // dust thrown up at the feet
+    for (let i = 0; i < (boss ? 8 : 5); i++) {
+      this.bits.emit({ key: 'glow', x: p.x * U + (Math.random() - 0.5) * U * k * 0.8, y: -(p.y + 0.15) * U, vx: (Math.random() - 0.5) * U * 3 + f.dir * U, vy: -U * (0.4 + Math.random() * 0.6), drag: 3, life: 0.8, s0: (U * k * 0.2) / 128, s1: (U * k * 0.7) / 128, a0: 0.5, a1: 0, tint: 0xb8a68a });
     }
     if (boss) this.barShake = 1;
     if (!f.down) return;
-    // defeated: flung off-screen, spinning
     v.gone = true;
-    const ghost = this.scene.add.image(v.body.x, v.body.y, v.body.texture.key).setOrigin(0.5, 0.6).setFlipX(v.body.flipX).setScale(v.body.scaleX);
-    this.st.world.add(ghost);
-    this.flung.push({ o: ghost, vx: f.dir * U * (boss ? 5 : 9), vy: -U * (boss ? 9 : 12), spin: f.dir * (boss ? 5 : 12), t: 0, scale: v.body.scaleX });
-    for (const o of [v.body, v.flash, v.crack, v.shadow, ...(v.aura ? [v.aura] : []), ...v.stars]) o.setVisible(false);
-    if (!boss) return;
-    // ---- a boss falls: slow-mo beat, shockwave, title card
-    this.slowT = 1.4;
-    if (!rm) this.hooks.flash(0xfff0c0, 0.7, 0.45);
+    if (!boss) {
+      // a minor foe is hurled away by the blow, turning over as it falls
+      const ghost = this.scene.add.image(v.body.x, v.body.y, v.body.texture.key).setOrigin(0.5, 0.6).setFlipX(v.body.flipX).setScale(v.body.scaleX);
+      this.st.world.add(ghost);
+      this.flung.push({ o: ghost, vx: f.dir * U * 8, vy: -U * 10, spin: f.dir * 4, t: 0, scale: v.body.scaleX });
+      for (const o of [v.body, v.flash, v.shadow, ...(v.aura ? [v.aura] : []), ...v.stars, ...v.eyes, ...v.decals.map((q) => q.o)]) o.setVisible(false);
+      return;
+    }
+    // ---- a boss falls: a 0.4 s slow-motion beat, then she kneels and burns away to embers
+    v.dying = 0;
+    this.slowT = 0.6;
+    if (!rm) this.hooks.flash(0xfff0c0, 0.6, 0.4);
     this.hooks.sfx('awaken');
     this.hooks.sfx('thunder');
     this.shock.forEach((o, i) => {
+      this.scene.tweens.killTweensOf(o);
       o.setVisible(true).setPosition(cx, cy).setScale(0.05).setAlpha(0.9).setTint(i === 1 ? (v.L?.aura ?? 0xffd060) : 0xfff0c0);
       this.scene.tweens.add({ targets: o, scale: (U * (8 + i * 4)) / 256, alpha: 0, duration: rm ? 600 : 900 + i * 220, delay: i * 120, ease: 'Cubic.Out', onComplete: () => o.setVisible(false) });
     });
     for (let i = 0; i < 26; i++) {
       const a = (i / 26) * Math.PI * 2;
-      this.bits.emit({ key: i % 2 ? 'p_spark' : 'p_dot', x: cx, y: cy, vx: Math.cos(a) * U * 9, vy: Math.sin(a) * U * 9, drag: 2.5, life: 1, s0: U / 26, s1: 0, tint: i % 3 ? 0xffc040 : 0xffffff, add: true, spin: 6 });
+      this.bits.emit({ key: i % 4 ? 'p_dot' : 'p_spark', x: cx, y: cy, vx: Math.cos(a) * U * 9, vy: Math.sin(a) * U * 9, drag: 2.5, life: 1, s0: U / 26, s1: 0, tint: EMBERS[i % 4] ?? 0xffc040, add: true, spin: 6 });
     }
     this.titleCard(DEFEAT_WORD[v.look] ?? `${v.e.name ?? 'The foe'} falls!`, s.defeated);
   }
@@ -772,8 +861,8 @@ export class CombatView {
     // slow-mo after a boss falls
     if (this.slowT > 0) {
       this.slowT -= dt;
-      const k = this.slowT > 0.5 ? 1 : Math.max(0, this.slowT / 0.5);
-      this.timeScale = 1 - k * (rm ? 0.5 : 0.78);
+      const k = this.slowT > 0.2 ? 1 : Math.max(0, this.slowT / 0.2);
+      this.timeScale = 1 - k * (rm ? 0.5 : 0.75);
     } else this.timeScale = 1;
     const cy = this.st.cy;
     const half = this.st.viewH / 2 + 3;
@@ -804,7 +893,81 @@ export class CombatView {
     this.updateBar(dt, s);
   }
 
+  /** position the revealed crack decals on the body (they follow facing, tilt and squash) */
+  private placeDecals(v: FoeV, x: number, y: number, rot: number, sx: number, sy: number, alpha: number) {
+    const U = this.U;
+    const k = v.L ? v.L.k : 1;
+    const flip = v.body.flipX ? -1 : 1;
+    const c = Math.cos(rot);
+    const sn = Math.sin(rot);
+    for (const d of v.decals) {
+      if (!d.on || alpha <= 0) {
+        d.o.setVisible(false);
+        continue;
+      }
+      const lx = d.dx * k * U * flip * sx;
+      const ly = d.dy * k * U * sy;
+      d.o.setVisible(true)
+        .setPosition(x + lx * c - ly * sn, y + lx * sn + ly * c)
+        .setRotation(rot + d.r)
+        .setScale((d.sz * k * sx) / SS, (d.sz * k * sy) / SS)
+        .setAlpha(alpha);
+    }
+  }
+
+  /** a felled boss: slow-mo stagger, then kneels, then burns away to embers and ash */
+  private updateDying(v: FoeV, dt: number) {
+    const U = this.U;
+    const rm = this.hooks.reducedMotion;
+    v.dying += dt;
+    const t = v.dying;
+    const k = v.L ? v.L.k : 1;
+    const base = v.look === 'kalanemi' && !v.revealed ? 'kalanemiSage' : v.look;
+    const key = `cb_${base}_d`;
+    if (v.body.texture.key !== key) {
+      v.body.setTexture(key);
+      v.flash.setTexture(key);
+    }
+    const kneel = smooth01((t - 0.4) / 0.6);
+    const burn = clamp01((t - 1.0) / 1.4);
+    const sx = 1 + 0.06 * kneel;
+    const sy = 1 - 0.3 * kneel;
+    const rot = v.staggerDir * 0.1 * kneel + (rm || t > 0.4 ? 0 : Math.sin(t * 60) * 0.02);
+    const x = v.body.x;
+    const y = v.body.y;
+    v.body.setScale(v.bs * sx, v.bs * sy).setRotation(rot).setAlpha(1 - burn).setTint(lerpRGB(0xffffff, 0x5a2818, Math.min(1, burn * 1.6)));
+    const glow = t < 0.4 ? 0.7 * (1 - t / 0.4) : burn > 0 ? Math.sin(burn * Math.PI) * 0.5 : 0;
+    v.flash.setScale(v.bs * sx, v.bs * sy).setRotation(rot).setPosition(x, y).setFlipX(v.body.flipX).setTint(t < 0.4 ? 0xe01a10 : 0xff6a20).setAlpha(glow).setVisible(true);
+    this.placeDecals(v, x, y, rot, sx, sy, 1 - burn);
+    v.shadow.setAlpha(0.35 * (1 - burn));
+    for (const o of [...v.eyes, ...v.stars]) o.setVisible(false);
+    v.aura?.setAlpha(Math.max(0, (v.aura?.alpha ?? 0) - dt * 2));
+    if (burn > 0 && burn < 1) {
+      v.emberAcc += dt * (rm ? 25 : 70) * (1 - burn * 0.6);
+      while (v.emberAcc >= 1) {
+        v.emberAcc -= 1;
+        const h = U * k * FIG_H * sy * (0.05 + Math.random() * 0.9);
+        const px = x + (Math.random() - 0.5) * U * k * 0.5;
+        const py = y - h;
+        const ash = Math.random() < 0.3;
+        this.bits.emit(
+          ash
+            ? { key: 'glow', x: px, y: py, vx: (Math.random() - 0.3) * U * 0.8, vy: -U * (0.6 + Math.random()), drag: 1, life: 1.3, s0: (U * k * 0.12) / 128, s1: (U * k * 0.45) / 128, a0: 0.45, a1: 0, tint: 0x2a2222 }
+            : { key: Math.random() < 0.15 ? 'p_spark' : 'p_dot', x: px, y: py, vx: (Math.random() - 0.4) * U * 1.6, vy: -U * (1 + Math.random() * 2.5), g: -U * 0.6, drag: 1.2, life: 0.8 + Math.random() * 0.7, s0: U / (28 + Math.random() * 20), s1: 0, tint: EMBERS[Math.floor(Math.random() * 4)] ?? 0xff7a20, add: true, spin: 4 },
+        );
+      }
+    }
+    if (t > 2.5) {
+      v.dying = -2;
+      for (const o of [v.body, v.flash, v.shadow, ...(v.aura ? [v.aura] : []), ...v.decals.map((q) => q.o)]) o.setVisible(false);
+    }
+  }
+
   private updateFoe(v: FoeV, s: SimState, tickF: number, dt: number, cy: number, half: number) {
+    if (v.dying >= 0) {
+      this.updateDying(v, dt);
+      return;
+    }
     if (v.gone) {
       v.water?.setVisible(Math.abs(v.e.y - cy) < half);
       return;
@@ -812,33 +975,34 @@ export class CombatView {
     const f = s.foes[v.e.i];
     if (!f) return;
     const U = this.U;
-    const vis = Math.abs(v.e.y - cy) < half;
+    const vis = Math.abs(v.e.y - cy) < half + (v.L ? v.L.k * FIG_H : 0);
     v.water?.setVisible(vis);
     const objs = [v.body, v.flash, v.shadow, ...(v.aura ? [v.aura] : [])];
     if (!vis) {
-      for (const o of [...objs, v.crack, ...v.stars]) o.setVisible(false);
+      for (const o of [...objs, ...v.stars, ...v.eyes, ...v.decals.map((q) => q.o)]) o.setVisible(false);
       return;
     }
     const rm = this.hooks.reducedMotion;
     const p = foePos(v.e, f, tickF);
     const boss = v.e.type === 'boss';
     const croc = v.e.type === 'croc';
+    const k = v.L ? v.L.k : 1;
     v.flashT = Math.max(0, v.flashT - dt);
     v.stagger = Math.max(0, v.stagger - dt);
     const st = v.stagger;
-    // stagger: knocked back and tilted, recovering
+    // stagger: knocked back and tilted, recovering (bosses barely rock)
     const sx = rm ? 0 : v.staggerDir * st * U * 0.5;
-    const tilt = rm ? 0 : v.staggerDir * st * 0.5;
+    const tilt = rm ? 0 : v.staggerDir * st * (boss ? 0.22 : 0.5);
     let x = p.x * U + sx;
     let y = -p.y * U;
     let key: string;
     let rot = tilt;
-    const face = (p.dirX ?? 1) < 0;
+    let faceDir = (p.dirX ?? 1) < 0 ? -1 : 1;
     if (croc) {
       const up = crocLift(v.e, tickF);
       y += (1 - up) * 0.75 * U;
       key = up > 0.6 && Math.floor(this.t * 4) % 2 ? 'cb_croc_1' : 'cb_croc_0';
-      v.body.setVisible(true).setFlipX(face);
+      v.body.setVisible(true).setFlipX(faceDir < 0);
       if (up > 0.1 && up < 0.9 && Math.random() < dt * 20) this.bits.emit({ key: 'p_puff', x: x + (Math.random() - 0.5) * U, y: -(v.e.y + 0.15) * U, vy: -U, drag: 3, life: 0.5, s0: U / 120, s1: U / 60, a0: 0.8, a1: 0, tint: 0xddf0f4 });
     } else {
       const base = v.look === 'kalanemi' && !v.revealed ? 'kalanemiSage' : v.look;
@@ -850,41 +1014,59 @@ export class CombatView {
       }
       if (st > 0.15 && !boss) pose = 'd';
       key = `cb_${base}_${pose}`;
-      // breathe / bob
-      y += Math.sin(this.t * (boss ? 2.2 : 3) + v.e.i) * U * 0.025;
+      // breathe
+      y += Math.sin(this.t * (boss ? 2.2 : 3) + v.e.i) * U * 0.02 * k;
       if (boss && f.st === 1 && !rm) x += Math.sin(this.t * 50) * U * 0.03;
-      if (boss && f.st === 3) rot += Math.sin(this.t * 3) * 0.06;
-      const faceDir = boss ? f.face : p.dirX ?? 1;
+      if (boss && f.st === 3) rot += Math.sin(this.t * 3) * 0.05;
+      faceDir = boss ? f.face : faceDir;
       v.body.setFlipX(faceDir < 0);
-      // armour cracks as hp drops
-      const lost = 1 - f.hp / v.e.maxHp;
-      const stage = f.hp >= v.e.maxHp ? 0 : Math.min(3, Math.max(1, Math.ceil(lost * 3)));
-      if (stage > 0) v.crack.setTexture(`cb_${base}_k${stage}`).setVisible(true);
-      else v.crack.setVisible(false);
     }
     if (v.body.texture.key !== key) {
       v.body.setTexture(key);
       v.flash.setTexture(key);
     }
     v.body.setPosition(x, y).setRotation(rot).setVisible(true);
-    v.crack.setPosition(x, y).setRotation(rot).setFlipX(v.body.flipX);
-    // hit flash: white, then red (reduced motion: a steady red tint while staggered)
+    this.placeDecals(v, x, y, rot, 1, 1, 1);
+    // hit flash: white-hot for a couple of frames, then a red-hot tint (reduced motion: steady tint)
     if (rm) {
       v.flash.setAlpha(0);
       v.body.setTint(v.flashT > 0 ? 0xff9a8a : 0xffffff);
     } else {
-      const k = v.flashT / 0.22;
-      v.flash.setTint(k > 0.6 ? 0xffffff : 0xff3a2a).setAlpha(k > 0 ? Math.min(1, k * 1.4) * 0.9 : 0);
+      const q = v.flashT / 0.2;
+      v.flash.setTint(q > 0.78 ? 0xfff4e0 : 0xe01a10).setAlpha(q > 0 ? Math.min(1, q * 1.3) * 0.75 : 0);
     }
     v.flash.setPosition(x, y).setRotation(rot).setFlipX(v.body.flipX).setVisible(true);
-    const w = v.L ? v.L.k * 1.4 : 1.6;
+    const w = v.L ? v.L.k * 0.95 : 1.6;
     v.shadow.setPosition(p.x * U, -p.y * U).setScale((U * w) / 128, (U * w * 0.25) / 128).setVisible(!croc);
+    const wind = boss && f.st === 1 ? clamp01((v.e.d.windup - f.t) / v.e.d.windup) : 0;
     if (v.aura) {
-      // wind-up: a pulsing glow of the foe's colour; dazed: a soft gold "strike now" glow
-      const wind = f.st === 1 ? Math.min(1, (v.e.d.windup - f.t) / v.e.d.windup) : 0;
+      // a low glow of the foe's colour while winding up; soft gold "strike now" while reeling
       const pulse = rm ? 1 : 0.6 + 0.4 * Math.sin(this.t * (8 + wind * 14));
-      const a = f.st === 1 ? wind * 0.8 * pulse : f.st === 3 ? 0.35 : 0;
-      v.aura.setPosition(x, y - U * 1.1).setScale((U * (3 + wind)) / 128).setAlpha(a).setTint(f.st === 3 ? 0xffe080 : (v.L?.aura ?? 0xff6a2a)).setVisible(true);
+      const a = f.st === 1 ? wind * 0.45 * pulse : f.st === 3 ? 0.25 : 0;
+      v.aura.setPosition(x, y - U * k * FIG_H * 0.5).setScale((U * (k * 2 + wind)) / 128).setAlpha(a).setTint(f.st === 3 ? 0xffe080 : (v.L?.aura ?? 0xff6a2a)).setVisible(true);
+    }
+    // wind-up telegraph on the body itself: weapon raised (pose), eyes ignite, feet kick dust
+    if (v.eyes.length) {
+      const on = f.st === 1;
+      const ex = faceDir * U * k * 0.05;
+      const ey = -U * k * 1.66;
+      const c = Math.cos(rot);
+      const sn = Math.sin(rot);
+      const flick = rm ? 1 : 0.8 + 0.2 * Math.sin(this.t * 31);
+      v.eyes.forEach((o, i) => {
+        o.setVisible(on)
+          .setPosition(x + ex * c - ey * sn, y + ex * sn + ey * c)
+          .setScale((U * k * (i ? 0.55 : 0.2) * (0.6 + wind * 0.6)) / 128)
+          .setAlpha((i ? 0.55 : 1) * (0.3 + 0.7 * wind) * flick)
+          .setTint(i ? (v.L?.aura ?? 0xff4a1a) : 0xfff2d0);
+      });
+      if (on && !rm) {
+        v.dustT -= dt;
+        if (v.dustT <= 0) {
+          v.dustT = 0.16;
+          this.dustKick(v, 0.5);
+        }
+      }
     }
     // dazed stars
     if (v.stars.length) {
@@ -897,7 +1079,7 @@ export class CombatView {
         }
         const a = this.t * 4 + (i / 3) * Math.PI * 2;
         o.setVisible(true)
-          .setPosition(x + Math.cos(a) * U * 0.55, headY + Math.sin(a) * U * 0.18)
+          .setPosition(x + Math.cos(a) * U * 0.55 * k, headY + Math.sin(a) * U * 0.18 * k)
           .setScale((U * 0.32) / 48)
           .setRotation(a);
       });
@@ -985,7 +1167,7 @@ export class CombatView {
     const x = v.side < 0 ? 1.7 : 7.3;
     const top = this.st.cy + this.st.viewH / 2;
     const bob = rm ? 0 : Math.sin(this.t * 1.6) * 0.08;
-    const y = top - 3.4 + bob + (1 - v.a) * 0.6;
+    const y = top - 4.7 + bob + (1 - v.a) * 0.6;
     const key = bound ? 'cb_indrajit_s' : warn ? 'cb_indrajit_w' : v.o.texture.key;
     if (v.o.texture.key !== key) v.o.setTexture(key);
     v.o.setPosition(x * U, -y * U).setFlipX(x > hx).setAlpha(v.a).setVisible(v.a > 0);

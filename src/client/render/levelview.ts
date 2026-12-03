@@ -3,6 +3,7 @@ import * as Phaser from 'phaser';
 import { enemyPos, hazardOn, hazardWarn, isCombatant, platPos, VIEW_W, type Compiled, type SimState, type Strike } from '../../shared/sim/engine';
 import type { AmbushTrap, Theme } from '../../shared/types';
 import type { Particles } from './fx';
+import { bossHints } from './combat';
 import { addTex, ink, INK, makeCanvas, rgba, rng, swirl } from './paint';
 import { RES } from './res';
 import type { Stage } from './stage';
@@ -264,9 +265,11 @@ export class LevelView {
       const fall = e.type === 'boulder' ? (e.path?.[0] ?? 8) : 0;
       this.ent(e.y - 1.5 - fall, e.y + 1.5, o);
     }
-    // in-world hint ribbons + decorations
+    // in-world hint ribbons + decorations (boss-arena hints are shown under the boss bar instead)
+    const arenaHints = bossHints(lvl);
     for (const t of lvl.tiles) {
       if (t.k === 'hint') {
+        if (arenaHints.has(t)) continue;
         const ti = ribbonTex(this.scene, T, t.text);
         const o = this.img(t.x * U, -t.y * U, ti.key).setAlpha(0);
         this.hints.push({ o, x: t.x, y: t.y });
@@ -582,7 +585,10 @@ export class LevelView {
     for (const h of this.hints) {
       if (!h.o.visible) continue;
       const d = Math.abs(hy - h.y);
-      const a = Math.max(0, Math.min(1, (4.5 - d) / 2));
+      // …and never cover Hanuman: fade out as he comes within ~120 css px of the ribbon
+      const dx = Math.max(0, Math.abs(hx - h.x) - h.o.displayWidth / 2 / U);
+      const near = Math.hypot(dx, Math.max(0, Math.abs(hy + 0.9 - h.y) - 0.35));
+      const a = Math.max(0, Math.min(1, (4.5 - d) / 2)) * Math.max(0.12, Math.min(1, (near - 1) / 1.4));
       h.o.setAlpha(a).setY(-h.y * U + Math.sin(this.t * 1.5) * U * 0.04);
     }
     // goal
