@@ -169,6 +169,49 @@ export const sun = (d: Defs, cx: number, cy: number, r: number, o: SunOpts = {})
   return `<g transform="translate(${n(cx)} ${n(cy)})">${out}</g>`;
 };
 
+const MANGO = 'M-4 -98C40 -104 72 -66 74 -14C77 36 66 76 46 98C36 110 26 104 14 110C-32 124 -74 84 -76 16C-78 -48 -46 -94 -4 -98Z';
+
+/** a ripe golden-orange mango, r = its half-height; `glint` = when (s) a star
+ *  of light runs over its skin. The parts are returned separately so a scene
+ *  can grow the leaves and blush in over time. */
+export const mangoParts = (d: Defs, r: number) => {
+  const k = r / 100;
+  const sc = `transform="rotate(-18) scale(${n(k)})"`;
+  const body =
+    `<path d="${MANGO}" ${sc} fill="${d.rgrad([[0, '#FFF3A8'], [0.3, '#FFCF3A'], [0.72, '#F79A1C'], [1, '#C85A14']], 0.36, 0.3, 0.78)}" stroke="#7A3A10" stroke-width="${n(3.2)}" stroke-opacity="0.6"/>` +
+    // the dimple seam running down from the stem
+    `<path d="M-4 -96C-20 -50 -24 0 -6 60" ${sc} fill="none" stroke="#C86A14" stroke-width="4" opacity="0.35"/>`;
+  const blush = `<g ${sc}><ellipse cx="34" cy="-42" rx="56" ry="46" fill="${d.rgrad([[0, '#E8361E', 0.85], [0.55, '#F05A22', 0.45], [1, '#F79A1C', 0]])}"/><ellipse cx="-10" cy="58" rx="54" ry="30" fill="${d.rgrad([[0, '#B84A10', 0.35], [1, '#B84A10', 0]])}"/></g>`;
+  const shine =
+    `<g ${sc}><ellipse cx="-40" cy="-46" rx="16" ry="30" transform="rotate(28 -40 -46)" fill="#FFFFFF" opacity="0.65" filter="${d.blur(3)}"/>` +
+    `<ellipse cx="-44" cy="-54" rx="6" ry="11" transform="rotate(28 -44 -54)" fill="#FFFFFF" opacity="0.95"/>` +
+    `<path d="M-60 30C-56 52 -40 70 -20 78" fill="none" stroke="#FFE6A0" stroke-width="5" stroke-linecap="round" opacity="0.4"/></g>`;
+  // the stem and two leaves rise from the top (its pivot: stemAt)
+  const stem =
+    `<g ${sc}><path d="M-4 -96C-6 -110 0 -122 10 -130" fill="none" stroke="#4A2A10" stroke-width="7" stroke-linecap="round"/>` +
+    `<path d="M8 -128C30 -160 80 -168 112 -150C84 -126 40 -114 8 -128Z" fill="${d.lgrad([[0, '#2E7A2A'], [0.6, '#4EA03A'], [1, '#86C24A']], 0, 0, 1, 0)}" stroke="#1E4A18" stroke-width="3"/>` +
+    `<path d="M12 -128C44 -142 76 -148 106 -150" fill="none" stroke="#C8E890" stroke-width="2.4" opacity="0.8"/>` +
+    `<path d="M4 -126C-14 -162 -54 -178 -86 -168C-64 -140 -28 -122 4 -126Z" fill="${d.lgrad([[0, '#86C24A'], [0.5, '#3E8C30'], [1, '#2A6A26']], 0, 0, 1, 0)}" stroke="#1E4A18" stroke-width="3"/>` +
+    `<path d="M0 -128C-24 -146 -54 -160 -80 -166" fill="none" stroke="#C8E890" stroke-width="2.4" opacity="0.8"/></g>`;
+  const a = rad(-18);
+  const stemAt: Pt = [(-4 * Math.cos(a) + 96 * Math.sin(a)) * k, (-4 * Math.sin(a) - 96 * Math.cos(a)) * k];
+  // a four-pointed star of light on the shine
+  const gx = (-44 * Math.cos(a) + 54 * Math.sin(a)) * k;
+  const gy = (-44 * Math.sin(a) - 54 * Math.cos(a)) * k;
+  const g = r * 0.55;
+  const glint = `<path d="M${n(gx)} ${n(gy - g)}Q${n(gx + g * 0.1)} ${n(gy - g * 0.1)} ${n(gx + g)} ${n(gy)}Q${n(gx + g * 0.1)} ${n(gy + g * 0.1)} ${n(gx)} ${n(gy + g)}Q${n(gx - g * 0.1)} ${n(gy + g * 0.1)} ${n(gx - g)} ${n(gy)}Q${n(gx - g * 0.1)} ${n(gy - g * 0.1)} ${n(gx)} ${n(gy - g)}Z" fill="#FFFFFF"/><circle cx="${n(gx)}" cy="${n(gy)}" r="${n(g * 0.2)}" fill="#FFFFFF"/>`;
+  return { body, blush, shine, stem, stemAt, glint, glintAt: [gx, gy] as Pt };
+};
+
+/** the sun-fruit, whole: a mango that still burns with the sun's light */
+export const mango = (d: Defs, cx: number, cy: number, r: number, light = 1) => {
+  const m = mangoParts(d, r);
+  const halo = light > 0 ? glow(d, 0, 0, r * 4 * light, '#FFE6A0', 0.55) + glow(d, 0, 0, r * 1.9, '#FFF4C8', 0.6, anim('hl-pulse', 4)) : '';
+  return `<g transform="translate(${n(cx)} ${n(cy)})">${halo}${m.stem}${m.body}${m.blush}${m.shine}</g>`;
+};
+
+const rad = (deg: number) => (deg * Math.PI) / 180;
+
 /** Surya, half-seen in the glare: serene closed eyes, or (alarmed) open eyes */
 const suryaHint = (r: number, open: boolean) => {
   const c = '#A8461A';
