@@ -139,7 +139,7 @@ test('run records: top 20 kept, falls heat-map buckets, players unique', async (
 
 test('streak: consecutive UTC days, gap resets, same-day replays do not double count', async () => {
   const w = new World(DAY1_NOON);
-  const dayNow = () => Math.min(dayFor(w.clock.t, '2026-12-02'), BUILT_DAYS);
+  const dayNow = () => Math.min(dayFor(w.clock.t, '2026-12-09'), BUILT_DAYS);
   const run = (ticks = 3000) => play(w, 't2_s', dayNow(), { ticks });
   assert.equal(okOf(await run()).streak, 1);
   assert.equal(okOf(await run(2900)).streak, 1); // same-day replay
@@ -164,16 +164,16 @@ test('streak: consecutive UTC days, gap resets, same-day replays do not double c
 });
 
 test('streak: midnight boundary counts as a new day, an old chapter never counts', async () => {
-  const w = new World(Date.UTC(2026, 11, 2, 23, 59, 30));
+  const w = new World(Date.UTC(2026, 11, 9, 23, 59, 30));
   assert.equal(okOf(await play(w, 't2_m', 1, { ticks: 3000 })).streak, 1);
-  w.advance(60_000); // 00:00:30 on Dec 3
-  assert.equal(utcDayIndex(w.clock.t), utcDayIndex(Date.UTC(2026, 11, 3)));
-  const today = Math.min(dayFor(w.clock.t, '2026-12-02'), BUILT_DAYS);
+  w.advance(60_000); // 00:00:30 on Dec 10
+  assert.equal(utcDayIndex(w.clock.t), utcDayIndex(Date.UTC(2026, 11, 10)));
+  const today = Math.min(dayFor(w.clock.t, '2026-12-09'), BUILT_DAYS);
   assert.equal(okOf(await play(w, 't2_m', today, { ticks: 3000 })).streak, 2);
   if (BUILT_DAYS >= 2) {
     // go back and play yesterday's chapter: it must not extend the streak
     w.advance(DAY_MS);
-    const t2 = Math.min(dayFor(w.clock.t, '2026-12-02'), BUILT_DAYS);
+    const t2 = Math.min(dayFor(w.clock.t, '2026-12-09'), BUILT_DAYS);
     const old = await play(w, 't2_m', 1, { ticks: 2900 });
     assert.equal(okOf(old).streak, 2);
     assert.ok(t2 >= 2);
@@ -181,7 +181,7 @@ test('streak: midnight boundary counts as a new day, an old chapter never counts
 });
 
 test('totalChapters counts distinct days and drives the rank title', async () => {
-  const w = new World(Date.UTC(2026, 11, 2 + 8, 12)); // enough days unlocked
+  const w = new World(Date.UTC(2026, 11, 9 + 8, 12)); // enough days unlocked
   const days = Math.min(BUILT_DAYS, 7);
   let last: SubmitOk | undefined;
   for (let d = 1; d <= days; d++) last = okOf(await play(w, 't2_c', d, { ticks: 3000 }));

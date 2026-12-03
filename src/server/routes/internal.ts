@@ -50,7 +50,7 @@ export const makeForms = (getDeps: GetDeps): Hono => {
       body = undefined;
     }
     const date = isRecord(body) && typeof body.date === 'string' ? body.date.trim() : '';
-    if (!isValidSeasonDate(date)) return c.json<UiResponse>({ showToast: 'Invalid date — use YYYY-MM-DD, e.g. 2026-12-02' }, 200);
+    if (!isValidSeasonDate(date)) return c.json<UiResponse>({ showToast: 'Invalid date — use YYYY-MM-DD, e.g. 2026-12-09' }, 200);
     const deps = await getDeps(c.req.raw);
     await setSeasonStart(deps, date);
     return c.json<UiResponse>({ showToast: { text: `Season starts ${date} (today is Day ${await todayDay(deps)})`, appearance: 'success' } }, 200);

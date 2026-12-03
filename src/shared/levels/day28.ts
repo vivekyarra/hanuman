@@ -59,7 +59,7 @@ const t: Tile[] = [
   { k: 'plat', x: 4.8, y: 73, w: 3.6 },
 
   // ---- 4. The long gale (84-112): great leaps toward the peaks
-  { k: 'wind', x: 0, y: 74, w: 9, h: 26, fx: 0, fy: 16 },
+  { k: 'wind', x: 0, y: 74, w: 9, h: 28.6, fx: 0, fy: 16 },
   { k: 'plat', x: 0.8, y: 76, w: 3.6, type: 'cloud' },
   { k: 'shrine', x: 2.6, y: 76 },
   { k: 'plat', x: 5, y: 81.2, w: 3.6, type: 'cloud' },

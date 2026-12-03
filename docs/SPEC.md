@@ -228,7 +228,7 @@ export type Level = {
 Each level: **60–150 s for an average player**, height 80–160 wu, **checkpoint shrine every ~25 wu**. Difficulty curve inside each level: easy → test → breather → test → finale.
 
 ### 6.2 Daily selection
-- `SEASON_START` (UTC date) stored in Redis (`season:start`), default `2026-12-02` so that **on Dec 9 Days 1–7+ are unlocked for judges**. Moderator menu item can change it.
+- `SEASON_START` (UTC date) stored in Redis (`season:start`), default `2026-12-09` (the first judging day) so that **judges start at Day 1**. Moderator menu item can change it.
 - `todayDay = clamp(floor((nowUTC - SEASON_START)/1 day) + 1, 1, 30)`.
 - A chapter is **playable** if `day ≤ todayDay` AND `day ≤ BUILT_DAYS` (=7 for submission). Today's chapter = highest playable day → the daily leaderboard + Jai count for that day.
 - Unbuilt-but-unlocked chapters show "Being painted… returns soon" (not an error).
@@ -407,7 +407,7 @@ src/
 
 ### 10.4 Redis data model
 ```
-season:start                         -> "2026-12-02"
+season:start                         -> "2026-12-09"
 user:{uid}:profile                   -> hash {name, streak, bestStreak, lastDay, totalChapters, gold, cosmetics(json)}
 user:{uid}:best:{day}                -> hash {ms, falls, motes, tick, at}
 lb:{day}                             -> zset member=uid score=ms*100+falls

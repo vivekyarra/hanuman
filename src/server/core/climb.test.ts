@@ -153,7 +153,7 @@ test('ping: only the invader keeps the battle alive; relayed as a heartbeat', as
 });
 
 test('day 6 speech choice: the gracious greeting earns +10 Jai, others nothing', async () => {
-  const w = new World(Date.UTC(2026, 11, 8, 12));
+  const w = new World(Date.UTC(2026, 11, 15, 12));
   const f = { ticks: 3000, motes: 5 };
   const run = (uid: string, choice: number) => submitRun(w.as(uid, { sim: fakeSim(f) }), fakeReq(6, f, { choice }));
   const good = await run('t2_a', 1);

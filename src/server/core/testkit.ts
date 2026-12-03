@@ -37,5 +37,5 @@ export const fakeReq = (day: number, f: Fake, extra: Record<string, unknown> = {
 });
 
 
-export const DAY1_NOON = Date.UTC(2026, 11, 2, 12, 0, 0);
+export const DAY1_NOON = Date.UTC(2026, 11, 9, 12, 0, 0);
 export const DAY_MS = 86_400_000;

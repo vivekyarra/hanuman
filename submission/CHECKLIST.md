@@ -29,9 +29,13 @@ npm run deploy
 
 ## 3. Season start
 
-The default **Day 1 is 2026-12-02**, which puts judging (Dec 9–16) on Days 8–15, deep in Acts 2–3.
+**Day 1 is 2026-12-09, the first judging day.** No action is needed.
 
-To give judges Day 1 instead, use the mod menu **"Hanuman: set season start"** and set it to the day you post the demo.
+- Until Dec 9, the demo post shows Day 1, so you can post it any time before the deadline.
+- During judging (Dec 9–16), the days unlock as Days 1–8, one per day at 00:00 UTC.
+- Earlier chapters stay playable from the Story Map.
+
+To change this, use the mod menu **"Hanuman: set season start"**. Only do this *before* posting, because a day's post is created once.
 
 ## 4. Demo post
 
