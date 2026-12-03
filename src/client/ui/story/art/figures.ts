@@ -283,7 +283,7 @@ export type Face = 'calm' | 'joy' | 'bite' | 'hurt' | 'closed' | 'sad' | 'fierce
 export type Jaw = 'child' | 'marked' | 'bruise';
 
 type HeadKind = 'hanuman' | 'simian' | 'bear' | 'human';
-type Crown = 'topknot' | 'mukut' | 'band' | 'circlet' | 'none' | 'shikha' | 'jata' | 'helmet';
+type Crown = 'topknot' | 'wild' | 'mukut' | 'band' | 'circlet' | 'none' | 'shikha' | 'jata' | 'helmet';
 
 type Style = {
   bones: Bones;
@@ -309,6 +309,8 @@ type Style = {
   /** beard and sideburns colour */
   beard?: string;
   fangs?: boolean;
+  /** Hanuman wears no ornaments: no crown, earrings, necklace, armbands or gold belt */
+  bare?: boolean;
 };
 
 export type VanaraKind = 'child' | 'hanuman' | 'sugriva' | 'angada' | 'vanara' | 'jambavan' | 'scholar';
@@ -318,8 +320,8 @@ const HN_SKIN: Skin = { base: '#B4703E', shade: '#5C2E16', rim: '#FFC890', back:
 const DULL_SKIN: Skin = { base: '#9E6C4A', shade: '#553624', rim: '#C9A282', back: '#7E553A' };
 
 const STYLES: Record<VanaraKind, Style> = {
-  child: { bones: BONES.child, skin: { base: '#C98A56', shade: '#7A4626', rim: '#FFD8A8', back: '#A66E40' }, muzzle: '#E2B48A', muzzleShade: '#B8865C', hair: '#2A1A14', cloth: C.turm, cloth2: C.verm, sash: C.verm, head: 'hanuman', crown: 'topknot', child: true, thread: true, tailC: '#C9581C', tuft: '#9E3E14' },
-  hanuman: { bones: BONES.adult, skin: HN_SKIN, muzzle: '#C8946A', muzzleShade: '#8E5A38', hair: '#22150D', cloth: '#B8441E', cloth2: C.gold, sash: '#D98A2A', head: 'hanuman', crown: 'mukut', thread: true, necklace: true, garland: true, beard: '#2A1A10', tailC: '#9A5A30', tuft: '#4A2A16' },
+  child: { bones: BONES.child, skin: { base: '#C68250', shade: '#64341A', rim: '#FFD6A6', back: '#9A5E36' }, muzzle: '#D9A274', muzzleShade: '#A8704A', hair: '#2A1A14', cloth: C.turm, cloth2: '#9A5A12', sash: C.verm, head: 'hanuman', crown: 'topknot', child: true, bare: true, tailC: '#C9581C', tuft: '#9E3E14' },
+  hanuman: { bones: BONES.adult, skin: HN_SKIN, muzzle: '#C8946A', muzzleShade: '#8E5A38', hair: '#22150D', cloth: '#B8441E', cloth2: '#6E2410', sash: '#D98A2A', head: 'hanuman', crown: 'wild', bare: true, beard: '#2A1A10', tailC: '#9A5A30', tuft: '#4A2A16' },
   sugriva: { bones: BONES.adult, skin: { base: '#A8723E', shade: '#5A3216', rim: '#F4C88E', back: '#86562E' }, muzzle: '#C49064', muzzleShade: '#8A5A36', hair: '#3A2616', cloth: C.indigo, cloth2: C.gold, sash: C.gold, head: 'hanuman', crown: 'mukut', beard: '#3A2616', thread: true, necklace: true, tailC: '#9E6A2A', tuft: '#6E4618' },
   angada: { bones: BONES.adult, skin: { base: '#BC8450', shade: '#6A3E1E', rim: '#FAD4A0', back: '#9A6A3E' }, muzzle: '#D2A274', muzzleShade: '#9A6A44', hair: '#3A2616', cloth: C.leaf, cloth2: C.gold, sash: C.verm, head: 'hanuman', crown: 'circlet', thread: true, necklace: true, tailC: '#A8743A', tuft: '#7A5226' },
   vanara: { bones: BONES.adult, skin: { base: '#A4703E', shade: '#6E4622', rim: '#DDB27E', back: '#8C5C32' }, muzzle: '#C08E62', muzzleShade: '#82583A', hair: '#2E1E14', cloth: '#9E3A22', cloth2: C.turm, sash: C.turm, head: 'hanuman', crown: 'none', beard: '#2A1A10', tailC: '#7E5228', tuft: '#5A3618' },
@@ -360,8 +362,8 @@ const eye = (R: number, face: Face, ex: number, ey: number, ew: number, burn = f
 
 /** strong brow; angle by expression */
 const brow = (R: number, face: Face, ex: number, ey: number, ew: number, color: string = C.ink) => {
-  const lift = face === 'wonder' || face === 'bite' ? -R * 0.12 : face === 'sad' ? R * 0.02 : 0;
-  const war = face === 'fierce' || face === 'snarl';
+  const lift = face === 'wonder' ? -R * 0.12 : face === 'sad' ? R * 0.02 : 0;
+  const war = face === 'fierce' || face === 'snarl' || face === 'bite';
   const inner = face === 'snarl' ? R * 0.28 : war || face === 'hurt' ? R * 0.2 : face === 'sad' ? -R * 0.12 : 0;
   const y0 = ey - R * 0.3 + lift;
   return `<path d="M${n(ex - ew * 1.15)} ${n(y0 + R * 0.08 - (war ? R * 0.06 : 0))}Q${n(ex - ew * 0.1)} ${n(y0 - R * 0.2 + inner * 0.2)} ${n(ex + ew * 1.05)} ${n(y0 + R * 0.02 + inner)}" fill="none" stroke="${color}" stroke-width="${n(R * (war ? 0.22 : 0.16))}" stroke-linecap="round"/>`;
@@ -373,12 +375,13 @@ const tilak = (x: number, y: number, R: number) =>
   `<path d="M${n(x)} ${n(y - R * 0.04)}V${n(y - R * 0.32)}" stroke="${C.verm}" stroke-width="${n(R * 0.1)}" stroke-linecap="round"/>`;
 
 /** small human ear with a gold kundala hoop */
-const ear = (R: number, skin: Skin, x = -R * 0.08, y = -R * 0.02, gold: string = C.gold) =>
+const ear = (R: number, skin: Skin, x = -R * 0.08, y = -R * 0.02, gold: string = C.gold, hoop = true) =>
   `<path d="M${n(x + R * 0.04)} ${n(y - R * 0.3)}C${n(x - R * 0.38)} ${n(y - R * 0.38)} ${n(x - R * 0.42)} ${n(y + R * 0.3)} ${n(x)} ${n(y + R * 0.26)}" fill="${skin.base}" ${ink(R * 0.08)}/>` +
   `<path d="M${n(x - R * 0.06)} ${n(y - R * 0.16)}q${n(-R * 0.16)} ${n(R * 0.12)} ${n(-R * 0.02)} ${n(R * 0.26)}" fill="none" stroke="${skin.shade}" stroke-width="${n(R * 0.06)}"/>` +
+    (!hoop ? '' :
   `<circle cx="${n(x - R * 0.08)}" cy="${n(y + R * 0.5)}" r="${n(R * 0.22)}" fill="none" stroke="${C.ink}" stroke-width="${n(R * 0.15)}"/>` +
   `<circle cx="${n(x - R * 0.08)}" cy="${n(y + R * 0.5)}" r="${n(R * 0.22)}" fill="none" stroke="${gold}" stroke-width="${n(R * 0.08)}"/>` +
-  `<circle cx="${n(x - R * 0.08)}" cy="${n(y + R * 0.76)}" r="${n(R * 0.06)}" fill="${C.verm}"/>`;
+  `<circle cx="${n(x - R * 0.08)}" cy="${n(y + R * 0.76)}" r="${n(R * 0.06)}" fill="${C.verm}"/>`);
 
 /** broad, low kirita-mukuta: tiered gold with filigree, jewels and side fans;
  *  `plain` (the forgotten years) is a dull, simpler band */
@@ -428,6 +431,33 @@ const mukut = (d: Defs, R: number, plain: boolean) => {
   return h;
 };
 
+/** long, wild hair streaming back on the wind: a strong silhouette */
+const wildLocks = (d: Defs, hair: string, R: number) => {
+  const tips: Pt[] = [[-R * 2.5, -R * 1.05], [-R * 2.95, -R * 0.35], [-R * 2.8, R * 0.45], [-R * 2.2, R * 1.2], [-R * 1.35, R * 1.75]];
+  let p = `M${n(R * 0.3)} ${n(-R * 1.0)}C${n(-R * 0.6)} ${n(-R * 1.5)} ${n(-R * 1.6)} ${n(-R * 1.4)} ${n(tips[0]![0])} ${n(tips[0]![1])}`;
+  for (let i = 1; i < tips.length; i++) {
+    const a = tips[i - 1]!;
+    const b = tips[i]!;
+    // each lock dips back toward the head before flaring out to its tip
+    p += `Q${n((a[0] + b[0]) / 2 + R * 0.75)} ${n((a[1] + b[1]) / 2)} ${n(b[0])} ${n(b[1])}`;
+  }
+  p += `C${n(-R * 0.9)} ${n(R * 1.4)} ${n(-R * 0.6)} ${n(R * 1.0)} ${n(-R * 0.4)} ${n(R * 0.7)}C${n(-R * 0.8)} ${n(R * 0.2)} ${n(-R * 0.6)} ${n(-R * 0.7)} ${n(R * 0.3)} ${n(-R * 1.0)}Z`;
+  let strands = '';
+  for (let i = 0; i < 7; i++) {
+    const t = i / 6;
+    const y0 = -R * 0.9 + t * R * 1.5;
+    const tip = tips[Math.min(tips.length - 1, Math.round(t * (tips.length - 1)))]!;
+    strands += `M${n(-R * 0.5)} ${n(y0)}Q${n(-R * 1.4)} ${n(y0 - R * 0.25)} ${n(tip[0] + R * 0.35)} ${n(tip[1] + R * 0.05)}`;
+  }
+  return (
+    `<g ${anim('hl-sway', 3.2)}>` +
+    `<path d="${p}" fill="${d.lgrad([[0, '#4A3222'], [0.45, hair], [1, '#0A0604']], 1, 0, 0, 0.3)}" stroke="#0A0604" stroke-width="${n(R * 0.05)}" stroke-opacity="0.75"/>` +
+    `<path d="${strands}" fill="none" stroke="#7A5A42" stroke-width="${n(R * 0.045)}" stroke-linecap="round" opacity="0.65"/>` +
+    `<path d="${strands}" fill="none" stroke="#C8A888" stroke-width="${n(R * 0.02)}" stroke-linecap="round" opacity="0.4" transform="translate(${n(R * 0.05)} ${n(-R * 0.08)})"/>` +
+    `</g>`
+  );
+};
+
 /** head facing +x; origin = centre of the cranium */
 const head = (d: Defs, st: Style, R: number, face: Face, jaw: Jaw, dull: boolean, burn = false) => {
   const sk = st.skin;
@@ -439,6 +469,7 @@ const head = (d: Defs, st: Style, R: number, face: Face, jaw: Jaw, dull: boolean
   // hair behind: flowing locks (adults) / child's hair cap
   if (st.crown === 'mukut' || st.crown === 'band' || st.crown === 'circlet' || st.crown === 'jata' || st.crown === 'helmet')
     h += `<path d="M${n(-R * 0.5)} ${n(-R * 0.75)}C${n(-R * 1.25)} ${n(-R * 0.4)} ${n(-R * 1.05)} ${n(R * 0.6)} ${n(-R * 1.25)} ${n(R * 1.5)}C${n(-R * 0.9)} ${n(R * 1.3)} ${n(-R * 0.6)} ${n(R * 1.05)} ${n(-R * 0.35)} ${n(R * 0.7)}Z" fill="${st.hair}" ${ink(R * 0.07)}/>`;
+  if (st.crown === 'wild') h += wildLocks(d, st.hair, R);
   // fur ruff framing a vanara's face
   if (st.ruff) {
     const pts: Pt[] = [];
@@ -467,7 +498,7 @@ const head = (d: Defs, st: Style, R: number, face: Face, jaw: Jaw, dull: boolean
     [0, R * 0.95],
   ];
   const headFill = d.lgrad([[0, sk.shade], [0.38, sk.base], [0.85, sk.base], [1, sk.rim]], 0, 0, 1, 0);
-  h += `<path d="${smooth(skull, true, 0.95)}" fill="${headFill}" ${ink(R * 0.1)}/>`;
+  h += `<path d="${smooth(skull, true, 0.95)}" fill="${headFill}" ${st.child ? `stroke="${sk.shade}" stroke-width="${n(R * 0.06)}" stroke-opacity="0.8"` : ink(R * 0.1)}/>`;
   // soft form shadow at the back of the skull and the eye socket
   h += `<path d="M${n(-R * 0.9)} ${n(-R * 0.2)}Q${n(-R * 0.7)} ${n(R * 0.7)} ${n(-R * 0.2)} ${n(R * 0.95)}L${n(-R * 0.5)} ${n(R * 0.2)}Z" fill="${sk.shade}" opacity="0.5"${soft(R * 0.12)}/>`;
   h += `<ellipse cx="${n(R * 0.5)}" cy="${n(-R * 0.22)}" rx="${n(R * 0.36)}" ry="${n(R * 0.22)}" fill="${sk.shade}" opacity="0.45"${soft(R * 0.08)}/>`;
@@ -514,7 +545,9 @@ const head = (d: Defs, st: Style, R: number, face: Face, jaw: Jaw, dull: boolean
       [sx(R * 0.5), R * 1.0 + drop * 0.6],
       [sx(R * 0.28), R * 0.6],
     ];
-    h += `<path d="${smooth(mz, true, 0.95)}" fill="${st.muzzle}" ${ink(R * 0.09)}/>`;
+    h += st.child
+      ? `<path d="${smooth(mz, true, 0.95)}" fill="${d.rgrad([[0, '#F2C8A0'], [0.5, st.muzzle], [1, sk.base]], 0.62, 0.35, 0.75)}" stroke="${sk.shade}" stroke-width="${n(R * 0.05)}" stroke-opacity="0.55"/>`
+      : `<path d="${smooth(mz, true, 0.95)}" fill="${st.muzzle}" ${ink(R * 0.09)}/>`;
     // under-jaw shade
     h += `<path d="M${n(sx(R * 0.5))} ${n(R * 0.92 + drop * 0.6)}Q${n(sx(R * 0.85))} ${n(R * 1.0 + drop)} ${n(sx(R * chinX) - R * 0.04)} ${n(R * 0.82 + drop)}" fill="none" stroke="${st.muzzleShade}" stroke-width="${n(R * 0.16)}" stroke-linecap="round" opacity="0.8"/>`;
     // cheeks: chubby on the child, bulging when he bites the sun
@@ -522,12 +555,13 @@ const head = (d: Defs, st: Style, R: number, face: Face, jaw: Jaw, dull: boolean
       // puffed hamster cheeks, ballooning out past the jaw
       const puff = d.rgrad([[0, '#FFF0DC'], [0.35, st.muzzle], [1, st.muzzleShade]], 0.4, 0.32, 0.7);
       h +=
-        `<ellipse cx="${n(R * 0.34)}" cy="${n(R * 0.5)}" rx="${n(R * 0.66)}" ry="${n(R * 0.58)}" fill="${puff}" ${ink(R * 0.08)}/>` +
-        `<ellipse cx="${n(R * 0.86)}" cy="${n(R * 0.1)}" rx="${n(R * 0.36)}" ry="${n(R * 0.28)}" fill="${puff}" ${ink(R * 0.06)}/>` +
+        `<ellipse cx="${n(R * 0.4)}" cy="${n(R * 0.52)}" rx="${n(R * 0.74)}" ry="${n(R * 0.64)}" fill="${puff}" stroke="${sk.shade}" stroke-width="${n(R * 0.06)}" stroke-opacity="0.7"/>` +
+        `<path d="M${n(-R * 0.2)} ${n(R * 0.72)}Q${n(R * 0.3)} ${n(R * 1.22)} ${n(R * 0.98)} ${n(R * 0.84)}" fill="none" stroke="${sk.shade}" stroke-width="${n(R * 0.14)}" opacity="0.45"${soft(R * 0.08)}/>` +
+        (st.child ? '' : `<ellipse cx="${n(R * 0.86)}" cy="${n(R * 0.1)}" rx="${n(R * 0.36)}" ry="${n(R * 0.28)}" fill="${puff}" ${ink(R * 0.06)}/>`) +
         `<circle cx="${n(R * 0.36)}" cy="${n(R * 0.58)}" r="${n(R * 0.34)}" fill="#F07A6A" opacity="0.4"${soft(R * 0.08)}/>` +
         `<ellipse cx="${n(R * 0.18)}" cy="${n(R * 0.3)}" rx="${n(R * 0.18)}" ry="${n(R * 0.12)}" fill="#FFFFFF" opacity="0.7"${soft(R * 0.04)}/>`;
     } else {
-      h += `<circle cx="${n(R * 0.56)}" cy="${n(R * 0.42)}" r="${n(R * (st.child ? 0.24 : 0.18))}" fill="#F08A7A" opacity="${st.child ? 0.45 : 0.25}"/>`;
+      h += `<circle cx="${n(R * 0.56)}" cy="${n(R * 0.42)}" r="${n(R * (st.child ? 0.26 : 0.18))}" fill="#E87A6A" opacity="${st.child ? 0.32 : 0.25}"${soft(R * 0.08)}/>`;
       h += `<path d="M${n(sx(R * 0.34))} ${n(R * 0.18)}Q${n(sx(R * 0.24))} ${n(R * 0.5)} ${n(sx(R * 0.4))} ${n(R * 0.78)}" fill="none" stroke="${st.muzzleShade}" stroke-width="${n(R * 0.06)}" opacity="0.9"/>`;
     }
     // broad, flattish nose
@@ -580,17 +614,29 @@ const head = (d: Defs, st: Style, R: number, face: Face, jaw: Jaw, dull: boolean
   if (face === 'snarl' || face === 'fierce') h += `<path d="M${n(ex + ew * 1.15)} ${n(ey - R * 0.5)}q${n(R * 0.12)} ${n(R * 0.1)} ${n(R * 0.06)} ${n(R * 0.26)}M${n(ex + ew * 0.7)} ${n(ey - R * 0.56)}q${n(R * 0.1)} ${n(R * 0.04)} ${n(R * 0.14)} ${n(R * 0.14)}" fill="none" stroke="${C.ink}" stroke-width="${n(R * 0.055)}" stroke-linecap="round" opacity="0.8"/>`;
   if (simian) h += `<path d="M${n(R * 0.1)} ${n(-R * 0.62)}q${n(R * 0.4)} ${n(-R * 0.2)} ${n(R * 0.8)} ${n(-R * 0.05)}" fill="none" stroke="${st.skin.shade}" stroke-width="${n(R * 0.06)}" opacity="0.7"/>`;
   // ear + kundala
-  h += ear(R, sk, -R * 0.1, -R * 0.02, gold);
+  h += ear(R, sk, -R * 0.1, -R * 0.02, gold, !st.bare);
   // hair, crown, tilak
   if (st.crown === 'topknot') {
     h +=
-      `<path d="M${n(R * 0.62)} ${n(-R * 0.72)}C${n(R * 0.3)} ${n(-R * 1.25)} ${n(-R * 0.9)} ${n(-R * 1.1)} ${n(-R * 0.98)} ${n(-R * 0.1)}C${n(-R * 0.96)} ${n(R * 0.25)} ${n(-R * 0.8)} ${n(R * 0.45)} ${n(-R * 0.6)} ${n(R * 0.6)}C${n(-R * 0.6)} ${n(R * 0.2)} ${n(-R * 0.4)} ${n(-R * 0.3)} ${n(-R * 0.1)} ${n(-R * 0.42)}C${n(R * 0.15)} ${n(-R * 0.55)} ${n(R * 0.4)} ${n(-R * 0.55)} ${n(R * 0.62)} ${n(-R * 0.72)}Z" fill="${st.hair}" ${ink(R * 0.07)}/>` +
-      `<path d="M${n(-R * 0.5)} ${n(-R * 0.7)}q${n(R * 0.4)} ${n(-R * 0.25)} ${n(R * 0.85)} ${n(-R * 0.15)}" fill="none" stroke="#6A4A36" stroke-width="${n(R * 0.07)}" stroke-linecap="round"/>` +
+      `<path d="M${n(R * 0.62)} ${n(-R * 0.72)}C${n(R * 0.3)} ${n(-R * 1.25)} ${n(-R * 0.9)} ${n(-R * 1.1)} ${n(-R * 0.98)} ${n(-R * 0.1)}C${n(-R * 0.96)} ${n(R * 0.25)} ${n(-R * 0.8)} ${n(R * 0.45)} ${n(-R * 0.6)} ${n(R * 0.6)}C${n(-R * 0.6)} ${n(R * 0.2)} ${n(-R * 0.4)} ${n(-R * 0.3)} ${n(-R * 0.1)} ${n(-R * 0.42)}C${n(R * 0.15)} ${n(-R * 0.55)} ${n(R * 0.4)} ${n(-R * 0.55)} ${n(R * 0.62)} ${n(-R * 0.72)}Z" fill="${d.lgrad([[0, '#140A06'], [0.5, st.hair], [1, '#4A3020']], 0, 0, 1, 0.4)}" stroke="#120A06" stroke-width="${n(R * 0.05)}" stroke-opacity="0.8"/>` +
+      `<path d="M${n(-R * 0.5)} ${n(-R * 0.7)}q${n(R * 0.4)} ${n(-R * 0.25)} ${n(R * 0.85)} ${n(-R * 0.15)}M${n(-R * 0.7)} ${n(-R * 0.45)}q${n(R * 0.3)} ${n(-R * 0.45)} ${n(R * 0.95)} ${n(-R * 0.45)}M${n(-R * 0.85)} ${n(-R * 0.05)}q${n(R * 0.05)} ${n(-R * 0.5)} ${n(R * 0.5)} ${n(-R * 0.7)}M${n(-R * 0.75)} ${n(R * 0.3)}q${n(-R * 0.1)} ${n(-R * 0.4)} ${n(R * 0.1)} ${n(-R * 0.7)}" fill="none" stroke="#7A5A44" stroke-width="${n(R * 0.045)}" stroke-linecap="round" opacity="0.75"/>` +
+      `<path d="M${n(-R * 0.35)} ${n(-R * 0.85)}q${n(R * 0.3)} ${n(-R * 0.15)} ${n(R * 0.6)} ${n(-R * 0.1)}" fill="none" stroke="#B89478" stroke-width="${n(R * 0.035)}" stroke-linecap="round" opacity="0.6"/>` +
       // the topknot, tied with a gold band and a little flower
-      `<circle cx="${n(-R * 0.12)}" cy="${n(-R * 1.22)}" r="${n(R * 0.36)}" fill="${st.hair}" ${ink(R * 0.07)}/>` +
-      `<path d="M${n(-R * 0.4)} ${n(-R * 0.98)}Q${n(-R * 0.12)} ${n(-R * 0.86)} ${n(R * 0.16)} ${n(-R * 1.0)}" fill="none" stroke="${C.ink}" stroke-width="${n(R * 0.2)}"/><path d="M${n(-R * 0.4)} ${n(-R * 0.98)}Q${n(-R * 0.12)} ${n(-R * 0.86)} ${n(R * 0.16)} ${n(-R * 1.0)}" fill="none" stroke="${C.gold}" stroke-width="${n(R * 0.11)}"/>` +
-      `<circle cx="${n(R * 0.16)}" cy="${n(-R * 1.42)}" r="${n(R * 0.13)}" fill="${C.verm}" ${ink(R * 0.04)}/>` +
+      `<circle cx="${n(-R * 0.12)}" cy="${n(-R * 1.22)}" r="${n(R * 0.36)}" fill="${d.rgrad([[0, '#5A3E2C'], [0.5, st.hair], [1, '#120A06']], 0.38, 0.3, 0.7)}" ${ink(R * 0.05)}/>` +
+      `<path d="M${n(-R * 0.36)} ${n(-R * 1.3)}q${n(R * 0.2)} ${n(-R * 0.25)} ${n(R * 0.46)} ${n(-R * 0.12)}M${n(-R * 0.4)} ${n(-R * 1.12)}q${n(R * 0.24)} ${n(-R * 0.2)} ${n(R * 0.56)} ${n(-R * 0.04)}" fill="none" stroke="#9A7A60" stroke-width="${n(R * 0.035)}" stroke-linecap="round" opacity="0.7"/>` +
+      `<path d="M${n(-R * 0.4)} ${n(-R * 0.98)}Q${n(-R * 0.12)} ${n(-R * 0.86)} ${n(R * 0.16)} ${n(-R * 1.0)}" fill="none" stroke="${C.ink}" stroke-width="${n(R * 0.2)}"/><path d="M${n(-R * 0.4)} ${n(-R * 0.98)}Q${n(-R * 0.12)} ${n(-R * 0.86)} ${n(R * 0.16)} ${n(-R * 1.0)}" fill="none" stroke="${st.bare ? '#8A2E16' : C.gold}" stroke-width="${n(R * 0.11)}"/>` +
+      (st.bare ? '' : `<circle cx="${n(R * 0.16)}" cy="${n(-R * 1.42)}" r="${n(R * 0.13)}" fill="${C.verm}" ${ink(R * 0.04)}/>`) +
       tilak(R * 0.64, -R * 0.44, R);
+  } else if (st.crown === 'wild') {
+    const cap = `M${n(R * 0.78)} ${n(-R * 0.5)}C${n(R * 0.55)} ${n(-R * 1.1)} ${n(-R * 0.2)} ${n(-R * 1.32)} ${n(-R * 0.82)} ${n(-R * 0.95)}C${n(-R * 1.1)} ${n(-R * 0.6)} ${n(-R * 1.05)} ${n(-R * 0.05)} ${n(-R * 0.75)} ${n(R * 0.45)}C${n(-R * 0.55)} ${n(R * 0.05)} ${n(-R * 0.4)} ${n(-R * 0.42)} ${n(-R * 0.05)} ${n(-R * 0.55)}C${n(R * 0.25)} ${n(-R * 0.62)} ${n(R * 0.5)} ${n(-R * 0.5)} ${n(R * 0.78)} ${n(-R * 0.5)}Z`;
+    h +=
+      `<path d="${cap}" fill="${d.lgrad([[0, '#0E0806'], [0.55, st.hair], [1, '#4A3222']], 0, 0, 1, 0.5)}" stroke="#0A0604" stroke-width="${n(R * 0.05)}" stroke-opacity="0.8"/>` +
+      // strands swept back from the brow
+      `<path d="M${n(R * 0.6)} ${n(-R * 0.62)}C${n(R * 0.2)} ${n(-R * 1.0)} ${n(-R * 0.4)} ${n(-R * 1.05)} ${n(-R * 0.9)} ${n(-R * 0.7)}M${n(R * 0.5)} ${n(-R * 0.82)}C${n(R * 0.1)} ${n(-R * 1.15)} ${n(-R * 0.5)} ${n(-R * 1.15)} ${n(-R * 0.95)} ${n(-R * 0.45)}M${n(R * 0.2)} ${n(-R * 0.6)}C${n(-R * 0.2)} ${n(-R * 0.75)} ${n(-R * 0.55)} ${n(-R * 0.6)} ${n(-R * 0.8)} ${n(-R * 0.1)}" fill="none" stroke="#8A6A50" stroke-width="${n(R * 0.04)}" stroke-linecap="round" opacity="0.7"/>` +
+      `<path d="M${n(R * 0.3)} ${n(-R * 0.98)}C${n(-R * 0.1)} ${n(-R * 1.18)} ${n(-R * 0.5)} ${n(-R * 1.1)} ${n(-R * 0.75)} ${n(-R * 0.9)}" fill="none" stroke="#C8A888" stroke-width="${n(R * 0.03)}" stroke-linecap="round" opacity="0.55"/>` +
+      // a loose lock falling over the brow, lifted by the wind
+      `<path d="M${n(R * 0.7)} ${n(-R * 0.55)}q${n(R * 0.2)} ${n(R * 0.05)} ${n(R * 0.3)} ${n(R * 0.3)}q${n(-R * 0.12)} ${n(-R * 0.12)} ${n(-R * 0.36)} ${n(-R * 0.18)}Z" fill="${st.hair}"/>` +
+      tilak(R * 0.66, -R * 0.42, R);
   } else if (st.crown === 'mukut') {
     h += mukut(d, R, dull) + tilak(R * 0.66, -R * 0.42, R);
   } else if (st.crown === 'band' || st.crown === 'circlet') {
@@ -813,22 +859,24 @@ const paint = (d: Defs, base: Style, o: FigOpts, hn: boolean, x: Extras) => {
   const ba = armSegs(j.bs, j.be, j.bh, b.arm * 0.94, child, hero);
   out += fleshGroup(ba, handPath(j.be, j.bh, b.arm * 0.94 * hw, fist && pose === POSES.lift), backSk, sk.back, ow, { rim: null });
   if (hero) out += armLines(j.bs, j.be, j.bh, b.arm * 0.94, sk.shade);
-  out += band(mix(j.bs, j.be, 0.32), sub(j.be, j.bs), b.arm * (hero ? 1.2 : 1.05), 1.6, gold) + band(mix(j.be, j.bh, 0.9), sub(j.bh, j.be), b.arm * 0.6, 1.4, gold);
+  const orn = !st.bare;
+  if (orn) out += band(mix(j.bs, j.be, 0.32), sub(j.be, j.bs), b.arm * (hero ? 1.2 : 1.05), 1.6, gold) + band(mix(j.be, j.bh, 0.9), sub(j.bh, j.be), b.arm * 0.6, 1.4, gold);
   const bl = legSegs(j.bhip, j.bk, j.bf, b.leg * 0.95, child, hero);
   out += fleshGroup(bl, footPath(j.bk, j.bf, b.leg * 0.95 * hw, air), backSk, sk.back, ow, { rim: null });
   if (hero) out += calfLine(j.bk, j.bf, b.leg * 0.95, sk.shade);
-  out += band(mix(j.bk, j.bf, 0.93), sub(j.bf, j.bk), b.leg * 0.5, 1.6, gold);
+  if (orn) out += band(mix(j.bk, j.bf, 0.93), sub(j.bf, j.bk), b.leg * 0.5, 1.6, gold);
   out += clothSleeve(d, st, j.bhip, j.bk, b.leg * 0.95, ow, child, true);
   if (x.robe) out += robeShin(d, st, j.bk, j.bf, b.leg * 0.95, true);
 
   // torso
   out += rotT(torso(d, st, L, tw, ow, rim, hero));
+  if (child) out += rotT(`<ellipse cx="${n(tw * 0.1)}" cy="${n(-L * 0.42)}" rx="${n(tw * 0.5)}" ry="${n(L * 0.46)}" fill="${d.rgrad([[0, sk.rim, 0.5], [0.45, sk.base, 0], [1, sk.shade, 0.45]], 0.66, 0.32, 0.72)}"${soft(1.2)}/><path d="M${n(tw * 0.25)} ${n(-L * 0.2)}q${n(tw * 0.12)} ${n(L * 0.06)} ${n(tw * 0.2)} 0" fill="none" stroke="${sk.shade}" stroke-width="0.7" opacity="0.6"/>`);
   if (x.belly) out += rotT(`<ellipse cx="${n(tw * 0.18)}" cy="${n(-L * 0.36)}" rx="${n(tw * 0.55)}" ry="${n(L * 0.32)}" fill="${d.rgrad([[0, sk.rim], [0.45, sk.base], [1, sk.shade]], 0.62, 0.35, 0.7)}" stroke="${darker(sk.shade)}" stroke-width="1"/><circle cx="${n(tw * 0.3)}" cy="${n(-L * 0.3)}" r="0.9" fill="${sk.shade}"/>`);
   // front leg
   const fl = legSegs(j.fhip, j.fk, j.ff, b.leg, child, hero);
   out += fleshGroup(fl, footPath(j.fk, j.ff, b.leg * hw, air), sk, sk.base, ow, { rim });
   if (hero) out += calfLine(j.fk, j.ff, b.leg, sk.shade);
-  out += band(mix(j.fk, j.ff, 0.93), sub(j.ff, j.fk), b.leg * 0.5, 1.7, gold);
+  if (orn) out += band(mix(j.fk, j.ff, 0.93), sub(j.ff, j.fk), b.leg * 0.5, 1.7, gold);
   out += clothSleeve(d, st, j.fhip, j.fk, b.leg, ow, child, false);
   if (x.robe) out += robeShin(d, st, j.fk, j.ff, b.leg, false);
   // waist wrap + pleats over both hips
@@ -848,8 +896,8 @@ const paint = (d: Defs, base: Style, o: FigOpts, hn: boolean, x: Extras) => {
   const fa = armSegs(j.fs, j.fe, j.fh, b.arm, child, hero);
   out += fleshGroup(fa, handPath(j.fe, j.fh, b.arm * hw, fist), sk, sk.base, ow, { rim });
   if (hero) out += armLines(j.fs, j.fe, j.fh, b.arm, sk.shade);
-  if (!child) out += band(mix(j.fs, j.fe, 0.32), sub(j.fe, j.fs), b.arm * (hero ? 1.24 : 1.08), 1.8, gold) + `<circle cx="${n(mix(j.fs, j.fe, 0.32)[0])}" cy="${n(mix(j.fs, j.fe, 0.32)[1])}" r="1.4" fill="${C.verm}" ${ink(0.6)}/>`;
-  out += band(mix(j.fe, j.fh, 0.9), sub(j.fh, j.fe), b.arm * 0.62, 1.5, gold) + band(mix(j.fe, j.fh, 0.78), sub(j.fh, j.fe), b.arm * 0.66, 1.1, gold);
+  if (!child && orn) out += band(mix(j.fs, j.fe, 0.32), sub(j.fe, j.fs), b.arm * (hero ? 1.24 : 1.08), 1.8, gold) + `<circle cx="${n(mix(j.fs, j.fe, 0.32)[0])}" cy="${n(mix(j.fs, j.fe, 0.32)[1])}" r="1.4" fill="${C.verm}" ${ink(0.6)}/>`;
+  if (orn) out += band(mix(j.fe, j.fh, 0.9), sub(j.fh, j.fe), b.arm * 0.62, 1.5, gold) + band(mix(j.fe, j.fh, 0.78), sub(j.fh, j.fe), b.arm * 0.66, 1.1, gold);
   // gada resting over the shoulder sits behind the head
   const shoulderMace = o.mace && o.maceAngle !== undefined && o.maceAngle < -30 && pose !== POSES.lift;
   const burst = (grip: Pt, angle: number, size: number) => {
@@ -1073,7 +1121,7 @@ const torso = (d: Defs, st: Style, L: number, tw: number, ow: number, rim: strin
       });
       t += `<g opacity="0.95">${gl}</g>`;
     }
-  } else if (st.child) {
+  } else if (st.child && !st.bare) {
     // a child's amulet thread
     t += `<path d="M${n(-tw * 0.18)} ${n(-L * 0.98)}Q${n(tw * 0.12)} ${n(-L * 0.8)} ${n(tw * 0.38)} ${n(-L * 0.94)}" fill="none" stroke="${C.verm}" stroke-width="1"/><circle cx="${n(tw * 0.12)}" cy="${n(-L * 0.82)}" r="1.5" fill="${C.gold}" ${ink(0.6)}/>`;
   }
@@ -1091,8 +1139,11 @@ const waist = (d: Defs, st: Style, L: number, tw: number, ow: number, child: boo
   t += `<path d="M${n(tw * 0.12)} ${n(top + 2)}L${n(tw * 0.34)} ${n(L * (child ? 0.42 : 0.6))}L${n(tw * 0.18)} ${n(L * (child ? 0.48 : 0.68))}L${n(tw * 0.04)} ${n(L * (child ? 0.42 : 0.62))}Z" fill="${fill}" ${ink(ow * 0.9)}/>`;
   t += `<path d="M${n(tw * 0.18)} ${n(top + 4)}L${n(tw * 0.22)} ${n(L * (child ? 0.4 : 0.58))}M${n(tw * 0.26)} ${n(top + 4)}L${n(tw * 0.28)} ${n(L * (child ? 0.4 : 0.56))}M${n(-w0 * 0.6)} ${n(top + 3)}Q${n(-w0 * 0.2)} ${n(L * 0.06)} ${n(w0 * 0.2)} ${n(L * 0.1)}" fill="none" stroke="${darker(shadeOf(st.cloth))}" stroke-width="1.3" stroke-linecap="round" opacity="0.6"${soft(0.5)}/>`;
   // gold waistband with a knot
-  t += `<path d="M${n(-w0 - 1)} ${n(top)}Q${n(0)} ${n(top - 2.5)} ${n(w0 + 2)} ${n(top)}" fill="none" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="2.57"/><path d="M${n(-w0 - 1)} ${n(top)}Q${n(0)} ${n(top - 2.5)} ${n(w0 + 2)} ${n(top)}" fill="none" stroke="${gold}" stroke-width="2.6"/>`;
-  t += `<circle cx="${n(tw * 0.2)}" cy="${n(top)}" r="${child ? 1.8 : 2.2}" fill="${st.sash}" ${ink(0.8)}/>`;
+  t += `<path d="M${n(-w0 - 1)} ${n(top)}Q${n(0)} ${n(top - 2.5)} ${n(w0 + 2)} ${n(top)}" fill="none" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="2.57"/><path d="M${n(-w0 - 1)} ${n(top)}Q${n(0)} ${n(top - 2.5)} ${n(w0 + 2)} ${n(top)}" fill="none" stroke="${st.bare ? shadeOf(st.cloth) : gold}" stroke-width="2.6"/>`;
+  // the knot: cloth, with its ends hanging
+  t += st.bare
+    ? `<path d="M${n(tw * 0.2)} ${n(top)}l${n(-1.2)} ${n(5)}l${n(1.6)} ${n(-0.4)}l${n(0.8)} ${n(4.6)}l${n(1.2)} ${n(-0.8)}Z" fill="${shadeOf(st.cloth)}" stroke="#2A0E06" stroke-width="0.5"/><ellipse cx="${n(tw * 0.2)}" cy="${n(top)}" rx="${child ? 1.8 : 2.2}" ry="${child ? 1.4 : 1.7}" fill="${shadeOf(st.cloth)}" stroke="#2A0E06" stroke-width="0.6"/>`
+    : `<circle cx="${n(tw * 0.2)}" cy="${n(top)}" r="${child ? 1.8 : 2.2}" fill="${st.sash}" ${ink(0.8)}/>`;
   return t;
 };
 

@@ -319,7 +319,7 @@ export const skyBanks = (k: Kit, seed: number, lx: number, o: { lit: string; fil
     const h = 30 + r() * 22;
     const x = r() * 470 - 170;
     const near = Math.abs(x + w / 2 - lx) < 170 && y < 120 && y > -60;
-    out += cloud(k.d, r, x, y, w, h, { fill: near ? o.lit : o.fill, shade: o.shade, drift: 10 + r() * 10 });
+    out += cloud(k.d, r, x, y, w, h, { fill: near ? o.lit : o.fill, shade: o.shade, drift: 10 + r() * 10, light: Math.max(-1, Math.min(1, (lx - x - w / 2) / 150)) });
   }
   return out;
 };
@@ -361,10 +361,8 @@ const d23view: SceneFn = (k) => ({
   far:
     glow(k.d, 250, 100, 150, '#FFC45A', 0.35) +
     `<g transform="translate(250 112) scale(0.55) translate(-200 -186)">${lanka(k.d, 232, 186, { night: true, scale: 0.7 })}</g>` +
-    // Mount Trikuta under the city: moonlit slopes falling to the sea
-    `<path d="M40 216C120 196 170 150 196 116L204 112H298L306 118C330 150 370 196 440 216Z" fill="${k.d.lgrad([[0, '#141826'], [0.45, '#3A3E5E'], [0.6, '#5A5E82'], [1, '#1A1E30']], 0, 0, 1, 0)}"/>` +
-    `<path d="M204 112C214 150 236 180 250 216M298 112C290 150 300 190 330 216M196 116C170 160 130 190 90 210" fill="none" stroke="#0E1020" stroke-width="2" opacity="0.5" filter="${k.d.blur(1)}"/>` +
-    `<path d="M40 216C120 196 170 150 196 116L204 112H298L306 118C330 150 370 196 440 216Z" fill="${k.d.vgrad([[0, '#000000', 0], [1, '#0A1230', 0.6]], 112, 216)}"/>` +
+    // Mount Trikuta under the city: moonlit rock falling to the sea
+    cliff(k.d, 235, [[30, 218], [110, 198], [160, 160], [196, 118], [250, 110], [304, 116], [336, 156], [380, 194], [450, 218]], 260, { fill: '#2A2E48', lump: '#6A7098', size: 18 }) +
     haze(k.d, 214, 40, '#3A4A7A', 0.6),
   mid: ocean(k.d, 233, 214, { rows: 3, light: '#3A5A8A', mid: '#1A2A5A', glint: '#CFE0FF' }),
   near:

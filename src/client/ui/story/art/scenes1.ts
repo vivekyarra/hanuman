@@ -60,7 +60,7 @@ const d1leap: SceneFn = (k) => ({
 /** Day 1 post0: the bite — a close-up lunge, cheeks puffed, jaws wide; Surya alarmed */
 const lunge: Pose = { torso: 64, head: -34, fa: [-30, -60], ba: [-60, -90], fl: [-60, -96], bl: [-84, -120], tail: [-150, -30], root: 'hip' };
 const d1reach: SceneFn = (k) => ({
-  sky: sky(k.d, 'heaven', k.top, k.bot, 240) + upperStars(k) + lightRays(k.d, 312, 30, 560, 28, 0, Math.PI * 2, '#FFE9A0', 0.42),
+  sky: sky(k.d, 'heaven', k.top, k.bot, 240) + upperStars(k) + `<g filter="${k.d.blur(3)}">${lightRays(k.d, 312, 30, 560, 40, 0, Math.PI * 2, '#FFF4D0', 0.16)}</g>` + glow(k.d, 312, 30, 380, '#FFF6DC', 0.55),
   far: cloudBank(k, 238, '#F8E0A6', '#E9B65C') + haze(k.d, 230, 60, '#FFE9B0', 0.7),
   mid: glow(k.d, 312, 30, 210, '#FFF2C0', 0.7) + sun(k.d, 312, 26, 70, { mango: true, alarm: true }),
   near:
