@@ -2,11 +2,21 @@
 import { ACT1 } from './art/scenes1';
 import { ACT2 } from './art/scenes2';
 import { LATER, LATER_LINES } from './art/scenes3';
+import { MORE_LINES } from './art/scenes4';
 import { fitStage, renderScene, STAGE_H, STAGE_W, type SceneFn } from './art/stage';
 
 export type Phase = 'pre' | 'post';
 
-const PER_LINE: Record<string, SceneFn> = { ...ACT1, ...ACT2, ...LATER_LINES };
+const PER_LINE: Record<string, SceneFn> = {
+  ...ACT1,
+  ...ACT2,
+  ...LATER_LINES,
+  ...MORE_LINES,
+  // Days 8–10: the chapter paintings keep their own lines
+  '8pre1': ACT2['8']!,
+  '9pre0': ACT2['9']!,
+  '10pre1': ACT2['10']!,
+};
 
 /** the chapter's signature moment (used by result card / story map) */
 const SIGNATURE: Record<number, string> = { 1: '1pre1', 2: '2pre1', 3: '3post0', 4: '4pre1', 5: '5pre0', 6: '6pre0', 7: '7pre0' };
@@ -48,7 +58,7 @@ const camera = (f: View, v: number): View => {
 /** panel art sized for a screen (pw × ph px); `anchor` = where the stage floor sits */
 export const paintPanelFor = (day: number, phase: Phase, index: number, pw: number, ph: number, anchor = 0.72) => {
   const { fn, v, cam } = sceneFor(day, phase, index);
-  return renderScene(fn, { ...camera(fitStage(pw, ph, anchor), cam), layered: true, grainOp: 0.45, seed: seedOf(day, phase, index), v });
+  return renderScene(fn, { ...camera(fitStage(pw, ph, anchor), cam), layered: true, grainOp: 0.45, seed: seedOf(day, phase, index), v, focusAnchor: anchor });
 };
 
 /** 400×240 painted panel (no frame) */

@@ -3,7 +3,7 @@ import { altar, hut, lamp } from './arch';
 import { airavata, seal, vajra } from './beasts';
 import { anim, C, glow, n, rng } from './core';
 import { haze, impact, speedLines } from './atmos';
-import { noble, POSES, vanara } from './figures';
+import { noble, POSES, vanara, type Pose } from './figures';
 import { cliff, grass, ground, hills, lotus, mountains, tree } from './land';
 import { birds, bolt, cloud, lightRays, mist, motes, sky, sun, windCurl, stars } from './sky';
 import { upperClouds, upperStars, type Kit, type SceneFn } from './stage';
@@ -56,14 +56,18 @@ const d1leap: SceneFn = (k) => ({
   fx: motes(k.d, 8, 12, 150, 40, 380, 220),
 });
 
+/** Day 1 post0: the bite — a close-up lunge, cheeks puffed, jaws wide; Surya alarmed */
+const lunge: Pose = { torso: 64, head: -34, fa: [-30, -60], ba: [-60, -90], fl: [-60, -96], bl: [-84, -120], tail: [-150, -30], root: 'hip' };
 const d1reach: SceneFn = (k) => ({
-  sky: sky(k.d, 'heaven', k.top, k.bot, 240) + upperStars(k) + lightRays(k.d, 300, 40, 460, 22, 0, Math.PI * 2, '#FFE9A0', 0.34) + sun(k.d, 300, 40, 96, { mango: true }),
+  sky: sky(k.d, 'heaven', k.top, k.bot, 240) + upperStars(k) + lightRays(k.d, 312, 30, 560, 28, 0, Math.PI * 2, '#FFE9A0', 0.42),
   far: cloudBank(k, 238, '#F8E0A6', '#E9B65C') + haze(k.d, 230, 60, '#FFE9B0', 0.7),
+  mid: glow(k.d, 312, 30, 210, '#FFF2C0', 0.7) + sun(k.d, 312, 26, 70, { mango: true, alarm: true }),
   near:
-    glow(k.d, 170, 120, 120, '#FFF2C0', 0.5) +
-    vanara(k.d, 'child', { x: 150, y: 170, s: 2.3, pose: { ...POSES.reach, head: -10, fa: [150, 120], ba: [120, 100] }, rot: -16, face: 'bite', rim: '#FFF2B0' }) +
-    speedLines(13, 120, 190, -1, 0.6, 60, 70, 8, '#FFF6D8'),
-  fx: motes(k.d, 9, 16, 60, 20, 400, 230) + glow(k.d, 230, 90, 160, '#FFF2C0', 0.28),
+    speedLines(13, 120, 190, -1, 0.75, 110, 90, 12, '#FFF6D8') +
+    glow(k.d, 200, 110, 90, '#FFF2C0', 0.45) +
+    vanara(k.d, 'child', { x: 128, y: 178, s: 3.1, pose: lunge, rot: -22, face: 'bite', rim: '#FFF2B0' }),
+  fx: motes(k.d, 9, 16, 60, 20, 400, 230),
+  focus: [50, -50, 390, 210],
 });
 
 const d1tremble: SceneFn = (k) => ({
@@ -148,7 +152,7 @@ const d2fall: SceneFn = (k) => ({
 // ---- Day 3 ----------------------------------------------------------------
 const caveArch = (k: Kit) =>
   `<path d="M-40 ${n(k.top - 40)}H440V${n(k.bot + 40)}H-40Z M40 250 C30 120 110 40 200 36 C300 40 372 120 360 250Z" fill="${k.d.vgrad([[0, '#3A2A2A'], [1, '#1A1214']], k.top, 240)}" fill-rule="evenodd"/>` +
-  `<path d="M40 250 C30 120 110 40 200 36 C300 40 372 120 360 250" fill="none" stroke="${C.ink}" stroke-width="4"/>` +
+  `<path d="M40 250 C30 120 110 40 200 36 C300 40 372 120 360 250" fill="none" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="2.35"/>` +
   `<path d="M52 250 C44 130 118 54 200 50 C290 54 358 130 348 250" fill="none" stroke="#8A6A4A" stroke-width="2.4" opacity="0.6"/>`;
 
 const d3grieve: SceneFn = (k) => ({
@@ -163,7 +167,7 @@ const d3grieve: SceneFn = (k) => ({
 });
 
 const d3still: SceneFn = (k) => {
-  const limp = (x: number) => `<path d="M${x} 210V120" stroke="${C.ink}" stroke-width="3"/><path d="M${x} 122q4 18 0 40q-6 -4 -10 2q2 -22 10 -42z" fill="${C.verm}" stroke="${C.ink}" stroke-width="1.8"/>`;
+  const limp = (x: number) => `<path d="M${x} 210V120" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="1.8"/><path d="M${x} 122q4 18 0 40q-6 -4 -10 2q2 -22 10 -42z" fill="${C.verm}" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="1.14"/>`;
   return {
     sky: sky(k.d, 'still', k.top, k.bot, 210) + upperClouds(k, '#B8A8A0', '#8C7C7A') + sun(k.d, 300, 70, 24, { tone: 'pale', face: false, halo: 0.5 }),
     far: hills(k.d, 8, 196, 30, '#8A8060', { w: 2 }),
@@ -195,21 +199,25 @@ const d3gods: SceneFn = (k) => ({
 const treasurePot = (k: Kit, x: number, y: number, s: number) =>
   `<g transform="translate(${x} ${y}) scale(${s})">` +
   glow(k.d, 0, -14, 30, '#FFE38A', 0.7) +
-  `<path d="M-14 0Q-20 -14 -10 -22H10Q20 -14 14 0Z" fill="${C.gold}" stroke="${C.ink}" stroke-width="2"/><path d="M-11 -22h22v-4h-22z" fill="${C.verm}" stroke="${C.ink}" stroke-width="1.6"/>` +
-  `<circle cx="-5" cy="-30" r="4" fill="${C.gold}" stroke="${C.ink}" stroke-width="1.2"/><circle cx="4" cy="-31" r="3.4" fill="#E8F0FF" stroke="${C.ink}" stroke-width="1.2"/><circle cx="0" cy="-36" r="3" fill="${C.verm}" stroke="${C.ink}" stroke-width="1.2"/></g>`;
+  `<path d="M-14 0Q-20 -14 -10 -22H10Q20 -14 14 0Z" fill="${C.gold}" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="1.25"/><path d="M-11 -22h22v-4h-22z" fill="${C.verm}" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="1.03"/>` +
+  `<circle cx="-5" cy="-30" r="4" fill="${C.gold}" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="0.81"/><circle cx="4" cy="-31" r="3.4" fill="#E8F0FF" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="0.81"/><circle cx="0" cy="-36" r="3" fill="${C.verm}" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="0.81"/></g>`;
 
 const d3boons: SceneFn = (k) => ({
   sky: sky(k.d, 'heaven', k.top, k.bot, 240) + upperStars(k) + lightRays(k.d, 190, 120, 380, 20, 0, Math.PI * 2, '#FFF2C0', 0.3),
   far: seal(k.d, 80, 60, 18, 'sun') + seal(k.d, 330, 50, 18, 'lotus') + seal(k.d, 200, 18, 14, 'fire') + cloudBank(k, 250, '#F8E0A6', '#E9B65C') + haze(k.d, 240, 50, '#FFF0C8', 0.6),
   mid:
-    noble(k.d, 'indra', { x: 320, y: 226, s: 1.0, pose: 'bless', facing: -1 }) +
-    `<path d="M300 130Q250 140 222 160" fill="none" stroke="#FFF2C0" stroke-width="3" stroke-dasharray="2 7" stroke-linecap="round"/>` +
-    noble(k.d, 'kubera', { x: 92, y: 232, s: 1.08, pose: { ...POSES.archer, fa: [70, 100] } }) +
-    treasurePot(k, 46, 236, 1.1),
+    noble(k.d, 'indra', { x: 330, y: 196, s: 0.78, pose: 'bless', facing: -1 }) +
+    `<path d="M310 110Q270 120 250 140" fill="none" stroke="#FFF2C0" stroke-width="3" stroke-dasharray="2 7" stroke-linecap="round"/>`,
   near:
-    vanara(k.d, 'child', { x: 196, y: 222, s: 1.3, pose: { ...POSES.raise, fa: [120, 160] }, face: 'joy', jaw: 'marked', glow: '#FFE38A', mace: true, maceAngle: 30 }) +
-    glow(k.d, 232, 128, 40, '#FFF6D0', 0.8, anim('hl-pulse', 2)),
+    // Kubera, lord of treasure, looms large in front, bestowing the mace
+    glow(k.d, 120, 120, 110, '#FFE9A0', 0.55) +
+    noble(k.d, 'kubera', { x: 118, y: 250, s: 1.85, pose: { ...POSES.archer, fa: [78, 96], ba: [-20, 10] }, rim: '#FFF2C0' }) +
+    treasurePot(k, 52, 248, 1.6) +
+    `<path d="M180 140Q214 128 236 150" fill="none" stroke="#FFF2C0" stroke-width="3.4" stroke-dasharray="2 7" stroke-linecap="round"/>` +
+    vanara(k.d, 'child', { x: 236, y: 236, s: 1.5, pose: { ...POSES.raise, fa: [120, 160] }, face: 'joy', jaw: 'marked', glow: '#FFE38A', mace: true, maceAngle: 30 }) +
+    glow(k.d, 300, 120, 40, '#FFF6D0', 0.8, anim('hl-pulse', 2)),
   fx: motes(k.d, 5, 18, 60, 40, 340, 220),
+  focus: [20, 60, 320, 250],
 });
 
 const d3vast: SceneFn = (k) => ({
@@ -241,8 +249,8 @@ const fallingFruit = (_k: Kit, x: number, y: number) => {
   for (let i = 0; i < 6; i++) {
     const fx = x + (r() - 0.5) * 80;
     const fy = y + r() * 70;
-    out += `<path d="M${n(fx)} ${n(fy)}q5 1 4 7q-1 4 -5 2q-3 -3 1 -9z" fill="${C.turm}" stroke="${C.ink}" stroke-width="1.3" ${anim('hl-bob', 0.8 + r(), r())}/>`;
-    out += `<path d="M${n(fx + 20)} ${n(fy - 6)}q6 -4 10 2q-6 3 -10 -2z" fill="${C.leaf}" stroke="${C.ink}" stroke-width="1" transform="rotate(${n(r() * 90)} ${n(fx + 20)} ${n(fy - 6)})"/>`;
+    out += `<path d="M${n(fx)} ${n(fy)}q5 1 4 7q-1 4 -5 2q-3 -3 1 -9z" fill="${C.turm}" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="0.87" ${anim('hl-bob', 0.8 + r(), r())}/>`;
+    out += `<path d="M${n(fx + 20)} ${n(fy - 6)}q6 -4 10 2q-6 3 -10 -2z" fill="${C.leaf}" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="0.7" transform="rotate(${n(r() * 90)} ${n(fx + 20)} ${n(fy - 6)})"/>`;
   }
   return out;
 };
@@ -255,7 +263,7 @@ const d4shake: SceneFn = (k) => ({
     vanara(k.d, 'child', { jaw: 'marked', x: 190, y: 92, s: 1.0, pose: 'climb' }) +
     fallingFruit(k, 170, 120) +
     noble(k.d, 'sage', { x: 300, y: 222, s: 0.9, pose: 'meditate', facing: -1 }) +
-    `<path d="M300 140q6 -6 12 0M318 132q6 -6 12 0" fill="none" stroke="${C.ink}" stroke-width="1.6"/>`,
+    `<path d="M300 140q6 -6 12 0M318 132q6 -6 12 0" fill="none" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="1.03"/>`,
   fx: '',
 });
 
@@ -265,7 +273,7 @@ const d4tumble: SceneFn = (k) => ({
   mid: ashramGround(k) + tree(k.d, 48, 330, 212, 1.1, 'ashoka') + tree(k.d, 49, 30, 212, 0.9, 'mango'),
   near:
     vanara(k.d, 'child', { jaw: 'marked', x: 200, y: 130, s: 1.2, pose: 'fall', rot: 160 }) +
-    `<g transform="translate(150 206) rotate(-30)"><path d="M-10 0q0 -16 10 -18q10 2 10 18q-10 6 -20 0z" fill="#A0522D" stroke="${C.ink}" stroke-width="2"/><path d="M0 -18v-6" stroke="${C.ink}" stroke-width="2"/></g>` +
+    `<g transform="translate(150 206) rotate(-30)"><path d="M-10 0q0 -16 10 -18q10 2 10 18q-10 6 -20 0z" fill="#A0522D" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="1.25"/><path d="M0 -18v-6" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="1.25"/></g>` +
     `<path d="M164 196q16 -2 30 6q12 6 26 2" fill="none" stroke="#6FA3D0" stroke-width="3" stroke-linecap="round"/>` +
     fallingFruit(k, 230, 70),
   fx: '',
@@ -288,7 +296,7 @@ const d4forget: SceneFn = (k) => {
   let flies = '';
   for (let i = 0; i < 12; i++) flies += `<g ${anim('hl-twinkle', 1.5 + r() * 2, r() * 3)}>${glow(k.d, 60 + r() * 280, 120 + r() * 100, 6, '#E8FF9A', 0.9)}</g>`;
   return {
-    sky: sky(k.d, 'night', k.top, k.bot, 240) + upperStars(k) + stars(k.seed, 40, 0, 0, 400, 170) + `<path d="M120 40a24 24 0 1 0 22 30a19 19 0 1 1 -22 -30z" fill="${C.cream}" stroke="${C.ink}" stroke-width="2"/>`,
+    sky: sky(k.d, 'night', k.top, k.bot, 240) + upperStars(k) + stars(k.seed, 40, 0, 0, 400, 170) + `<path d="M120 40a24 24 0 1 0 22 30a19 19 0 1 1 -22 -30z" fill="${C.cream}" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="1.25"/>`,
     far: hills(k.d, 61, 186, 28, '#1F3A3A', { w: 2 }),
     mid: ground(212, '#1E3326', 16) + tree(k.d, 62, 220, 214, 1.3, 'banyan', { dark: true, sway: false }),
     near: vanara(k.d, 'child', { jaw: 'marked', x: 238, y: 214, s: 1.0, pose: 'lie', facing: -1, rot: 0 }) + glow(k.d, 236, 202, 14, '#FFB040', 0.6, anim('hl-breathe', 3)),

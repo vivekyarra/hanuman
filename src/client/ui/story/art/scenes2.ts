@@ -43,7 +43,7 @@ const d5climb: SceneFn = (k) => ({
   mid: cliff(k.d, 60, [[-30, 40], [60, 20], [140, 30], [200, 60], [240, 250]], k.bot + 20, { fill: '#8A6A4A', lump: '#A88A62', size: 24 }),
   near:
     vanara(k.d, 'hanuman', { dull: true, x: 200, y: 150, s: 0.95, pose: 'climb', facing: -1 }) +
-    `<g ${anim('hl-bob', 1.2)}><path d="M250 120l8 -4l6 6l-4 8l-9 -2z" fill="#A88A62" stroke="${C.ink}" stroke-width="2"/></g><path d="M270 150l6 -3l4 5l-3 5l-6 -2z" fill="#A88A62" stroke="${C.ink}" stroke-width="2"/>`,
+    `<g ${anim('hl-bob', 1.2)}><path d="M250 120l8 -4l6 6l-4 8l-9 -2z" fill="#A88A62" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="1.25"/></g><path d="M270 150l6 -3l4 5l-3 5l-6 -2z" fill="#A88A62" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="1.25"/>`,
   fx: birds(9, 3, 320, 60, 40),
 });
 
@@ -89,7 +89,7 @@ const d6disguise: SceneFn = (k) => ({
   mid: cliff(k.d, 79, [[-30, 90], [60, 84], [120, 120], [180, 170], [240, 214], [300, 250]], k.bot + 20, { fill: '#8A6A4A', lump: '#A88A62', size: 22 }),
   near:
     `<g>${vanara(k.d, 'scholar', { x: 150, y: 150, s: 1.15, pose: 'walk' })}</g>` +
-    `<path d="M176 156L184 66" stroke="${C.ink}" stroke-width="4" stroke-linecap="round"/><path d="M176 156L184 66" stroke="#8A5A32" stroke-width="2" stroke-linecap="round"/>` +
+    `<path d="M176 156L184 66" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="2.35" stroke-linecap="round"/><path d="M176 156L184 66" stroke="#8A5A32" stroke-width="2" stroke-linecap="round"/>` +
     `<path d="M132 120q-12 4 -16 16q6 -6 12 -6" fill="none" stroke="#D98A4A" stroke-width="3" stroke-linecap="round" opacity="0.8"/>`,
   fx: '',
 });
@@ -153,7 +153,7 @@ const d7seal: SceneFn = (k) => ({
   sky: sky(k.d, 'sunrise', k.top, k.bot, 230) + upperClouds(k, '#FCE2C0', '#F0B070'),
   far: cliff(k.d, 88, [[-30, 70], [80, 60], [150, 80], [170, 250]], k.bot + 20, { fill: '#7A5A4A', lump: '#94705A' }),
   mid: seal(k.d, 270, 70, 26, 'sun'),
-  near: carrying(k, 260, 226, 0.95, 'carry') + `<path d="M170 250V200L400 210V250Z" fill="#7A5A4A" stroke="${C.ink}" stroke-width="2.6"/>`,
+  near: carrying(k, 260, 226, 0.95, 'carry') + `<path d="M170 250V200L400 210V250Z" fill="#7A5A4A" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="1.58"/>`,
   fx: motes(k.d, 10, 10, 220, 40, 330, 200),
 });
 
@@ -187,7 +187,7 @@ const d8fire: SceneFn = (k) => ({
     vanara(k.d, 'hanuman', { dull: true, x: 340, y: 232, s: 0.85, pose: 'namaste', facing: -1 }) +
     (k.v % 2
       ? ''
-      : `<g>${[0, 1, 2, 3, 4].map((i) => glow(k.d, 170 + i * 15, 240, 8, '#FFE38A', 0.8) + `<circle cx="${170 + i * 15}" cy="240" r="3" fill="${C.gold}" stroke="${C.ink}" stroke-width="1.2"/>`).join('')}</g>`),
+      : `<g>${[0, 1, 2, 3, 4].map((i) => glow(k.d, 170 + i * 15, 240, 8, '#FFE38A', 0.8) + `<circle cx="${170 + i * 15}" cy="240" r="3" fill="${C.gold}" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="0.81"/>`).join('')}</g>`),
   fx: motes(k.d, 13, 14, 160, 80, 240, 210, '#FFB040'),
 });
 

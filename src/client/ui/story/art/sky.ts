@@ -107,7 +107,7 @@ export const skyBands = (top: number, bot: number, color: string, op = 0.08) => 
   return `<path d="${out}" fill="none" stroke="${color}" stroke-width="6" opacity="${op}"/>`;
 };
 
-type SunOpts = { face?: boolean; mango?: boolean; rays?: number; spin?: boolean; tone?: 'gold' | 'red' | 'pale'; halo?: number };
+type SunOpts = { face?: boolean; mango?: boolean; rays?: number; spin?: boolean; tone?: 'gold' | 'red' | 'pale'; halo?: number; alarm?: boolean };
 
 /** Pattachitra sun: flame-petal rays, beaded rings, and (optionally) a serene face. */
 export const sun = (d: Defs, cx: number, cy: number, r: number, o: SunOpts = {}) => {
@@ -155,8 +155,34 @@ export const sun = (d: Defs, cx: number, cy: number, r: number, o: SunOpts = {})
       `<path d="M${n(r * 0.32)} ${n(-r * 1.25)}q${n(r * 0.42)} ${n(-r * 0.08)} ${n(r * 0.8)} ${n(-r * 0.04)}" fill="none" stroke="${C.cream}" stroke-width="${n(r * 0.025)}" opacity="0.7"/>` +
       `<path d="M${n(r * 0.22)} ${n(-r * 1.22)}q${n(-r * 0.2)} ${n(-r * 0.45)} ${n(-r * 0.62)} ${n(-r * 0.48)}q${n(r * 0.1)} ${n(r * 0.4)} ${n(r * 0.62)} ${n(r * 0.48)}z" fill="${C.moss}" ${ink(r * 0.04)}/>`;
   }
-  if (o.face !== false) out += sunFace(r);
+  if (o.alarm) out += sunAlarm(r);
+  else if (o.face !== false) out += sunFace(r);
   return `<g transform="translate(${n(cx)} ${n(cy)})">${out}</g>`;
+};
+
+/** Surya alarmed: eyes wide, brows flung up, mouth an O, a bead of sweat */
+const sunAlarm = (r: number) => {
+  const ey = -r * 0.08;
+  const eye = (sx: number) => {
+    const x = sx * r * 0.32;
+    return (
+      `<ellipse cx="${n(x)}" cy="${n(ey)}" rx="${n(r * 0.17)}" ry="${n(r * 0.2)}" fill="${C.cream}" ${ink(r * 0.035)}/>` +
+      `<circle cx="${n(x - sx * r * 0.05)}" cy="${n(ey + r * 0.02)}" r="${n(r * 0.055)}" fill="${C.ink}"/>` +
+      `<path d="M${n(x - r * 0.2)} ${n(ey - r * 0.32 - sx * r * 0.02)}Q${n(x)} ${n(ey - r * 0.46)} ${n(x + r * 0.2)} ${n(ey - r * 0.32 + sx * r * 0.02)}" fill="none" ${ink(r * 0.045)}/>`
+    );
+  };
+  return (
+    `<g>` +
+    `<circle cx="${n(-r * 0.5)}" cy="${n(r * 0.26)}" r="${n(r * 0.15)}" fill="${C.verm}" opacity="0.35"/><circle cx="${n(r * 0.5)}" cy="${n(r * 0.26)}" r="${n(r * 0.15)}" fill="${C.verm}" opacity="0.35"/>` +
+    eye(-1) +
+    eye(1) +
+    `<path d="M0 ${n(-r * 0.66)}q${n(r * 0.06)} ${n(r * 0.12)} 0 ${n(r * 0.24)}q${n(-r * 0.06)} ${n(-r * 0.12)} 0 ${n(-r * 0.24)}z" fill="${C.verm}" ${ink(r * 0.02)}/>` +
+    `<path d="M${n(-r * 0.03)} ${n(r * 0.04)}q${n(r * 0.06)} ${n(r * 0.1)} ${n(r * 0.1)} ${n(r * 0.12)}" fill="none" ${ink(r * 0.03)}/>` +
+    `<ellipse cx="0" cy="${n(r * 0.44)}" rx="${n(r * 0.12)}" ry="${n(r * 0.16)}" fill="#6A1A12" ${ink(r * 0.035)}/>` +
+    `<path d="M${n(r * 0.62)} ${n(-r * 0.42)}q${n(r * 0.08)} ${n(r * 0.14)} 0 ${n(r * 0.2)}q${n(-r * 0.08)} ${n(-r * 0.06)} 0 ${n(-r * 0.2)}z" fill="#E8F6FF" ${ink(r * 0.02)}/>` +
+    `<path d="M${n(-r * 0.78)} ${n(-r * 0.5)}l${n(-r * 0.14)} ${n(-r * 0.1)}M${n(-r * 0.8)} ${n(-r * 0.34)}l${n(-r * 0.16)} 0M${n(r * 0.8)} ${n(-r * 0.6)}l${n(r * 0.12)} ${n(-r * 0.12)}" stroke="${C.ink}" stroke-width="${n(r * 0.03)}" stroke-linecap="round"/>` +
+    `</g>`
+  );
 };
 
 /** serene folk face — almond eyes with kohl, bow brows, tilak, small smile */
@@ -280,15 +306,18 @@ export const cloud = (d: Defs, r: RNG, x: number, y: number, w: number, h: numbe
       curls += `M${n(cx - s * 1.6)} ${n(cy + s * 0.6)}q${n(s * 0.2)} ${n(-s * 1.8)} ${n(s * 1.6)} ${n(-s * 1.6)}q${n(s * 1.3)} ${n(s * 0.3)} ${n(s * 0.6)} ${n(s * 1.3)}q${n(-s * 0.6)} ${n(s * 0.6)} ${n(-s * 0.9)} ${n(-s * 0.2)}`;
     }
   }
+  // painted volumetric cloud: soft-edged, lit from above, shadowed beneath
+  void line;
+  void curls;
   const grad = d.lgrad([
-    [0, fill],
-    [0.6, fill],
-    [1, shade],
+    [0, '#FFFFFF', 0.9],
+    [0.25, fill],
+    [0.7, shade],
+    [1, shade, 0.7],
   ]);
   const body =
-    `<path d="${p}" fill="${grad}" ${ink(o.w ?? 2.6, line)}/>` +
-    (echo ? `<path d="${echo}" fill="none" stroke="${shade}" stroke-width="2.2" stroke-linecap="round"/>` : '') +
-    (curls ? `<path d="${curls}" fill="none" ${ink(1.4, line)} opacity="0.55"/>` : '');
+    `<path d="${p}" fill="${grad}" filter="${d.blur(Math.max(0.8, h * 0.07))}" opacity="0.92"/>` +
+    (echo ? `<path d="${echo}" fill="none" stroke="#FFFFFF" stroke-width="${n(h * 0.12)}" stroke-linecap="round" opacity="0.35" filter="${d.blur(Math.max(0.8, h * 0.06))}"/>` : '');
   const drift = o.drift ?? 0;
   if (!drift) return `<g>${body}</g>`;
   return `<g ${anim(o.dir === -1 ? 'hl-driftR' : 'hl-drift', drift, r() * drift)}>${body}</g>`;

@@ -79,7 +79,7 @@ export const paintSplash = (day: number, pw: number, ph: number, lay: SplashLayo
         ? { dull: true }
         : day === 17
           ? { build: 'lean' as const, aura: true }
-          : { aura: true, mace: true, maceAngle: -34, face: 'fierce' as const, tailFire: day === 27 };
+          : { aura: true, mace: true, maceAngle: -64, face: 'fierce' as const, tailFire: day === 27 };
   s += `<g class="sp-hero">${vanara(d, kind, { x: edge - 14, y: ct - 1, s: fig, pose, ...looks })}</g>`;
   s += grain(d, 0, 0, W, H, 0.45);
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${n(H)}" preserveAspectRatio="xMidYMin slice" class="hl-art" aria-hidden="true">${d.render()}${s}</svg>`;

@@ -52,7 +52,7 @@ export const airavata = (d: Defs, x: number, y: number, s: number, o: { rider?: 
   )}" fill="${hide}" ${ink(2.8)}/>`;
   // caparison (jhool) — vermilion with gold flowers, scalloped edge and tassels
   e += `<path d="M-46 -82Q-6 -96 34 -84L38 -48Q30 -42 22 -48Q14 -40 6 -48Q-2 -40 -10 -48Q-18 -40 -26 -48Q-34 -40 -42 -48Q-48 -44 -50 -50Z" fill="${d.flowers(C.verm, C.gold, C.cream, 11)}" ${ink(2.4)}/>`;
-  e += `<path d="M-48 -54Q-6 -60 37 -54" fill="none" stroke="${C.gold}" stroke-width="3.4"/><path d="M-48 -54Q-6 -60 37 -54" fill="none" stroke="${C.ink}" stroke-width="0.8" stroke-dasharray="2 2"/>`;
+  e += `<path d="M-48 -54Q-6 -60 37 -54" fill="none" stroke="${C.gold}" stroke-width="3.4"/><path d="M-48 -54Q-6 -60 37 -54" fill="none" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="0.59" stroke-dasharray="2 2"/>`;
   e += beads([[-42, -45], [-26, -45], [-10, -45], [6, -45], [22, -45]], 16, 2.2, C.gold);
   // front legs
   e += `<path d="M-30 -36L-30 -2Q-22 3 -14 -2L-14 -36Z" fill="${hide}" ${ink(2.4)}/><path d="M26 -40L28 -2Q36 3 44 -2L42 -44Z" fill="${hide}" ${ink(2.4)}/>`;
@@ -130,7 +130,7 @@ export const surasa = (d: Defs, x: number, y: number, s: number) => {
   const scale = d.scales('#3E7D3A', '#24502A', 9, 1.2);
   const body = 'M-80 40C-60 -10 -10 0 -10 -40C-10 -80 30 -90 30 -130';
   let v = '';
-  v += `<path d="${body}" fill="none" stroke="${C.ink}" stroke-width="40" stroke-linecap="round"/><path d="${body}" fill="none" stroke="${scale}" stroke-width="34" stroke-linecap="round"/>`;
+  v += `<path d="${body}" fill="none" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="22.15" stroke-linecap="round"/><path d="${body}" fill="none" stroke="${scale}" stroke-width="34" stroke-linecap="round"/>`;
   v += `<path d="${body}" fill="none" stroke="${C.turm}" stroke-width="10" stroke-dasharray="4 6" opacity="0.85" transform="translate(6 0)"/>`;
   // hood
   v += `<path d="M30 -128C-30 -140 -40 -210 30 -232C100 -210 90 -140 30 -128Z" fill="${d.scales('#4E8E46', '#24502A', 10, 1.3)}" ${ink(3)}/>`;

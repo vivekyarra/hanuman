@@ -214,7 +214,7 @@ export const tree = (d: Defs, seed: number, x: number, y: number, s: number, kin
         if (kind === 'ashoka') {
           fr += `<g transform="translate(${n(fx)} ${n(fy)})"><circle r="${n(3.6 * s + 1)}" fill="${C.verm}" ${ink(1.2)}/><circle r="${n(1.4 * s + 0.4)}" fill="${C.turm}"/></g>`;
         } else if (kind === 'kadamba') {
-          fr += `<circle cx="${n(fx)}" cy="${n(fy)}" r="${n(4 * s + 1)}" fill="${fruitColor}" stroke="${C.ink}" stroke-width="1.2" stroke-dasharray="1.5 1.5"/>`;
+          fr += `<circle cx="${n(fx)}" cy="${n(fy)}" r="${n(4 * s + 1)}" fill="${fruitColor}" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="0.81" stroke-dasharray="1.5 1.5"/>`;
         } else {
           fr += `<path d="M${n(fx)} ${n(fy - 4 * s)}q${n(5 * s)} ${n(1 * s)} ${n(4 * s)} ${n(7 * s)}q${n(-1 * s)} ${n(4 * s)} ${n(-5 * s)} ${n(2 * s)}q${n(-3 * s)} ${n(-3 * s)} ${n(1 * s)} ${n(-9 * s)}Z" fill="${fruitColor}" ${ink(1.3)}/><path d="M${n(fx - 1 * s)} ${n(fy - 1.5 * s)}l${n(1 * s)} ${n(-1.5 * s)}" stroke="${C.cream}" stroke-width="1"/>`;
         }

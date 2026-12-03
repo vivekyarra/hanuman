@@ -104,7 +104,7 @@ export const gate = (d: Defs, x: number, y: number, s: number, open = false) =>
   `<path d="M-96 -120H96" ${ink(6)}/><path d="M-96 -120H96" stroke="${C.verm}" stroke-width="3"/>` +
   `<path d="M-60 -150Q0 -196 60 -150Z" fill="${C.gold}" ${ink(2.6)}/>` +
   `<circle cy="-162" r="10" fill="${C.verm}" ${ink(2)}/><circle cy="-162" r="4" fill="${C.turm}"/>` +
-  `<path d="M-90 -40H-50M50 -40H90M-90 -80H-56M56 -80H90" stroke="${C.ink}" stroke-width="1.6" opacity="0.6"/>` +
+  `<path d="M-90 -40H-50M50 -40H90M-90 -80H-56M56 -80H90" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="1.03" opacity="0.6"/>` +
   flag(-75, -150, 1.4, C.verm) +
   flag(75, -150, 1.4, C.verm) +
   `</g>`;
@@ -123,7 +123,7 @@ export const fort = (d: Defs, seed: number, baseY: number, h: number) => {
     m += `M-30 ${n(y)}H440`;
     for (let x = -30 + (((y / 12) | 0) % 2) * 14; x < 440; x += 28) m += `M${n(x)} ${n(y)}v-12`;
   }
-  out += `<path d="${m}" stroke="${C.ink}" stroke-width="1.2" opacity="0.45"/>`;
+  out += `<path d="${m}" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="0.81" opacity="0.45"/>`;
   // towers
   for (const tx of [40, 200, 360]) {
     const th = h + 40 + r() * 20;
