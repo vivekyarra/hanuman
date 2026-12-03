@@ -1,6 +1,5 @@
 // Juice: count-ups, marigold bursts, painted screen wipes and toasts.
 import { context, showToast } from '@devvit/web/client';
-import { petalSvg } from './art';
 import { h, sleep } from './dom';
 
 let reduced = false;
@@ -38,7 +37,8 @@ export const petalBurst = (x: number, y: number, count = 46) => {
   const H = window.innerHeight;
   let alive = 0;
   for (let i = 0; i < Math.min(count, 70); i++) {
-    const p = h('div', { class: 'petal', html: petalSvg(i) });
+    // gold sparks and the odd marigold-ember streak (no petals: the cinematic grade)
+    const p = h('div', { class: `petal ds-spark ${i % 5 === 0 ? 'ds-spark--streak' : ''}` });
     layer.append(p);
     const ang = -Math.PI / 2 + (Math.random() - 0.5) * Math.PI * 1.25;
     const v = 260 + Math.random() * 420;
@@ -106,64 +106,75 @@ const getWipe = () => {
   if (!wipeEl) {
     wipeEl = h(
       'div',
-      { class: 'wipe', 'aria-hidden': 'true' },
-      h('div', { class: 'wipe-l' }),
-      h('div', { class: 'wipe-r' }),
-      h('div', { class: 'wipe-ink' }),
+      { class: 'ds-wipe wipe', 'aria-hidden': 'true' },
+      h('div', { class: 'ds-wipe__iris' }),
+      h('div', { class: 'ds-wipe__bar ds-wipe__bar--t' }),
+      h('div', { class: 'ds-wipe__bar ds-wipe__bar--b' }),
+      h('div', { class: 'ds-wipe__flare' }),
     );
     document.body.append(wipeEl);
   }
   return wipeEl;
 };
 
-/** Cover the screen (≤180 ms), run `swap`, then reveal (≤200 ms). */
+const run = (el: Element, frames: Keyframe[], opt: KeyframeAnimationOptions) => el.animate(frames, { fill: 'forwards', ...opt }).finished.catch(() => undefined);
+
+/**
+ * Cinematic screen change. 'curtain': letterbox bars close on a gold flare,
+ * then part. 'ink': a dark iris swallows the frame. 'fade': dip to black.
+ * Covers in <=220 ms, runs `swap`, reveals in <=300 ms.
+ */
 export const transition = async (kind: Wipe, swap: () => void | Promise<void>) => {
   if (kind === 'none') {
     await swap();
     return;
   }
   const w = getWipe();
-  const l = w.children[0];
-  const r = w.children[1];
-  const ink = w.children[2];
-  if (!(l instanceof HTMLElement) || !(r instanceof HTMLElement) || !(ink instanceof HTMLElement)) {
+  const [iris, top, bot, flare] = Array.from(w.children);
+  if (!iris || !top || !bot || !flare) {
     await swap();
     return;
   }
   w.style.display = 'block';
   const k = reduced ? 'fade' : kind;
   if (k === 'curtain') {
-    const opt: KeyframeAnimationOptions = { duration: 180, easing: 'cubic-bezier(.6,0,.9,.4)', fill: 'forwards' };
+    const close: KeyframeAnimationOptions = { duration: 220, easing: 'cubic-bezier(.7,0,.84,0)' };
     await Promise.all([
-      l.animate([{ transform: 'translateX(-101%)' }, { transform: 'translateX(0)' }], opt).finished,
-      r.animate([{ transform: 'translateX(101%)' }, { transform: 'translateX(0)' }], opt).finished,
-    ]).catch(() => undefined);
+      run(top, [{ transform: 'translateY(-101%)' }, { transform: 'translateY(0)' }], close),
+      run(bot, [{ transform: 'translateY(101%)' }, { transform: 'translateY(0)' }], close),
+      run(flare, [{ opacity: 0, transform: 'scaleX(.1)' }, { opacity: 1, transform: 'scaleX(1)' }], { duration: 200, easing: 'cubic-bezier(.16,1,.3,1)', delay: 60 }),
+    ]);
+    await swap();
+    await sleep(40);
+    const open: KeyframeAnimationOptions = { duration: 300, easing: 'cubic-bezier(.16,1,.3,1)' };
+    await Promise.all([
+      run(top, [{ transform: 'translateY(0)' }, { transform: 'translateY(-101%)' }], open),
+      run(bot, [{ transform: 'translateY(0)' }, { transform: 'translateY(101%)' }], open),
+      run(flare, [{ opacity: 1, transform: 'scaleX(1)' }, { opacity: 0, transform: 'scaleX(1.4)' }], { duration: 220 }),
+    ]);
+  } else if (k === 'ink') {
+    await run(
+      iris,
+      [
+        { opacity: 1, clipPath: 'circle(0% at 50% 50%)' },
+        { opacity: 1, clipPath: 'circle(76% at 50% 50%)' },
+      ],
+      { duration: 210, easing: 'cubic-bezier(.7,0,.84,0)' },
+    );
     await swap();
     await sleep(30);
-    const out: KeyframeAnimationOptions = { duration: 200, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'forwards' };
-    await Promise.all([
-      l.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-101%)' }], out).finished,
-      r.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(101%)' }], out).finished,
-    ]).catch(() => undefined);
-  } else if (k === 'ink') {
-    await ink
-      .animate(
-        [
-          { clipPath: 'circle(0% at 50% 55%)', opacity: 1 },
-          { clipPath: 'circle(75% at 50% 55%)', opacity: 1 },
-        ],
-        { duration: 180, easing: 'cubic-bezier(.6,0,.8,.5)', fill: 'forwards' },
-      )
-      .finished.catch(() => undefined);
-    await swap();
-    await sleep(20);
-    await ink
-      .animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: 'ease-out', fill: 'forwards' })
-      .finished.catch(() => undefined);
+    await run(
+      iris,
+      [
+        { opacity: 1, clipPath: 'circle(76% at 50% 50%)' },
+        { opacity: 0, clipPath: 'circle(76% at 50% 50%)' },
+      ],
+      { duration: 260, easing: 'ease-out' },
+    );
   } else {
-    await ink.animate([{ opacity: 0, clipPath: 'none' }, { opacity: 1, clipPath: 'none' }], { duration: 110, fill: 'forwards' }).finished.catch(() => undefined);
+    await run(iris, [{ opacity: 0, clipPath: 'none' }, { opacity: 1, clipPath: 'none' }], { duration: 120 });
     await swap();
-    await ink.animate([{ opacity: 1, clipPath: 'none' }, { opacity: 0, clipPath: 'none' }], { duration: 140, fill: 'forwards' }).finished.catch(() => undefined);
+    await run(iris, [{ opacity: 1, clipPath: 'none' }, { opacity: 0, clipPath: 'none' }], { duration: 160 });
   }
   w.style.display = 'none';
 };
@@ -188,23 +199,32 @@ export const toast = (text: string) => {
       /* fall through */
     }
   }
-  const el = h('div', { class: 'toast', role: 'status' }, text);
-  document.body.append(el);
+  let host = document.querySelector('.ds-toast-host');
+  if (!host) {
+    host = h('div', { class: 'ds-toast-host', role: 'status', 'aria-live': 'polite' });
+    document.body.append(host);
+  }
+  const bad = /could not|can't|cannot|fail|try again|log in|needs a connection/i.test(text);
+  const el = h('div', { class: `ds-toast toast ${bad ? 'ds-toast--error' : ''}` }, h('span', { html: bad ? TOAST_BAD : TOAST_OK, style: 'display:inline-flex' }), h('span', null, text));
+  host.append(el);
   void el
     .animate(
       [
-        { transform: 'translate(-50%, 20px)', opacity: 0 },
-        { transform: 'translate(-50%, 0)', opacity: 1, offset: 0.1 },
-        { transform: 'translate(-50%, 0)', opacity: 1, offset: 0.88 },
-        { transform: 'translate(-50%, 10px)', opacity: 0 },
+        { transform: 'translateY(16px) scale(.98)', opacity: 0 },
+        { transform: 'translateY(0) scale(1)', opacity: 1, offset: 0.08 },
+        { transform: 'translateY(0) scale(1)', opacity: 1, offset: 0.9 },
+        { transform: 'translateY(6px)', opacity: 0 },
       ],
-      { duration: 2800, easing: 'ease-out', fill: 'forwards' },
+      { duration: 3000, easing: 'cubic-bezier(.16,1,.3,1)', fill: 'forwards' },
     )
     .finished.then(
       () => el.remove(),
       () => el.remove(),
     );
 };
+
+const TOAST_OK = "<svg viewBox='0 0 24 24' width='18' height='18' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linejoin='round' aria-hidden='true'><path d='M12 3c.6 4.6 2.4 6.4 7 7-4.6.6-6.4 2.4-7 7-.6-4.6-2.4-6.4-7-7 4.6-.6 6.4-2.4 7-7z'/></svg>";
+const TOAST_BAD = "<svg viewBox='0 0 24 24' width='18' height='18' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='round' aria-hidden='true'><circle cx='12' cy='12' r='8.5'/><path d='M12 7.5v5.5M12 16.5v.5'/></svg>";
 
 /** Springy press feedback for any painted button. */
 export const press = (el: HTMLElement) => {

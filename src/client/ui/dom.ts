@@ -4,9 +4,9 @@
 type Child = Node | string | number | null | undefined | false;
 type Handler = (e: Event) => void;
 export type Attrs = {
-  class?: string;
-  html?: string;
-  style?: string;
+  class?: string | undefined;
+  html?: string | undefined;
+  style?: string | undefined;
   on?: Record<string, Handler>;
   [k: string]: unknown;
 };
