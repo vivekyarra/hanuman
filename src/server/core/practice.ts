@@ -2,8 +2,8 @@
 // re-simulates the run, but it only keeps a personal best per chapter — it
 // never touches the daily leaderboard, the Jai meter, the fall map or the streak.
 import { medalFor } from '../../shared/story';
-import type { Medal } from '../../shared/api';
-import type { Deps, Fail } from './types';
+import type { MyBest, PracticeBestsResponse, PracticeOk, PracticeResponse } from '../../shared/api';
+import type { Deps } from './types';
 import { fail } from './types';
 import { scoreOf } from './board';
 import { K, builtDays, hnum, levelFor } from './util';
@@ -11,22 +11,8 @@ import { parseSubmit, verifyRun } from './validate';
 
 export const practiceKey = (uid: string, day: number) => `user:${uid}:practice:${day}`;
 
-export type PracticeBest = { ms: number; falls: number; motes: number; medal: Medal };
-
-export type PracticeOk = {
-  ok: true;
-  practice: true;
-  day: number;
-  ms: number;
-  falls: number;
-  motes: number;
-  medal: Medal;
-  newBest: boolean;
-  /** personal best on this chapter, practice and official runs together */
-  bestMs: number;
-};
-export type PracticeResponse = PracticeOk | Fail;
-export type PracticeBestsResponse = { ok: true; bests: Record<number, PracticeBest> };
+export type PracticeBest = MyBest;
+export type { PracticeBestsResponse, PracticeOk, PracticeResponse };
 
 /** a submit body that asks for practice */
 export const isPracticeBody = (body: unknown): boolean =>

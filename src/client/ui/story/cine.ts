@@ -1,26 +1,28 @@
 // Cinematic video beats: when a chapter's beat has a motion video
 // (public/cine/dayNN_{pre|post}.mp4, narration + music baked in), the story
-// player shows it full-screen with timed subtitles instead of the painted
-// panels. Anything that goes wrong falls back to the panels.
+// player shows it full-screen with timed subtitles. Anything that goes wrong
+// (or reduced motion / data saver) falls back to the photo panels: the same
+// film's keyframe stills with a gentle Ken Burns drift.
 import './cine.css';
 import { chapter } from '../../../shared/story';
+import { CINE_CUES, STILLS } from './cine-data';
+
+const beat = (day: number, phase: 'pre' | 'post') => `day${String(day).padStart(2, '0')}_${phase}`;
 
 /** Videos that actually ship in public/cine/ (unlisted beats are never requested). */
-export const CINE_FILES: ReadonlySet<string> = new Set<string>(['day19_pre.mp4']);
+export const CINE_FILES: ReadonlySet<string> = new Set<string>(Object.keys(CINE_CUES).map((k) => `${k}.mp4`));
 
-/** Subtitle cues per video: [seconds, line]. A line stays until the next cue. */
-export const CINE_CUES: Readonly<Record<string, readonly (readonly [number, string])[]>> = {
-  day19_pre: [
-    [0.3, 'On the mountain, he remembers who he is.'],
-    [4.2, 'He grows vast as a mountain.'],
-    [9.2, 'He crouches, and leaps.'],
-  ],
+export { CINE_CUES };
+
+/** the beat's keyframe stills (photo panels), in film order; empty when it has none */
+export const stillsFor = (day: number, phase: 'pre' | 'post'): string[] => {
+  const name = beat(day, phase);
+  const n = STILLS[name] ?? 0;
+  return Array.from({ length: n }, (_, k) => `/cine/stills/${name}_${k}.jpg`);
 };
 
 export type CineOpts = { day: number; phase: 'pre' | 'post'; lines: string[]; muted: boolean };
 export type CineAsset = { video: string; poster: string; cues: readonly (readonly [number, string])[] };
-
-const beat = (day: number, phase: 'pre' | 'post') => `day${String(day).padStart(2, '0')}_${phase}`;
 
 /** the chapter beat's video, or null when it has none */
 export const cineFor = (day: number, phase: 'pre' | 'post'): CineAsset | null => {

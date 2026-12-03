@@ -1,8 +1,10 @@
-// Painted story panels (spec §4.0 #1–#2): a full-screen overlay that plays
-// a chapter's pre/post lines over Pattachitra scenes, with Ken-Burns drift,
-// parallax, ink-wash transitions, optional narrator voice, tap / auto-advance
-// and an always-visible Skip.
-import { cineAllowed, cineFor, playCine } from './cine';
+// Story panels (spec §4.0 #1–#2): the fallback when a beat's film cannot play
+// (reduced motion, data saver, a failed load). A full-screen overlay plays the
+// chapter's pre/post lines over the film's photoreal keyframe stills with a
+// Ken Burns drift and crossfades, optional narrator voice, tap / auto-advance
+// and an always-visible Skip. The painted Pattachitra scenes remain only as a
+// last resort for a beat that ships no stills.
+import { cineAllowed, cineFor, playCine, stillsFor } from './cine';
 import { voiceFile } from './voice';
 import '../tokens.css';
 import './story.css';
@@ -74,8 +76,23 @@ function playPanels(root: HTMLElement, opts: StoryOpts): Promise<void> {
 
   return new Promise<void>((resolve) => {
     const reduced = opts.reducedMotion;
+    const photos = stillsFor(opts.day, opts.phase);
+    const recapPhotos = opts.recap ? stillsFor(Math.max(1, opts.day - 1), 'post') : [];
+    const photo = photos.length > 0;
+    const lineCount = Math.max(1, opts.lines.length);
+    // the still for an item: lines map across the beat's stills in film order
+    const photoFor = (it: Item): string | undefined =>
+      it.kind === 'recap'
+        ? (recapPhotos[recapPhotos.length - 1] ?? photos[0])
+        : photos[Math.min(photos.length - 1, Math.floor((it.index * photos.length) / lineCount))];
+    // warm the cache so each crossfade lands on a decoded frame
+    for (const src of [...recapPhotos.slice(-1), ...photos]) {
+      const im = new Image();
+      im.decoding = 'async';
+      im.src = src;
+    }
     if (getComputedStyle(root).position === 'static') root.style.position = 'relative';
-    const ov = el('div', `hs-story${reduced ? ' hs-reduced hl-still' : ''}`, root);
+    const ov = el('div', `hs-story${photo ? ' hs-photos' : ''}${reduced ? ' hs-reduced hl-still' : ''}`, root);
     ov.setAttribute('role', 'dialog');
     ov.setAttribute('aria-label', 'Story');
     ov.style.setProperty('--hs-border', borderStripUri(12));
@@ -200,7 +217,17 @@ function playPanels(root: HTMLElement, opts: StoryOpts): Promise<void> {
       cur = i;
       shownAt = Date.now();
       const scene = el('div', `hs-scene kb${i % 3}${it.kind === 'recap' ? ' hs-sepia' : ''}`);
-      scene.innerHTML = paint(it);
+      const src = photo ? photoFor(it) : undefined;
+      if (src) {
+        const img = el('img', 'hs-photo', scene);
+        img.alt = '';
+        img.decoding = 'async';
+        img.draggable = false;
+        img.src = src;
+        scene.style.setProperty('--hs-src', `url("${src}")`);
+      } else {
+        scene.innerHTML = paint(it);
+      }
       const want = Number(scene.querySelector('svg')?.getAttribute('data-hold'));
       holdMs = !reduced && want > AUTO_MS ? Math.min(12000, want) : AUTO_MS;
       const prev = Array.from(stage.children);
@@ -222,7 +249,8 @@ function playPanels(root: HTMLElement, opts: StoryOpts): Promise<void> {
     };
 
     const washTo = (i: number) => {
-      if (reduced) return show(i);
+      // photos crossfade (hs-enter); the ink wash belongs to the painted scenes
+      if (reduced || photo) return show(i);
       wash.innerHTML = inkBlot(i * 7 + opts.day);
       wash.classList.remove('go');
       void wash.offsetWidth;

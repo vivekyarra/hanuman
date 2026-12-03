@@ -182,11 +182,75 @@
 .hs-hint.show { opacity: 1; animation: hs-hint 1.6s ease-in-out infinite; }
 @keyframes hs-hint { 50% { opacity: 0.45; } }
 
-.hs-reduced .hs-scene > svg, .hs-reduced .hs-scene .hl-L, .hs-reduced .hs-line.hs-reveal, .hs-reduced .hs-hint.show { animation: none; }
+.hs-reduced .hs-scene > svg, .hs-reduced .hs-scene > .hs-photo, .hs-reduced .hs-scene .hl-L, .hs-reduced .hs-line.hs-reveal, .hs-reduced .hs-hint.show { animation: none; }
 .hs-reduced .hs-scene.hs-enter { animation: hs-fade 0.3s ease both; }
 @media (prefers-reduced-motion: reduce) {
-  .hs-scene > svg, .hs-scene .hl-L, .hs-line.hs-reveal { animation: none !important; }
+  .hs-scene > svg, .hs-scene > .hs-photo, .hs-scene .hl-L, .hs-line.hs-reveal { animation: none !important; }
 }
 @media (min-aspect-ratio: 4/3) {
   .hs-strip { width: min(78%, 720px); }
 }
+
+/* Photo panels: the film's keyframe stills, Ken Burns drift, film subtitles. */
+.hs-story.hs-photos { background: #05070d; }
+.hs-scene > .hs-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform-origin: 50% 45%;
+  will-change: transform;
+  user-select: none;
+  -webkit-user-drag: none;
+  animation: hs-pkb0 10s ease-out both;
+}
+.hs-scene.kb1 > .hs-photo { transform-origin: 35% 40%; animation-name: hs-pkb1; }
+.hs-scene.kb2 > .hs-photo { transform-origin: 65% 55%; animation-name: hs-pkb2; }
+@keyframes hs-pkb0 { from { transform: scale(1.02); } to { transform: scale(1.14) translate(0, -1.2%); } }
+@keyframes hs-pkb1 { from { transform: scale(1.14) translate(1.2%, 0); } to { transform: scale(1.03); } }
+@keyframes hs-pkb2 { from { transform: scale(1.06) translate(-1.6%, 0); } to { transform: scale(1.12) translate(1.6%, -0.6%); } }
+.hs-scene.hs-sepia > .hs-photo { filter: sepia(0.35) saturate(0.8) brightness(0.85); }
+.hs-photos .hs-scene.hs-enter { animation-duration: 0.9s; }
+/* wider than the stills (tablet, desktop): whole frame over a blurred copy */
+@media (min-aspect-ratio: 3/4) {
+  .hs-scene > .hs-photo { object-fit: contain; }
+  .hs-photos .hs-scene::before {
+    content: '';
+    position: absolute;
+    inset: -40px;
+    background: var(--hs-src) center / cover no-repeat;
+    filter: blur(26px) brightness(0.55) saturate(1.15);
+    transform: scale(1.1);
+  }
+}
+.hs-photos .hs-stage::after {
+  background:
+    linear-gradient(to bottom, rgba(5, 7, 13, 0.5), transparent 18%),
+    linear-gradient(to bottom, rgba(5, 7, 13, 0) 55%, rgba(5, 7, 13, 0.6) 78%, rgba(5, 7, 13, 0.85));
+}
+.hs-photos .hs-strip {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  padding: 0 8px calc(9vh - 14px);
+  width: min(90%, 720px);
+}
+.hs-photos .hs-strip::before, .hs-photos .hs-strip::after { display: none; }
+.hs-photos .hs-line {
+  font-family: var(--font-display, 'Rozha One', Georgia, serif);
+  font-size: clamp(24px, 6.4vw, 40px);
+  line-height: 1.18;
+  color: #fff6e4;
+  text-shadow: 0 2px 3px rgba(0, 0, 0, 0.85), 0 0 22px rgba(0, 0, 0, 0.75);
+}
+.hs-photos .hs-line.hs-recap { color: #e9dcc4; }
+.hs-photos .hs-line.hs-reveal { animation-name: hs-rise; }
+@keyframes hs-rise {
+  from { opacity: 0; transform: translateY(10px); filter: blur(4px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+.hs-photos .hs-dot { border-color: rgba(255, 246, 228, 0.8); }
+.hs-photos .hs-dot.on { background: #fff6e4; }
+.hs-photos .hs-hint { color: rgba(255, 246, 228, 0.75); }
+.hs-photos .hs-label { color: #f3e3c3; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9); }

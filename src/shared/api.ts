@@ -138,3 +138,20 @@ export type ClimbMsg =
   | { t: 'hb'; invader: string };
 
 export const climbChannel = (climbId: string) => `climb_${climbId}`;
+
+/** Practice / replay of any chapter: verified by the server, personal best only (no daily boards). */
+export type PracticeRequest = SubmitRequest & { practice: true };
+export type PracticeOk = {
+  ok: true;
+  practice: true;
+  day: number;
+  ms: number;
+  falls: number;
+  motes: number;
+  medal: Medal;
+  newBest: boolean;
+  /** personal best on this chapter, practice and official runs together */
+  bestMs: number;
+};
+export type PracticeResponse = PracticeOk | { ok: false; reason: string };
+export type PracticeBestsResponse = { ok: true; bests: Record<number, MyBest> };

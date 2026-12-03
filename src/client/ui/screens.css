@@ -2093,3 +2093,7 @@
   justify-content: center;
   padding-top: 8px;
 }
+
+/* chapter card art: the film's photo poster over the painted fallback */
+.ch-pic { position: relative; width: 100%; height: 100%; overflow: hidden; }
+.ch-pic > .ch-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30%; }
