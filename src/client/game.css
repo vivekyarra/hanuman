@@ -790,6 +790,27 @@ button {
   flex: 1 1 auto;
   max-width: 230px;
 }
+/* long role names ("Become Storm Crows") wrap to two lines instead of clipping */
+.start-row .btn.become .btn-label {
+  white-space: normal;
+  line-height: 1.1;
+  font-size: 14px;
+  text-align: left;
+}
+@media (max-width: 360px) {
+  .start-row .btn,
+  .start-row .btn.become {
+    flex: 1 1 0;
+    padding: 0 8px;
+    justify-content: center;
+  }
+  .start-row .btn .btn-ico {
+    display: none;
+  }
+  .start-row .btn.become .btn-label {
+    text-align: center;
+  }
+}
 .chap-date {
   display: none;
   margin: -2px 0 0;

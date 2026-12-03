@@ -49,6 +49,28 @@ export const subscribeClimb = (climbId: string, onMsg: (m: ClimbMsg) => void): C
   const channel = climbChannel(climbId);
   let open = false;
   let closed = false;
+  // local dev harness (tools/dev-server.ts): its fake realtime is bridged over SSE
+  if (location.hostname === 'localhost' && typeof EventSource !== 'undefined') {
+    const es = new EventSource(`/dev/rt?channel=${encodeURIComponent(channel)}`);
+    es.onopen = () => (open = true);
+    es.onerror = () => (open = false);
+    es.onmessage = (e: MessageEvent<string>) => {
+      if (closed) return;
+      try {
+        const m = parseClimbMsg(JSON.parse(e.data) as JsonValue);
+        if (m) onMsg(m);
+      } catch {
+        /* ignore */
+      }
+    };
+    return {
+      close() {
+        closed = true;
+        es.close();
+      },
+      connected: () => open,
+    };
+  }
   try {
     connectRealtime<JsonValue>({
       channel,
