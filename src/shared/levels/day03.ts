@@ -1,3 +1,4 @@
+import { journey } from './journey';
 import type { Level, Tile } from '../types';
 
 // DAY 3 — Gifts of the Gods. Wind level; the Shakti bar starts EMPTY and each
@@ -124,7 +125,7 @@ const t: Tile[] = [
   { k: 'goal', x: 2.5, y: 105.4, w: 4.0, h: 3.0 },
 ];
 
-export const day03: Level = {
+const climb03: Level = {
   day: 3,
   title: 'Gifts of the Gods',
   width: 9,
@@ -142,3 +143,10 @@ export const day03: Level = {
   ],
   post: ['Every god gives a boon.', 'The child can grow as vast as a mountain, or small as a seed.'],
 };
+
+// the journey: up to the gods, down again with their gifts, home across the clouds
+export const day03 = journey(climb03, [
+  'climb',
+  { k: 'dive', depth: 28, seed: 303, d: 0.2, haz: 'lightning', hints: true },
+  { k: 'run', len: 45, seed: 304, d: 0.3, ground: 'cloud' },
+]);

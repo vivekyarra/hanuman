@@ -1,3 +1,4 @@
+import { journey } from './journey';
 import type { Level, Tile } from '../types';
 
 // DAY 16 — The Vulture's Word. Sampati, wings burnt, waits on the cliff top. Hope returns.
@@ -87,7 +88,7 @@ const t: Tile[] = [
   { k: 'goal', x: 2.5, y: 97.4, w: 4, h: 3 },
 ];
 
-export const day16: Level = {
+const climb16: Level = {
   day: 16,
   title: 'The Vulture\'s Word',
   width: 9,
@@ -108,3 +109,10 @@ export const day16: Level = {
     'Hope returns to the vanaras.',
   ],
 };
+
+// the journey: over the windy ridge, up to the vulture, onward
+export const day16 = journey(climb16, [
+  { k: 'run', len: 70, seed: 1616, d: 0.45, ground: 'cloud' },
+  'climb',
+  { k: 'run', len: 35, seed: 1617, d: 0.5, ground: 'cloud' },
+]);

@@ -1,3 +1,4 @@
+import { journey } from './journey';
 import type { Level, Tile } from '../types';
 
 // DAY 13 — Swayamprabha's Cave. An enchanted golden cave, dark but for a small circle of light.
@@ -96,7 +97,7 @@ const t: Tile[] = [
   { k: 'goal', x: 2.5, y: 99.8, w: 4, h: 3 },
 ];
 
-export const day13: Level = {
+const climb13: Level = {
   day: 13,
   title: 'Swayamprabha\'s Cave',
   width: 9,
@@ -118,3 +119,10 @@ export const day13: Level = {
     'When they open them, the sea breaks before their feet.',
   ],
 };
+
+// the journey: into the dark cave, then up and out
+export const day13 = journey(climb13, [
+  { k: 'run', len: 45, seed: 1313, d: 0.4 },
+  { k: 'dive', depth: 28, seed: 1314, d: 0.35, haz: 'spike' },
+  'climb',
+]);

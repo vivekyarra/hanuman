@@ -3,7 +3,7 @@
 import * as Phaser from 'phaser';
 import { audio } from '../audio/synth';
 import type { InvadeController, InvadeHooks, InvadeStart } from '../bridge';
-import { compile, HUMAN_STRIKE, initState, VIEW_W, type Compiled, type SimState } from '../../shared/sim/engine';
+import { compile, HUMAN_STRIKE, initState, segAt, VIEW_W, type Compiled, type SimState } from '../../shared/sim/engine';
 import { Backdrop } from '../render/backdrop';
 import { Chrome } from '../render/chrome';
 import { Particles } from '../render/fx';
@@ -153,7 +153,10 @@ export class InvadeScene extends Phaser.Scene {
     if (ses.ended) return;
     if (p.y < 66 * u) return;
     const w = this.st.toWorld(p.x, p.y);
-    if (w.x < 0 || w.x > VIEW_W) return;
+    // the strike is a lane across the view (journeys: from the view's left edge, which is the climber's)
+    const left = this.st.cx - VIEW_W / 2;
+    const lane = w.x - left;
+    if (lane < 0 || lane > VIEW_W) return;
     const active = this.session.s.strikes.length;
     if (this.cool > 0 || active >= 2) {
       this.nope();
@@ -161,7 +164,7 @@ export class InvadeScene extends Phaser.Scene {
     }
     let ok: boolean;
     try {
-      ok = ses.hooks.onStrike(w.x);
+      ok = ses.hooks.onStrike(Math.round(lane * 100) / 100);
     } catch {
       ok = false;
     }
@@ -171,9 +174,14 @@ export class InvadeScene extends Phaser.Scene {
     }
     this.cool = COOLDOWN;
     const hw = HUMAN_STRIKE.width / 2;
-    const cx = Math.max(hw, Math.min(VIEW_W - hw, w.x));
+    // the same clamp as the sim: inside the stretch the climber is on (a run: a burst along the ground)
+    const g = ses.c.legacy ? null : segAt(ses.c, ses.s.x, ses.s.y);
+    const lo = g ? g.x0 : 0;
+    const hi = g ? g.x1 : VIEW_W;
+    const cx = Math.max(lo + hw, Math.min(hi - hw, w.x));
     const tick = this.tickNow();
-    ses.s.strikes.push({ x0: cx - hw, x1: cx + hw, start: Math.floor(tick), telegraph: HUMAN_STRIKE.telegraph, dur: HUMAN_STRIKE.dur, human: true, src: -1 });
+    const band = g && g.k === 'run' ? { y0: ses.s.y - 2, y1: ses.s.y + 1.1 } : {};
+    ses.s.strikes.push({ x0: cx - hw, x1: cx + hw, start: Math.floor(tick), telegraph: HUMAN_STRIKE.telegraph, dur: HUMAN_STRIKE.dur, human: true, src: -1, ...band });
     try {
       audio.unlock();
       audio.play('strikeWarn');
@@ -231,8 +239,14 @@ export class InvadeScene extends Phaser.Scene {
         this.bd.lightning(1);
       }
     }
-    // camera follows the climber
+    // camera follows the climber (journeys: sideways too, as his own view does)
     this.st.cy = this.disp.y + 3;
+    if (!ses.c.legacy) {
+      const g = segAt(ses.c, this.disp.x, this.disp.y);
+      const hiX = Math.max(g.x0, g.x1 - VIEW_W);
+      const tx = g.k === 'run' ? Math.max(g.x0, Math.min(hiX, this.disp.x - VIEW_W * 0.3)) : g.x0;
+      this.st.cx += (tx + VIEW_W / 2 - this.st.cx) * Math.min(1, dt * 6);
+    }
     if (this.shake > 0.2) {
       this.st.shakeX = (Math.random() - 0.5) * 2 * this.shake;
       this.st.shakeY = (Math.random() - 0.5) * 2 * this.shake;

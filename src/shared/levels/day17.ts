@@ -1,3 +1,4 @@
+import { journey } from './journey';
 import type { Level, Tile } from '../types';
 
 // DAY 17 — Who Can Leap the Ocean? Each vanara names his leap; Hanuman is silent.
@@ -88,7 +89,7 @@ const t: Tile[] = [
   { k: 'goal', x: 2.5, y: 90.6, w: 4, h: 3 },
 ];
 
-export const day17: Level = {
+const climb17: Level = {
   day: 17,
   title: 'Who Can Leap the Ocean?',
   width: 9,
@@ -109,3 +110,9 @@ export const day17: Level = {
     'The waves go on forever.',
   ],
 };
+
+// the journey: along the shore to the sea's edge, then up
+export const day17 = journey(climb17, [
+  { k: 'run', len: 85, seed: 1717, d: 0.5 },
+  'climb',
+]);

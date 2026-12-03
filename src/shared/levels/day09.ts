@@ -1,3 +1,4 @@
+import { journey } from './journey';
 import type { Level, Tile } from '../types';
 
 // DAY 9 — Vali's Fortress. Kishkindha's walls: patrolling guards, a timing level.
@@ -87,7 +88,7 @@ const t: Tile[] = [
   { k: 'goal', x: 2.5, y: 86, w: 4, h: 3 },
 ];
 
-export const day09: Level = {
+const climb09: Level = {
   day: 9,
   title: 'Vali\'s Fortress',
   width: 9,
@@ -108,3 +109,9 @@ export const day09: Level = {
     'Kishkindha is open. The throne passes to its rightful king.',
   ],
 };
+
+// the journey: the road to Kishkindha, then Vali's walls
+export const day09 = journey(climb09, [
+  { k: 'run', len: 95, seed: 909, d: 0.45, haz: 'spike' },
+  'climb',
+]);

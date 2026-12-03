@@ -91,7 +91,7 @@ test('presence, subscribe, share', async () => {
   const c = w.reddit.comments.find((x) => x.runAs === 'USER');
   assert.ok(c);
   // built from the verified result, not the client's numbers
-  assert.equal(c.text, '🐒 Day 1 · The Fruit in the Sky — 0:24.33 🥇 · 0 falls · 9 motes · #HanumanLeap');
+  assert.equal(c.text, '🐒 Day 1 · The Fruit in the Sky — 0:43.20 🥇 · 0 falls · 15 motes · #HanumanLeap');
   assert.equal(c.postId, 't3_post1');
   w.reddit.failComments = true;
   const failed = await call('POST', '/share', 'u1', shareBody);

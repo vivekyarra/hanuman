@@ -1,4 +1,6 @@
+import { journey } from './journey';
 import type { Level, Tile } from '../types';
+import { withArenas } from './arena';
 
 // DAY 19 — The Leap. Soaring flight: great upward currents, long chained leaps across the ocean.
 
@@ -48,7 +50,6 @@ const t: Tile[] = [
   { k: 'mote', x: 7, y: 61.5 },
   { k: 'enemy', x: 4.5, y: 62, type: 'bird', path: [8, 1], period: 260, phase: 80 },
   { k: 'plat', x: 4.2, y: 61.4, w: 3, type: 'cloud' },
-  { k: 'enemy', x: 5.7, y: 61.4, type: 'rakshasa', hp: 1 },
   { k: 'mote', x: 5.6, y: 62.4 },
   { k: 'plat', x: 0.6, y: 63.8, w: 3, type: 'cloud' },
   { k: 'plat', x: 4.6, y: 66.2, w: 3, type: 'moving', move: { dx: 2.4, dy: 0, period: 220 } },
@@ -75,7 +76,7 @@ const t: Tile[] = [
   { k: 'wind', x: 0, y: 104, w: 9, h: 9, fx: 0, fy: 13 },
   { k: 'wind', x: 0, y: 117, w: 9, h: 9, fx: 0, fy: 13 },
   { k: 'plat', x: 4.8, y: 109.2, w: 3.2, type: 'cloud' },
-  { k: 'enemy', x: 6.4, y: 109.2, type: 'rakshasa', path: [5.6, 7.2], period: 260, hp: 1 },
+  { k: 'shrine', x: 6.4, y: 109.2 },
   { k: 'mote', x: 2.4, y: 110.2 },
   { k: 'enemy', x: 4.5, y: 112, type: 'bird', path: [1, 8], period: 240, phase: 40 },
   { k: 'plat', x: 1, y: 113.6, w: 3, type: 'moving', move: { dx: 2.4, dy: 0, period: 210 } },
@@ -98,7 +99,7 @@ const t: Tile[] = [
   { k: 'goal', x: 2, y: 132, w: 4, h: 3 },
 ];
 
-export const day19: Level = {
+const base: Level = {
   day: 19,
   title: 'The Leap',
   width: 9,
@@ -114,3 +115,22 @@ export const day19: Level = {
   pre: ['On Mount Mahendra, Hanuman grows vast as a mountain.', 'Jambavan\'s words ring in his heart: remember who you are.', 'He crouches, and leaps.'],
   post: ['Like an arrow loosed by Rama, he streaks across the sea.', 'Far below, something golden stirs in the waves.'],
 };
+
+// every fight is on open ground: climb, fight, walk out to the right, climb on
+const climb19 = withArenas(base, [
+  { ledge: 61.4, foes: [
+    { k: 'enemy', x: 6.8, y: 0, type: 'rakshasa', hp: 2, atk: 'throw' },
+    { k: 'enemy', x: 2, y: 0, type: 'rakshasa', hp: 2 },
+  ] },
+  { ledge: 113.6, foes: [
+    { k: 'enemy', x: 6.6, y: 0, type: 'rakshasa', hp: 2, atk: 'charge' },
+    { k: 'enemy', x: 2.4, y: 0, type: 'rakshasa', hp: 3 },
+  ] },
+]);
+
+// the journey: the Mahendra ridge, the great leap, the glide down to the far shore
+export const day19 = journey(climb19, [
+  { k: 'run', len: 60, seed: 1919, d: 0.5, mix: { foe: 2 } },
+  'climb',
+  { k: 'dive', depth: 28, seed: 1920, d: 0.4, haz: 'spike', movers: true },
+]);

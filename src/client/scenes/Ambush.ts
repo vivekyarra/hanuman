@@ -1,7 +1,9 @@
 // "Set an Ambush": scroll the level and place up to 3 storm-cloud traps.
+// Journeys scroll along the way (up a climb, along a run, down a dive); a trap is kept as
+// {x: lane across the view, y: distance along the way}.
 import * as Phaser from 'phaser';
 import type { AmbushController, AmbushHooks, AmbushStart } from '../bridge';
-import { compile, HUMAN_STRIKE, initState, VIEW_H, VIEW_W, type Compiled, type SimState } from '../../shared/sim/engine';
+import { compile, HUMAN_STRIKE, initState, journeyPoint, segAt, shrineMarks, trapAt, trapPoint, VIEW_H, VIEW_W, type Compiled, type SimState } from '../../shared/sim/engine';
 import { Backdrop } from '../render/backdrop';
 import { Chrome } from '../render/chrome';
 import { Particles } from '../render/fx';
@@ -38,7 +40,8 @@ export class AmbushSession {
   }
 }
 
-type Marker = { x: number; y: number; objs: Phaser.GameObjects.GameObject[]; cloud: Phaser.GameObjects.Image; band: Phaser.GameObjects.Image };
+/** x, y: trap coordinates (lane, distance); wx, wy: where it is drawn in the world */
+type Marker = { x: number; y: number; wx: number; wy: number; objs: Phaser.GameObjects.GameObject[]; cloud: Phaser.GameObjects.Image; band: Phaser.GameObjects.Image };
 
 export class AmbushScene extends Phaser.Scene {
   session!: AmbushSession;
@@ -81,9 +84,14 @@ export class AmbushScene extends Phaser.Scene {
     this.parts = new Particles(this, this.st.world, 40);
     this.lv = new LevelView(this, this.st, ses.c, this.parts, { reducedMotion: true, ambush: [] });
     const U = this.st.U;
-    // safe zones around shrines (no traps within 3 wu)
+    // safe zones around shrines (no traps within 3 wu of the way)
     for (const sh of ses.c.shrines) {
-      const o = this.add.image(4.5 * U, -sh.y * U, 'lane').setRotation(Math.PI / 2).setDisplaySize(6 * U, VIEW_W * U * 1.1).setTint(0xffd070).setAlpha(0.22).setBlendMode(Phaser.BlendModes.ADD);
+      const g = segAt(ses.c, sh.x, sh.y);
+      const across = ses.c.legacy || g.k === 'climb' || g.k === 'dive';
+      const o = across
+        ? this.add.image((ses.c.legacy ? 0 : g.x0) * U + 4.5 * U, -sh.y * U, 'lane').setRotation(Math.PI / 2).setDisplaySize(6 * U, VIEW_W * U * 1.1)
+        : this.add.image(sh.x * U, -(g.y0 + 3) * U, 'lane').setDisplaySize(6 * U, 8 * U);
+      o.setTint(0xffd070).setAlpha(0.22).setBlendMode(Phaser.BlendModes.ADD);
       this.st.world.add(o);
       this.safe.push(o);
     }
@@ -134,6 +142,9 @@ export class AmbushScene extends Phaser.Scene {
 
   private marker(x: number, y: number, label: string, faded: boolean): Marker {
     const U = this.st.U;
+    const tx = x;
+    const ty = y;
+    ({ x, y } = trapPoint(this.session.c, { x, y }));
     const band = this.add.image(x * U, -y * U, 'lane').setDisplaySize(HUMAN_STRIKE.width * U * 1.3, 5 * U).setTint(0xff3a2a).setBlendMode(Phaser.BlendModes.ADD).setAlpha(faded ? 0.12 : 0.3);
     const cloud = this.add.image(x * U, -y * U, 'trapcloud').setAlpha(faded ? 0.45 : 1);
     const txt = this.add
@@ -145,7 +156,7 @@ export class AmbushScene extends Phaser.Scene {
       cloud.setScale(0.2);
       this.tweens.add({ targets: cloud, scale: 1, duration: 300, ease: 'Back.Out' });
     }
-    return { x, y, objs: [band, cloud, txt], cloud, band };
+    return { x: tx, y: ty, wx: x, wy: y, objs: [band, cloud, txt], cloud, band };
   }
 
   private why(x: number, y: number): string | null {
@@ -153,7 +164,7 @@ export class AmbushScene extends Phaser.Scene {
     if (y < 6) return 'Too close to the start';
     if (y > c.level.height - 1) return 'Too close to the goal';
     if (x < 0 || x > VIEW_W) return 'Outside the path';
-    if (c.shrines.some((sh) => Math.abs(sh.y - y) < 3)) return 'Shrines are protected';
+    if (shrineMarks(c).some((sy) => Math.abs(sy - y) < 3)) return 'Shrines are protected';
     if (this.mine.length >= MAX_TRAPS) return `Only ${MAX_TRAPS} traps`;
     return null;
   }
@@ -189,20 +200,22 @@ export class AmbushScene extends Phaser.Scene {
     }
     if (p.y < 60 * this.u) return;
     const w = this.st.toWorld(p.x, p.y);
-    const hit = this.mine.findIndex((m) => Math.hypot(m.x - w.x, m.y - w.y) < 0.9);
+    const hit = this.mine.findIndex((m) => Math.hypot(m.wx - w.x, m.wy - w.y) < 0.9);
     if (hit >= 0) {
       const m = this.mine[hit];
       m?.objs.forEach((o) => o.destroy());
       this.mine.splice(hit, 1);
       return;
     }
-    const why = this.why(w.x, w.y);
+    const t = trapAt(this.session.c, w.x, w.y);
+    if (!this.session.c.legacy && (w.x < this.st.cx - VIEW_W / 2 || w.x > this.st.cx + VIEW_W / 2)) return;
+    const why = this.why(t.x, t.y);
     if (why) {
       this.flashWhy(why, p.x, p.y);
       return;
     }
-    const x = Math.max(HUMAN_STRIKE.width / 2, Math.min(VIEW_W - HUMAN_STRIKE.width / 2, w.x));
-    this.mine.push(this.marker(Math.round(x * 10) / 10, Math.round(w.y * 10) / 10, `Trap ${this.mine.length + 1}`, false));
+    const x = Math.max(HUMAN_STRIKE.width / 2, Math.min(VIEW_W - HUMAN_STRIKE.width / 2, t.x));
+    this.mine.push(this.marker(Math.round(x * 10) / 10, Math.round(t.y * 10) / 10, `Trap ${this.mine.length + 1}`, false));
   }
 
   private onWheel(_p: Phaser.Input.Pointer, _o: unknown, _dx: number, dy: number) {
@@ -217,8 +230,19 @@ export class AmbushScene extends Phaser.Scene {
 
   private clampCy(v: number) {
     const h = this.session.c.level.height;
+    if (!this.session.c.legacy) return Math.max(0, Math.min(h, v));
     const half = this.st.viewH / 2;
     return Math.max(half - 1, Math.min(h + 3 - half, v));
+  }
+
+  /** The view centre for a scroll position (journeys: a distance along the way). */
+  private view(j: number) {
+    const c = this.session.c;
+    if (c.legacy) return { cx: VIEW_W / 2, cy: j };
+    const p = journeyPoint(c, j, VIEW_W / 2);
+    const g = p.seg;
+    if (g.k === 'climb' || g.k === 'dive') return { cx: g.x0 + VIEW_W / 2, cy: p.y };
+    return { cx: p.x, cy: g.y0 + 4 };
   }
 
   private done() {
@@ -233,15 +257,18 @@ export class AmbushScene extends Phaser.Scene {
       this.cy = this.clampCy(this.cy + this.vel * dt);
       this.vel *= Math.pow(0.03, dt);
     }
-    this.st.cy = this.cy;
+    const v = this.view(this.cy);
+    const k = this.session.c.legacy ? 1 : Math.min(1, dt * 10);
+    this.st.cx += (v.cx - this.st.cx) * k;
+    this.st.cy += (v.cy - this.st.cy) * k;
     this.st.apply();
     const s = this.session.s;
     s.tick = Math.floor(this.t * 60);
     const lvl = this.session.c.level;
-    this.bd.update(this.st.cy, this.st.L.ppu, lvl.theme === 'sky' ? this.lv.sunProg : this.st.cy / lvl.height, dt);
-    this.lv.update(dt, s, this.t * 60, 4.5, this.cy);
+    this.bd.update(this.st.cy, this.st.L.ppu, lvl.theme === 'sky' ? this.lv.sunProg : this.cy / lvl.height, dt);
+    this.lv.update(dt, s, this.t * 60, this.st.cx, this.st.cy);
     for (const m of this.mine) {
-      m.cloud.setY(-m.y * this.st.U + Math.sin(this.t * 3 + m.x) * this.st.U * 0.05);
+      m.cloud.setY(-m.wy * this.st.U + Math.sin(this.t * 3 + m.x) * this.st.U * 0.05);
       m.band.setAlpha(0.22 + Math.sin(this.t * 5) * 0.08);
     }
     this.parts.update(dt);

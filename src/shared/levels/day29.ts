@@ -1,4 +1,6 @@
+import { journey } from './journey';
 import type { Level, Tile } from '../types';
+import { withArenas } from './arena';
 
 // DAY 29 — The Mountain. Herb mountain: the false sage Kalanemi (a gada duel) and his crocodile lake; giant sun-seal grow
 // smashes whole walls of brittle rock; Bharata's arrow near the top.
@@ -27,25 +29,15 @@ const t: Tile[] = [
   { k: 'plat', x: 4.8, y: 23.8, w: 3.8 },
   { k: 'mote', x: 6.4, y: 24.8 },
   // the sage's lake: a crocodile lurks between the lotus pads (strike it from above, or just leap past)
-  { k: 'bubble', y: 24.4, who: 'Sage', text: 'Rest, son. Bathe in my lake.' },
-  { k: 'plat', x: 0.4, y: 26.2, w: 2.6, type: 'cloud' },
-  { k: 'plat', x: 6, y: 26.2, w: 2.6, type: 'cloud' },
-  { k: 'enemy', x: 4.5, y: 25.8, type: 'croc', path: [3.4, 5.6], period: 210, hp: 2, look: 'croc' },
-  { k: 'mote', x: 4.5, y: 27.6 },
   { k: 'plat', x: 4.8, y: 28.6, w: 3.8 },
   { k: 'mote', x: 6.4, y: 29.6 },
 
   // ---- 2b. Kalanemi (31-36): the 'sage' is Ravana's demon. Dodge his blow, strike when he reels.
-  { k: 'plat', x: 0, y: 31, w: 9 },
-  { k: 'shrine', x: 1.2, y: 31 },
-  { k: 'hint', x: 4.5, y: 34.4, text: 'Strike when he reels' },
-  { k: 'enemy', x: 5.6, y: 31, type: 'boss', path: [3.6, 7.2], hp: 7, name: 'Kalanemi', look: 'kalanemi', duel: { walk: 60, windup: 60, strike: 18, vuln: 150 } },
-  { k: 'plat', x: 0, y: 33.4, w: 2.2 },
-  { k: 'plat', x: 6.8, y: 33.4, w: 2.2 },
-  { k: 'mote', x: 8, y: 34.4 },
-  { k: 'block', x: 0, y: 35.4, w: 9, h: 0.4, type: 'gate' },
+  { k: 'plat', x: 0.6, y: 31, w: 3.8 },
+  { k: 'shrine', x: 2.2, y: 31 },
+  { k: 'plat', x: 4.8, y: 33.4, w: 3.8 },
+  { k: 'mote', x: 6.6, y: 34.4 },
   { k: 'plat', x: 3, y: 35.8, w: 3 },
-  { k: 'bubble', y: 36.2, who: 'Hanuman', text: 'Which herb is it?' },
   { k: 'plat', x: 4.8, y: 38.2, w: 3.8 },
   { k: 'mote', x: 6.4, y: 39.2 },
   { k: 'plat', x: 0.6, y: 40.6, w: 3.8 },
@@ -128,7 +120,7 @@ const t: Tile[] = [
   { k: 'goal', x: 1.5, y: 116.4, w: 6, h: 3 },
 ];
 
-export const day29: Level = {
+const base: Level = {
   day: 29,
   title: 'The Mountain',
   width: 9,
@@ -145,3 +137,26 @@ export const day29: Level = {
   pre: ['On the Himalaya, a thousand herbs glow in the dark. Which one is Sanjeevani?', 'A holy sage offers rest by his lake. His eyes are a demon\'s: Kalanemi.', 'No time to search. Hanuman will carry the whole mountain.'],
   post: ['Bharata sees a vast shape in the sky and looses an arrow. Hanuman falls, then rises.', 'Told of Rama\'s need, Bharata bows. The flight goes on.'],
 };
+
+// the sage's lake shore (his crocodiles crawl out), then Kalanemi unmasked
+const climb29 = withArenas(base, [
+  { ledge: 23.8, foes: [
+    { k: 'enemy', x: 6.4, y: 0, type: 'croc', hp: 3, look: 'croc' },
+    { k: 'enemy', x: 2.2, y: 0, type: 'croc', hp: 2, look: 'croc' },
+  ], extra: [
+    { k: 'bubble', y: 0, who: 'Sage', text: 'Rest, son. Bathe in my lake.' },
+    { k: 'hint', x: 4.5, y: 3.4, text: 'Smash them from above' },
+  ] },
+  { ledge: 62.2, h: 6.5, foes: [
+    { k: 'enemy', x: 6, y: 0, type: 'boss', path: [1.6, 7.4], hp: 8, name: 'Kalanemi', look: 'kalanemi', duel: { walk: 60, windup: 60, strike: 18, vuln: 150, moves: ['slam', 'sweep', 'throw'], shot: 'fire' } },
+  ], extra: [
+    { k: 'bubble', y: 0.5, who: 'Kalanemi', text: 'No sage. Your death!' },
+    { k: 'hint', x: 4.5, y: 3.4, text: 'Strike when he reels' },
+  ] },
+]);
+
+// the journey: the mountain road, then up to the herbs past Kalanemi
+export const day29 = journey(climb29, [
+  { k: 'run', len: 50, seed: 2929, d: 0.6, mix: { boulder: 1, foe: 2 } },
+  'climb',
+]);

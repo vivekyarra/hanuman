@@ -1,4 +1,6 @@
+import { journey } from './journey';
 import type { Level, Tile } from '../types';
+import { withArenas } from './arena';
 
 // DAY 24 — Lanka by Night. Stealth: sweeping lamp cones (move), rakshasa guards (shrink past, or smash them), lotus-seals; sleeping-queen beat.
 
@@ -35,13 +37,10 @@ const t: Tile[] = [
   { k: 'hint', x: 4.5, y: 28, text: 'Lotus: unseen' },
   { k: 'seal', x: 2.4, y: 26.7, power: 'shrink' },
   { k: 'plat', x: 0.4, y: 28.6, w: 8.2 },
-  { k: 'enemy', x: 4.5, y: 28.6, type: 'guard', path: [1.6, 7.4], period: 300, phase: 0 },
   { k: 'mote', x: 7.6, y: 29.6 },
   { k: 'plat', x: 4.8, y: 31, w: 3.4 },
-  { k: 'hint', x: 4.5, y: 32.4, text: 'Or leap in and smash' },
   { k: 'mote', x: 6.4, y: 32 },
   { k: 'plat', x: 0.4, y: 33.4, w: 8.2 },
-  { k: 'enemy', x: 4.5, y: 33.4, type: 'guard', path: [7.4, 1.6], period: 270, phase: 40 },
   { k: 'plat', x: 1, y: 35.8, w: 3.4 },
   { k: 'mote', x: 2.4, y: 36.8 },
   { k: 'plat', x: 0.4, y: 38.2, w: 8.2 },
@@ -56,7 +55,6 @@ const t: Tile[] = [
   { k: 'plat', x: 1, y: 43, w: 3.6 },
   { k: 'mote', x: 2.4, y: 44 },
   { k: 'plat', x: 0.4, y: 45.4, w: 8.2 },
-  { k: 'enemy', x: 4.5, y: 45.4, type: 'rakshasa', path: [1.6, 7.4], period: 250, phase: 120, hp: 2 },
   { k: 'plat', x: 4.8, y: 47.8, w: 3.6, type: 'dissolve' },
   { k: 'plat', x: 1, y: 50.2, w: 3.6 },
   { k: 'mote', x: 2.4, y: 51.2 },
@@ -68,7 +66,6 @@ const t: Tile[] = [
   { k: 'plat', x: 1, y: 57.4, w: 3.4, type: 'crumble' },
   { k: 'seal', x: 2.4, y: 57.9, power: 'shrink' },
   { k: 'plat', x: 0.4, y: 59.8, w: 8.2 },
-  { k: 'enemy', x: 4.5, y: 59.8, type: 'guard', path: [1.6, 7.4], period: 240, phase: 0 },
   { k: 'mote', x: 7.6, y: 60.8 },
 
   // ---- 5. Through the lamplit courts (84-112): everything watches
@@ -79,7 +76,6 @@ const t: Tile[] = [
   { k: 'plat', x: 4.8, y: 67, w: 3.4 },
   { k: 'mote', x: 6.4, y: 68 },
   { k: 'plat', x: 0.4, y: 69.4, w: 8.2 },
-  { k: 'enemy', x: 4.5, y: 69.4, type: 'rakshasa', path: [7.2, 1.8], period: 230, phase: 100, hp: 2 },
   { k: 'plat', x: 1, y: 71.8, w: 3.4 },
   { k: 'shrine', x: 2.7, y: 71.8 },
   { k: 'plat', x: 0.4, y: 74.2, w: 8.2 },
@@ -89,7 +85,6 @@ const t: Tile[] = [
   { k: 'mote', x: 6.6, y: 77.6 },
   { k: 'plat', x: 1, y: 79, w: 3.4, type: 'dissolve' },
   { k: 'plat', x: 0.4, y: 81.4, w: 8.2 },
-  { k: 'enemy', x: 4.5, y: 81.4, type: 'guard', path: [1.8, 7.2], period: 220, phase: 60 },
   { k: 'plat', x: 4.8, y: 83.8, w: 3.6 },
   { k: 'mote', x: 6.4, y: 84.8 },
   { k: 'plat', x: 1.4, y: 86.2, w: 4 },
@@ -97,7 +92,7 @@ const t: Tile[] = [
   { k: 'goal', x: 1.5, y: 87.6, w: 6, h: 3 },
 ];
 
-export const day24: Level = {
+const base: Level = {
   day: 24,
   title: 'Lanka by Night',
   width: 9,
@@ -113,3 +108,27 @@ export const day24: Level = {
   pre: ['Night falls on Lanka. Hanuman shrinks to the size of a cat.', 'He moves over the rooftops, unseen, searching every palace.', 'Rakshasa guards pace the roofs. Slip past them, or silence them.'],
   post: ['A sleeping queen, jewelled and fair. But no, this is not Sita.', 'Hanuman does not rest. He searches on.'],
 };
+
+// every fight is on open ground: climb, fight, walk out to the right, climb on
+const climb24 = withArenas(base, [
+  { ledge: 28.6, foes: [
+    { k: 'enemy', x: 7, y: 0, type: 'guard', hp: 2, atk: 'throw', rate: 170 },
+    { k: 'enemy', x: 2, y: 0, type: 'guard', hp: 2 },
+  ] },
+  { ledge: 45.4, foes: [
+    { k: 'enemy', x: 6.5, y: 0, type: 'rakshasa', hp: 3, atk: 'charge' },
+    { k: 'enemy', x: 2, y: 0, type: 'guard', hp: 2, atk: 'throw', rate: 170 },
+  ] },
+  { ledge: 69.4, foes: [
+    { k: 'enemy', x: 6.5, y: 0, type: 'rakshasa', hp: 3, atk: 'charge' },
+    { k: 'enemy', x: 2.4, y: 0, type: 'guard', hp: 2 },
+  ] },
+]);
+
+// the journey: Lanka's streets by night: guards in the lanes, then the rooftops
+export const day24 = journey(climb24, [
+  { k: 'run', len: 40, seed: 2424, d: 0.55, haz: 'fire', low: 'arrow', mix: { foe: 2 }, foe: 'guard' },
+  { k: 'arena', foes: [{ k: 'enemy', x: 6.5, y: 0, type: 'guard', hp: 2, atk: 'throw', rate: 170 }, { k: 'enemy', x: 3.4, y: 0, type: 'guard', hp: 2 }] },
+  { k: 'run', len: 30, seed: 2425, d: 0.55, haz: 'fire', low: 'arrow', mix: { foe: 1 }, foe: 'guard' },
+  'climb',
+]);

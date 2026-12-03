@@ -1,3 +1,4 @@
+import { journey } from './journey';
 import type { Level, Tile } from '../types';
 
 // DAY 15 — Rock Bottom. The low point: short, quiet, slow. Wide ledges, no hazards, a flute and the sea.
@@ -77,7 +78,7 @@ const t: Tile[] = [
   { k: 'goal', x: 2.5, y: 70.2, w: 4, h: 3 },
 ];
 
-export const day15: Level = {
+const climb15: Level = {
   day: 15,
   title: 'Rock Bottom',
   width: 9,
@@ -97,3 +98,11 @@ export const day15: Level = {
     'The waves roll on. No one speaks.',
   ],
 };
+
+// the journey: along the shore, down to rock bottom, along again, then up
+export const day15 = journey(climb15, [
+  { k: 'run', len: 40, seed: 1515, d: 0.4 },
+  { k: 'dive', depth: 28, seed: 1516, d: 0.4, haz: 'spike' },
+  { k: 'run', len: 50, seed: 1517, d: 0.45 },
+  'climb',
+]);

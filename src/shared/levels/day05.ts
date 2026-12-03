@@ -1,3 +1,4 @@
+import { journey } from './journey';
 import type { Level, Tile } from '../types';
 
 // DAY 5 — Rishyamukha. Years later: Hanuman, grown, serves the exiled Sugriva
@@ -114,7 +115,7 @@ const t: Tile[] = [
   { k: 'goal', x: 2.5, y: 115.0, w: 4.0, h: 3.0 },
 ];
 
-export const day05: Level = {
+const climb05: Level = {
   day: 5,
   title: 'Rishyamukha',
   width: 9,
@@ -132,3 +133,9 @@ export const day05: Level = {
   ],
   post: ['From the lookout, Sugriva sees two archers dressed in bark.', '"Go, Hanuman. Learn who they are."'],
 };
+
+// the journey: along the rocky path under falling stones, then up Rishyamukha
+export const day05 = journey(climb05, [
+  { k: 'run', len: 70, seed: 505, d: 0.4, haz: 'spike', mix: { boulder: 2 } },
+  'climb',
+]);

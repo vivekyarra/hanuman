@@ -1,3 +1,4 @@
+import { journey } from './journey';
 import type { Level, Tile } from '../types';
 
 // DAY 10 — The Army Gathers. Monsoon ends; rain-slick ice ledges, hosts arrive on the heights.
@@ -88,7 +89,7 @@ const t: Tile[] = [
   { k: 'goal', x: 2.5, y: 90.6, w: 4, h: 3 },
 ];
 
-export const day10: Level = {
+const climb10: Level = {
   day: 10,
   title: 'The Army Gathers',
   width: 9,
@@ -109,3 +110,10 @@ export const day10: Level = {
     'Rama watches, and hope stirs in him.',
   ],
 };
+
+// the journey: the army gathers: across the ice, up, and down to the plain
+export const day10 = journey(climb10, [
+  { k: 'run', len: 80, seed: 1010, d: 0.4, ground: 'ice' },
+  'climb',
+  { k: 'dive', depth: 28, seed: 1011, d: 0.35, haz: 'spike' },
+]);

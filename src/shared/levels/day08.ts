@@ -1,3 +1,4 @@
+import { journey } from './journey';
 import type { Level, Tile } from '../types';
 
 // DAY 8 — Fire Witness. Rama and Sugriva swear friendship before a sacred fire.
@@ -96,7 +97,7 @@ const t: Tile[] = [
   { k: 'goal', x: 2.5, y: 92.9, w: 4, h: 3 },
 ];
 
-export const day08: Level = {
+const climb08: Level = {
   day: 8,
   title: 'Fire Witness',
   width: 9,
@@ -118,3 +119,9 @@ export const day08: Level = {
     'Sugriva shows the ornaments Sita let fall. Rama weeps; Hanuman bows.',
   ],
 };
+
+// the journey: up to the fire, then a run through the embers
+export const day08 = journey(climb08, [
+  'climb',
+  { k: 'run', len: 65, seed: 808, d: 0.45, ground: 'branch', haz: 'ember', low: 'ember' },
+]);

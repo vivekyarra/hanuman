@@ -1,3 +1,4 @@
+import { journey } from './journey';
 import type { Level, Tile } from '../types';
 
 // DAY 12 — Thirsty Lands. Desert cliffs under a beating sun; heat shimmer hides ledges.
@@ -100,7 +101,7 @@ const t: Tile[] = [
   { k: 'goal', x: 2.5, y: 99.8, w: 4, h: 3 },
 ];
 
-export const day12: Level = {
+const climb12: Level = {
   day: 12,
   title: 'Thirsty Lands',
   width: 9,
@@ -122,3 +123,9 @@ export const day12: Level = {
     'Something golden glimmers within.',
   ],
 };
+
+// the journey: across the parched land, then up
+export const day12 = journey(climb12, [
+  { k: 'run', len: 70, seed: 1212, d: 0.45, haz: 'thorn', mix: { boulder: 1 } },
+  'climb',
+]);

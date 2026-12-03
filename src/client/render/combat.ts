@@ -11,10 +11,13 @@
 // touched here — Hanuman's own reactions go through `HeroCombatHooks` (wired in Climb.ts).
 import * as Phaser from 'phaser';
 import type { SfxName } from '../audio/synth';
-import { foePos, isCombatant, type Compiled, type Foe, type SimState } from '../../shared/sim/engine';
+import { COMBAT, DT, foePos, heroMaxHp, isCombatant, type Compiled, type Foe, type SimState } from '../../shared/sim/engine';
 import type { FoeLook, Level, Tile } from '../../shared/types';
 import { addTex, circle, ellipse, FONT_DISPLAY, ink, INK, makeCanvas, ornamentBand, swirl, type Ctx } from './paint';
 import { crackDecal, croc, dims, FIG_H, LOOKS, POSES, SS, ssOf, warrior, type LookDef, type Pose } from './foeArt';
+import { Bits } from './bits';
+import { VitalityHud } from './vitality';
+import { ArenaView } from './arenaView';
 import { RES } from './res';
 import type { Stage } from './stage';
 
@@ -31,6 +34,10 @@ export interface HeroCombatHooks {
   playHurt?(dir: -1 | 1): void;
   /** Day 26: the Brahmastra's coils seize him (true) or loosen (false) */
   playBound?(on: boolean): void;
+  /** knocked off balance (a heavy blow) */
+  playStagger?(): void;
+  /** his vitality ran out: the collapse (hero.ts has no felled animation yet — see Climb.ts TODO) */
+  playFelled?(): void;
 }
 
 export type CombatHooks = {
@@ -42,6 +49,8 @@ export type CombatHooks = {
   sfx(name: SfxName, pan?: number): void;
   /** full-screen tint flash (HUD) */
   flash(color: number, a: number, dur: number): void;
+  /** low-pass the whole mix for a moment (Hanuman is struck) */
+  muffle?(sec: number): void;
   hero: HeroCombatHooks;
 };
 
@@ -236,6 +245,106 @@ const ensureTextures = (scene: Phaser.Scene, looks: Set<string>, gates: { w: num
     }
     addTex(scene, 'cb_water', c);
   }
+  ensureShotTextures(scene);
+};
+
+/** Thrown weapons, painted pointing right (+x), centred on their balance point. */
+const ensureShotTextures = (scene: Phaser.Scene) => {
+  const T = RES.T * SS;
+  const shaft = (g: Ctx, x0: number, x1: number, cy: number, w: number, c0: string, c1: string) => {
+    const gr = g.createLinearGradient(0, cy - w, 0, cy + w);
+    gr.addColorStop(0, c1);
+    gr.addColorStop(0.45, c0);
+    gr.addColorStop(1, '#1a0e08');
+    g.beginPath();
+    g.roundRect(x0, cy - w / 2, x1 - x0, w, w / 2);
+    g.fillStyle = gr;
+    g.fill();
+    ink(g, Math.max(1.5, T * 0.012));
+  };
+  const blade = (g: Ctx, x: number, cy: number, len: number, w: number) => {
+    const gr = g.createLinearGradient(0, cy - w, 0, cy + w);
+    gr.addColorStop(0, '#F4F2EC');
+    gr.addColorStop(0.5, '#A8ADB6');
+    gr.addColorStop(1, '#4A4E58');
+    g.beginPath();
+    g.moveTo(x, cy - w * 0.5);
+    g.quadraticCurveTo(x + len * 0.45, cy - w, x + len, cy);
+    g.quadraticCurveTo(x + len * 0.45, cy + w, x, cy + w * 0.5);
+    g.closePath();
+    g.fillStyle = gr;
+    g.fill();
+    ink(g, Math.max(1.5, T * 0.012));
+  };
+  if (!scene.textures.exists('cb_spear')) {
+    const W = 1.6 * T;
+    const H = 0.3 * T;
+    const { c, g } = makeCanvas(W, H);
+    const cy = H / 2;
+    shaft(g, T * 0.04, W - T * 0.34, cy, T * 0.055, '#8A5A2E', '#C8925A');
+    // binding cord and a red tassel behind the blade
+    for (let i = 0; i < 3; i++) {
+      g.beginPath();
+      g.moveTo(W - T * 0.42 + i * T * 0.03, cy - T * 0.04);
+      g.lineTo(W - T * 0.42 + i * T * 0.03, cy + T * 0.04);
+      ink(g, T * 0.012, '#C8341E');
+    }
+    blade(g, W - T * 0.36, cy, T * 0.34, T * 0.13);
+    addTex(scene, 'cb_spear', c);
+  }
+  if (!scene.textures.exists('cb_trident')) {
+    const W = 1.7 * T;
+    const H = 0.6 * T;
+    const { c, g } = makeCanvas(W, H);
+    const cy = H / 2;
+    shaft(g, T * 0.04, W - T * 0.4, cy, T * 0.07, '#B8862A', '#F4D27A');
+    // the three prongs (outer ones curve out and forward)
+    const x0 = W - T * 0.46;
+    g.beginPath();
+    g.moveTo(x0, cy);
+    g.quadraticCurveTo(x0 + T * 0.05, cy - T * 0.24, x0 + T * 0.34, cy - T * 0.2);
+    g.moveTo(x0, cy);
+    g.quadraticCurveTo(x0 + T * 0.05, cy + T * 0.24, x0 + T * 0.34, cy + T * 0.2);
+    ink(g, T * 0.07);
+    ink(g, T * 0.04, '#C9CDD6');
+    for (const dy of [-0.2, 0.2]) blade(g, x0 + T * 0.3, cy + dy * T, T * 0.14, T * 0.07);
+    blade(g, x0, cy, T * 0.46, T * 0.12);
+    // ring collar
+    g.beginPath();
+    g.ellipse(x0 - T * 0.02, cy, T * 0.035, T * 0.08, 0, 0, Math.PI * 2);
+    g.fillStyle = '#E8A317';
+    g.fill();
+    ink(g, T * 0.012);
+    addTex(scene, 'cb_trident', c);
+  }
+  if (!scene.textures.exists('cb_bolt')) {
+    // a fire bolt: white-hot head trailing a tapered flame (drawn ADD)
+    const W = 1.4 * T;
+    const H = 0.6 * T;
+    const { c, g } = makeCanvas(W, H);
+    const cy = H / 2;
+    const hx = W - T * 0.26;
+    const tail = g.createLinearGradient(0, 0, W, 0);
+    tail.addColorStop(0, 'rgba(200,40,10,0)');
+    tail.addColorStop(0.5, 'rgba(230,90,20,0.55)');
+    tail.addColorStop(0.85, 'rgba(255,180,60,0.9)');
+    tail.addColorStop(1, 'rgba(255,240,200,1)');
+    g.beginPath();
+    g.moveTo(T * 0.02, cy);
+    g.quadraticCurveTo(hx * 0.6, cy - T * 0.2, hx, cy - T * 0.16);
+    g.lineTo(hx, cy + T * 0.16);
+    g.quadraticCurveTo(hx * 0.6, cy + T * 0.2, T * 0.02, cy);
+    g.fillStyle = tail;
+    g.fill();
+    const head = g.createRadialGradient(hx, cy, 0, hx, cy, T * 0.24);
+    head.addColorStop(0, 'rgba(255,255,245,1)');
+    head.addColorStop(0.35, 'rgba(255,210,110,0.95)');
+    head.addColorStop(0.7, 'rgba(240,90,20,0.6)');
+    head.addColorStop(1, 'rgba(200,40,10,0)');
+    g.fillStyle = head;
+    g.fillRect(hx - T * 0.26, cy - T * 0.26, T * 0.52, T * 0.52);
+    addTex(scene, 'cb_bolt', c);
+  }
 };
 
 /** HUD textures: boss bar frame, title card. */
@@ -282,80 +391,6 @@ const ensureHudTextures = (scene: Phaser.Scene) => {
   }
 };
 
-// ---------------------------------------------------------------- particles (own pool)
-
-type Bit = { o: Phaser.GameObjects.Image; alive: boolean; t: number; life: number; vx: number; vy: number; g: number; drag: number; spin: number; s0: number; s1: number; a0: number; a1: number };
-type BitOpts = { key: string; x: number; y: number; vx?: number; vy?: number; g?: number; drag?: number; life: number; s0: number; s1?: number; a0?: number; a1?: number; tint?: number; add?: boolean; spin?: number; rot?: number };
-
-class Bits {
-  private pool: Bit[] = [];
-  private next = 0;
-  constructor(scene: Phaser.Scene, layer: Phaser.GameObjects.Layer, n: number) {
-    for (let i = 0; i < n; i++) {
-      const o = scene.add.image(0, 0, 'p_dot').setVisible(false);
-      layer.add(o);
-      this.pool.push({ o, alive: false, t: 0, life: 1, vx: 0, vy: 0, g: 0, drag: 0, spin: 0, s0: 1, s1: 1, a0: 1, a1: 0 });
-    }
-  }
-  objects() {
-    return this.pool.map((b) => b.o);
-  }
-  emit(e: BitOpts) {
-    let b: Bit | undefined;
-    for (let k = 0; k < this.pool.length; k++) {
-      const c = this.pool[(this.next + k) % this.pool.length];
-      if (c && !c.alive) {
-        b = c;
-        this.next = (this.next + k + 1) % this.pool.length;
-        break;
-      }
-    }
-    if (!b) {
-      b = this.pool[this.next];
-      this.next = (this.next + 1) % this.pool.length;
-    }
-    if (!b) return;
-    b.alive = true;
-    b.t = 0;
-    b.life = e.life;
-    b.vx = e.vx ?? 0;
-    b.vy = e.vy ?? 0;
-    b.g = e.g ?? 0;
-    b.drag = e.drag ?? 0;
-    b.spin = e.spin ?? 0;
-    b.s0 = e.s0;
-    b.s1 = e.s1 ?? e.s0;
-    b.a0 = e.a0 ?? 1;
-    b.a1 = e.a1 ?? 0;
-    b.o.setTexture(e.key).setPosition(e.x, e.y).setVisible(true).setTint(e.tint ?? 0xffffff).setRotation(e.rot ?? 0).setScale(e.s0).setAlpha(b.a0);
-    b.o.setBlendMode(e.add ? Phaser.BlendModes.ADD : Phaser.BlendModes.NORMAL);
-  }
-  update(dt: number) {
-    for (const b of this.pool) {
-      if (!b.alive) continue;
-      b.t += dt;
-      const k = b.t / b.life;
-      if (k >= 1) {
-        b.alive = false;
-        b.o.setVisible(false);
-        continue;
-      }
-      b.vx *= 1 - b.drag * dt;
-      b.vy = (b.vy + b.g * dt) * (1 - b.drag * dt);
-      b.o.x += b.vx * dt;
-      b.o.y += b.vy * dt;
-      b.o.rotation += b.spin * dt;
-      b.o.setScale(b.s0 + (b.s1 - b.s0) * k).setAlpha(b.a0 + (b.a1 - b.a0) * k);
-    }
-  }
-  clear() {
-    for (const b of this.pool) {
-      b.alive = false;
-      b.o.setVisible(false);
-    }
-  }
-}
-
 // ---------------------------------------------------------------- views
 
 type EnemyTile = Compiled['enemies'][number];
@@ -387,6 +422,11 @@ type FoeV = {
   staggerDir: number;
   revealed: boolean;
   gone: boolean;
+  /** ordinary attacker's last attack state, and the follow-through after a throw (s) */
+  prevAst: number;
+  throwT: number;
+  /** boss: enraged glow 0..1 */
+  enr: number;
 };
 
 type Flung = { o: Phaser.GameObjects.Image; vx: number; vy: number; spin: number; t: number; scale: number };
@@ -418,20 +458,33 @@ export class CombatView {
   private impacts: Phaser.GameObjects.Image[] = [];
   private impactNext = 0;
   private slowT = 0;
+  /** the felled beat's slow-motion (seconds left) */
+  private fellT = 0;
   private t = 0;
+  /** Hanuman's hearts, rage meter, combo and the felled beat (gada days) */
+  private vit: VitalityHud | null = null;
+  /** pooled thrown-weapon sprites */
+  private shotImgs: Phaser.GameObjects.Image[] = [];
+  /** a saffron fire around Hanuman while his rage is full */
+  private rageAura: Phaser.GameObjects.Image[] = [];
+  private emberT = 0;
+  /** "Enraged!" under the boss bar (seconds left) */
+  private enrageMsg = 0;
   // HUD
   private bar: { c: Phaser.GameObjects.Container; frame: Phaser.GameObjects.Image; ghost: Phaser.GameObjects.Image; fill: Phaser.GameObjects.Image; name: Phaser.GameObjects.Text; hint: Phaser.GameObjects.Text; pips: Phaser.GameObjects.Image[] } | null = null;
   private hints: Tile[] = [];
+  private hintText = '';
   private barFoe: FoeV | null = null;
   private barShown = 0;
   private barGhost = 1;
   private barShake = 0;
   private u = 1;
   private top: Phaser.GameObjects.GameObject[] = [];
+  private arena: ArenaView | null = null;
 
   /** Whether a level needs the combat layer at all. */
   static wanted(c: Compiled) {
-    return (!!c.level.gada && c.enemies.some((e) => isCombatant(e))) || c.blocks.some((b) => b.gate) || !!c.level.bind;
+    return !!c.level.gada || c.blocks.some((b) => b.gate) || !!c.level.bind;
   }
 
   constructor(scene: Phaser.Scene, st: Stage, c: Compiled, hooks: CombatHooks) {
@@ -462,7 +515,7 @@ export class CombatView {
       const look = lookOf(e);
       const L = look === 'croc' ? null : (LOOKS[look === 'kalanemi' ? 'kalanemiSage' : look] ?? null);
       let water: Phaser.GameObjects.Image | null = null;
-      if (e.type === 'croc') {
+      if (e.type === 'croc' && e.ar < 0) {
         const x1 = Math.min(e.path?.[0] ?? e.x, e.path?.[1] ?? e.x) - 1.1;
         const x2 = Math.max(e.path?.[0] ?? e.x, e.path?.[1] ?? e.x) + 1.1;
         water = scene.add.image(x1 * U, -(e.y + 0.15) * U, 'cb_water').setOrigin(0, 0).setDisplaySize((x2 - x1) * U, 0.7 * U);
@@ -490,7 +543,7 @@ export class CombatView {
       const objs = [shadow, ...(aura ? [aura] : []), body, ...decals.map((q) => q.o), flash, ...eyes, ...stars];
       for (const o of objs) st.world.add(o);
       const f0 = { hp: e.maxHp };
-      this.foes.push({ e, look, L, body, flash, bs, decals, eyes, dustT: 0, dying: -1, emberAcc: 0, aura, shadow, stars, water, prevHp: f0.hp, prevSt: 0, flashT: 0, stagger: 0, staggerDir: 1, revealed: look !== 'kalanemi', gone: false });
+      this.foes.push({ e, look, L, body, flash, bs, decals, eyes, dustT: 0, dying: -1, emberAcc: 0, aura, shadow, stars, water, prevHp: f0.hp, prevSt: 0, flashT: 0, stagger: 0, staggerDir: 1, revealed: look !== 'kalanemi', gone: false, prevAst: 0, throwT: 0, enr: 0 });
     }
     if (c.level.bind) {
       const IL: LookDef = LOOKS.indrajit ?? ({ k: 1.6 } as LookDef);
@@ -513,14 +566,32 @@ export class CombatView {
       this.impacts.push(o);
     }
     this.hints = [...bossHints(c.level)];
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 6; i++) {
       const o = scene.add.image(0, 0, 'cb_ring').setBlendMode(ADD).setVisible(false);
       st.world.add(o);
       this.shock.push(o);
     }
-    this.top = [...this.bits.objects(), ...this.shock, ...this.impacts, ...this.coils];
+    for (let i = 0; i < 10; i++) {
+      const o = scene.add.image(0, 0, 'cb_spear').setVisible(false);
+      st.world.add(o);
+      this.shotImgs.push(o);
+    }
+    for (let i = 0; i < 2; i++) {
+      const o = scene.add.image(0, 0, 'glow').setBlendMode(ADD).setTint(i ? 0xffc040 : 0xff5a1a).setVisible(false);
+      st.world.add(o);
+      this.rageAura.push(o);
+    }
+    if (c.arenas.length) this.arena = new ArenaView(scene, st, c, this.bits, { shake: (px) => hooks.shake(px), sfx: (n) => hooks.sfx(n), reducedMotion: hooks.reducedMotion });
+    this.top = [...this.rageAura, ...this.shotImgs, ...this.bits.objects(), ...this.shock, ...this.impacts, ...this.coils];
+    const maxHp = heroMaxHp(c.level);
+    if (maxHp > 0) this.vit = new VitalityHud(scene, st, maxHp, hooks.reducedMotion);
     this.buildBar();
     st.onLayout(() => this.layoutBar());
+  }
+
+  /** Visual bob (wu) for Hanuman's trot out of a won arena. */
+  walkBob() {
+    return this.arena?.walkBob() ?? 0;
   }
 
   /** Bring the effect layer (particles, glyphs, coils) above the hero — call after the hero exists. */
@@ -579,7 +650,8 @@ export class CombatView {
       const ey = pick.e.y;
       let best: Tile | null = null;
       for (const h of this.hints) if (h.k === 'hint' && Math.abs(h.y - ey) < 5 && (!best || Math.abs(h.y - ey) < Math.abs(best.y - ey))) best = h;
-      b.hint.setText(best && best.k === 'hint' ? best.text : '');
+      this.hintText = best && best.k === 'hint' ? best.text : '';
+      b.hint.setText(this.hintText);
     }
     const want = pick ? 1 : 0;
     this.barShown += Math.sign(want - this.barShown) * Math.min(Math.abs(want - this.barShown), dt * 3);
@@ -599,8 +671,11 @@ export class CombatView {
     b.ghost.setDisplaySize(Math.max(0.001, w * this.barGhost), h);
     // vulnerable window: the bar glows gold so you know to strike
     const open = v.e.type === 'boss' && f?.st === 3;
-    b.fill.setTint(open ? 0xffb020 : 0xd8341e);
-    b.hint.setAlpha(f && !f.down ? (open ? 1 : 0.8) : 0).setColor(open ? '#FFE27A' : '#F3E3C3');
+    const enr = v.e.type === 'boss' && !!f && !f.down && f.hp * 2 <= v.e.maxHp;
+    b.fill.setTint(open ? 0xffb020 : enr ? (this.hooks.reducedMotion || Math.floor(this.t * 6) % 2 ? 0xff2a10 : 0xa8100c) : 0xd8341e);
+    const msg = this.enrageMsg > 0 ? 'Enraged! Faster blows, two at a time' : this.hintText;
+    if (b.hint.text !== msg) b.hint.setText(msg);
+    b.hint.setAlpha(f && !f.down ? (open || this.enrageMsg > 0 ? 1 : 0.8) : 0).setColor(this.enrageMsg > 0 ? '#FF7A5A' : open ? '#FFE27A' : '#F3E3C3');
     this.barShake = Math.max(0, this.barShake - dt * 4);
     const jx = this.hooks.reducedMotion ? 0 : Math.sin(this.t * 90) * this.barShake * 5 * u;
     b.c.setAlpha(this.barShown).setPosition(L.colX + L.colW / 2 + jx, 12 * u + 102 * u);
@@ -611,34 +686,108 @@ export class CombatView {
     const U = this.U;
     const rm = this.hooks.reducedMotion;
     const pan = Math.max(-1, Math.min(1, (s.x - 4.5) / 4.5));
+    this.arena?.onEvents(s, ev);
     for (const v of this.foes) {
       const f = s.foes[v.e.i];
       if (!f) continue;
-      if (f.hp < v.prevHp) this.onHit(s, v, f, v.prevHp - f.hp);
+      if (f.hp < v.prevHp) this.onHit(s, v, f, v.prevHp - f.hp, ev.includes('rageSmash'));
       if (v.e.type === 'boss' && f.st !== v.prevSt) {
         if (f.st === 1 && !v.revealed) this.reveal(v);
         if (f.st === 1) this.dustKick(v, 1);
         if (f.st === 3) for (const st of v.stars) st.setVisible(true);
       }
+      // an ordinary attacker: the wind-up stamps dust, a throw follows through, a charge kicks off
+      if (f.ast !== v.prevAst) {
+        if (f.ast === 1) this.dustKick(v, 0.5);
+        if (v.prevAst === 1 && f.ast === 0 && v.e.atk === 'throw' && !f.down) v.throwT = 0.3;
+        if (f.ast === 2) this.dustKick(v, 1);
+      }
       v.prevHp = f.hp;
       v.prevSt = f.st;
+      v.prevAst = f.ast;
     }
+    this.vit?.onEvents(s, ev);
     for (const e of ev) {
       switch (e) {
         case 'smash':
           this.hooks.hero.playSmash?.(s.facing, ev.includes('bossHit') || ev.includes('bossDown') || ev.includes('enemyDown'));
           break;
-        case 'heroHit':
         case 'block': {
+          // the boss turns the gada aside: a bright clash of metal (the blow itself is 'heroHit')
           const dir: -1 | 1 = s.vx < 0 ? -1 : 1;
-          this.hooks.hero.playHurt?.(dir);
-          this.hooks.sfx('knock', pan);
-          this.hooks.shake(e === 'block' ? 5 : 7);
-          this.impact(s.x * U - dir * U * 0.4, -(s.y + 1) * U, e === 'block' ? 0.6 : 0.8, e === 'block' ? 0xfff0c0 : 0xff6a3a);
-          for (let i = 0; i < 8; i++) this.bits.emit({ key: 'p_spark', x: (s.x - dir * 0.4) * U, y: -(s.y + 0.6) * U, vx: (Math.random() - 0.5) * U * 6 - dir * U * 2, vy: -U * Math.random() * 4, drag: 3, life: 0.35, s0: U / 40, s1: 0, tint: e === 'block' ? 0xfff0c0 : 0xff6a3a, add: true, spin: 9 });
-          if (!rm && e === 'heroHit') this.hooks.flash(0xc8141e, 0.18, 0.18);
+          this.impact(s.x * U - dir * U * 0.4, -(s.y + 1) * U, 0.6, 0xfff0c0);
+          for (let i = 0; i < 8; i++) this.bits.emit({ key: 'p_spark', x: (s.x - dir * 0.4) * U, y: -(s.y + 0.6) * U, vx: (Math.random() - 0.5) * U * 6 - dir * U * 2, vy: -U * Math.random() * 4, drag: 3, life: 0.35, s0: U / 40, s1: 0, tint: 0xfff0c0, add: true, spin: 9 });
           break;
         }
+        case 'heroHit': {
+          // a real blow: heavy shake, a red pulse, the hearts break (vitality), the world muffles
+          const dir: -1 | 1 = s.vx < 0 ? -1 : 1;
+          const felled = ev.includes('heroFelled');
+          this.hooks.hero.playHurt?.(dir);
+          if (felled) this.hooks.hero.playStagger?.();
+          this.hooks.sfx('knock', pan);
+          this.hooks.sfx('bigLand', pan);
+          this.hooks.shake(felled ? 18 : 13);
+          this.hooks.hitStop(0.06);
+          this.hooks.muffle?.(felled ? 1.4 : 0.55);
+          this.impact(s.x * U - dir * U * 0.3, -(s.y + 0.6) * U, 0.9, 0xff4a2a);
+          for (let i = 0; i < 12; i++) {
+            const a = (dir > 0 ? 0 : Math.PI) + (Math.random() - 0.5) * 1.8;
+            const sp = U * (3 + Math.random() * 5);
+            this.bits.emit({ key: 'p_dot', x: (s.x - dir * 0.2) * U, y: -(s.y + 0.6) * U, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - U * 2, g: U * 12, drag: 2.5, life: 0.4 + Math.random() * 0.3, s0: U / 34, s1: 0, tint: i % 2 ? 0xc8141e : 0xff7a3a, add: true });
+          }
+          if (!rm) this.hooks.flash(0xc8141e, 0.22, 0.2);
+          break;
+        }
+        case 'heroFelled': {
+          // the collapse: a long slow-motion beat, the world drains of colour (vitality HUD)
+          this.fellT = 1.1;
+          this.hooks.hero.playFelled?.();
+          this.hooks.sfx('fall');
+          if (!rm) this.hooks.flash(0x5a0408, 0.45, 0.6);
+          for (let i = 0; i < 2; i++) this.ringAt(s.x * U, -(s.y + 0.5) * U, 5 + i * 3, 0xc8141e, 700 + i * 250, i * 120);
+          break;
+        }
+        case 'heal': {
+          // a shrine makes him whole: a gold shimmer rises around him
+          this.hooks.sfx('fill', pan);
+          for (let i = 0; i < 22; i++) {
+            const a = (i / 22) * Math.PI * 2;
+            this.bits.emit({ key: i % 3 ? 'p_dot' : 'p_spark', x: (s.x + Math.cos(a) * 0.55) * U, y: -(s.y + 0.15 + Math.random() * 1.2) * U, vx: Math.cos(a) * U * 0.4, vy: -U * (1.2 + Math.random() * 1.8), drag: 1.4, life: 0.9 + Math.random() * 0.5, s0: U / (30 + Math.random() * 16), s1: 0, tint: i % 2 ? 0xffd66a : 0xfff0c0, add: true, spin: 3 });
+          }
+          this.ringAt(s.x * U, -(s.y + 0.6) * U, 3.2, 0xffd060, 600, 0);
+          break;
+        }
+        case 'rageFull': {
+          this.hooks.sfx('grow', pan);
+          for (let i = 0; i < 18; i++) {
+            const a = (i / 18) * Math.PI * 2;
+            this.bits.emit({ key: i % 2 ? 'p_dot' : 'p_spark', x: s.x * U, y: -(s.y + 0.6) * U, vx: Math.cos(a) * U * 4.5, vy: Math.sin(a) * U * 4.5, drag: 3, life: 0.6, s0: U / 30, s1: 0, tint: i % 2 ? 0xffa020 : 0xffe27a, add: true, spin: 5 });
+          }
+          break;
+        }
+        case 'rageSmash':
+          this.rageSmash(s);
+          break;
+        case 'throw':
+          this.hooks.sfx('whoosh', pan);
+          break;
+        case 'shotHit':
+          this.hooks.sfx('break', pan);
+          break;
+        case 'foeWindup':
+          this.hooks.sfx('tap', pan);
+          break;
+        case 'foeCharge':
+          this.hooks.sfx('whoosh', pan);
+          break;
+        case 'bossCharge':
+          this.hooks.sfx('thunder', pan);
+          this.hooks.shake(6);
+          break;
+        case 'bossEnraged':
+          this.enrage(s);
+          break;
         case 'bossWindup':
           this.hooks.sfx('strikeWarn', pan);
           break;
@@ -736,6 +885,68 @@ export class CombatView {
     }
   }
 
+  /** an expanding shock ring of radius `r` wu (pooled) */
+  private ringAt(x: number, y: number, r: number, tint: number, dur: number, delay: number, flat = 1) {
+    const U = this.U;
+    const ring = this.shock.find((o) => !o.visible);
+    if (!ring) return;
+    this.scene.tweens.killTweensOf(ring);
+    const k = (U * r) / (0.42 * 256);
+    ring.setVisible(true).setPosition(x, y).setScale(0.04, 0.04 * flat).setAlpha(0.9).setTint(tint);
+    this.scene.tweens.add({ targets: ring, scaleX: k, scaleY: k * flat, alpha: 0, delay, duration: this.hooks.reducedMotion ? dur * 0.6 : dur, ease: 'Cubic.Out', onComplete: () => ring.setVisible(false) });
+  }
+
+  /** the shockwave smash: rings out to the blast radius, a ground wave of dust, a gold burst */
+  private rageSmash(s: SimState) {
+    const U = this.U;
+    const rm = this.hooks.reducedMotion;
+    const x = s.x * U;
+    const y = -(s.y + 0.45) * U;
+    this.hooks.hitStop(0.09);
+    this.hooks.shake(18);
+    this.hooks.sfx('thunder');
+    this.hooks.sfx('break');
+    if (!rm) this.hooks.flash(0xffe0a0, 0.55, 0.35);
+    this.impact(x, y, 2.4, 0xffa020);
+    this.ringAt(x, y, COMBAT.shockR, 0xffd060, 380, 0);
+    this.ringAt(x, y, COMBAT.shockR * 1.4, 0xfff0d0, 520, 60);
+    this.ringAt(x, -(s.y + 0.1) * U, COMBAT.shockR * 1.9, 0xff7a2a, 640, 120, 0.3);
+    for (let i = 0; i < 30; i++) {
+      const a = (i / 30) * Math.PI * 2;
+      const sp = U * (7 + Math.random() * 5);
+      this.bits.emit({ key: i % 3 ? 'p_dot' : 'p_spark', x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, drag: 2.6, life: 0.7, s0: U / 22, s1: 0, tint: EMBERS[i % 4] ?? 0xffc040, add: true, spin: 6 });
+    }
+    // a ground wave: dust racing out along the floor both ways
+    for (let i = 0; i < 18; i++) {
+      const side = i % 2 ? 1 : -1;
+      this.bits.emit({ key: 'glow', x: x + side * U * 0.3, y: -(s.y + 0.1) * U, vx: side * U * (6 + Math.random() * 7), vy: -U * Math.random() * 1.2, drag: 2.2, life: 0.9, s0: (U * 0.3) / 128, s1: (U * 1.3) / 128, a0: 0.6, a1: 0, tint: 0xc8b090 });
+    }
+    for (let i = 0; i < 12; i++) {
+      this.bits.emit({ key: 'p_chunk', x: x + (Math.random() - 0.5) * U * 1.5, y: -(s.y + 0.1) * U, vx: (Math.random() - 0.5) * U * 9, vy: -U * (4 + Math.random() * 6), g: U * 26, life: 1, s0: (U / 64) * (0.6 + Math.random() * 0.8), s1: 0.06, a0: 1, a1: 0.7, tint: 0x6a5e50, spin: (Math.random() - 0.5) * 14 });
+    }
+  }
+
+  /** a boss below half hp: a roar, a red flare and a wash of embers */
+  private enrage(s: SimState) {
+    const U = this.U;
+    const rm = this.hooks.reducedMotion;
+    const v = this.foes.find((q) => q.e.type === 'boss' && !s.foes[q.e.i]?.down && (s.foes[q.e.i]?.hp ?? 0) * 2 <= q.e.maxHp);
+    if (!v) return;
+    const k = v.L ? v.L.k : 1;
+    const cx = v.body.x;
+    const cy = v.body.y - U * k * FIG_H * 0.55;
+    this.enrageMsg = 2.2;
+    this.hooks.sfx('awaken');
+    this.hooks.shake(10);
+    if (!rm) this.hooks.flash(0xc8141e, 0.3, 0.35);
+    this.ringAt(cx, cy, k * 1.8, 0xff3a1a, 600, 0);
+    this.ringAt(cx, v.body.y, k * 2.4, 0xff7a2a, 700, 100, 0.3);
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      this.bits.emit({ key: 'p_dot', x: cx, y: cy, vx: Math.cos(a) * U * 5, vy: Math.sin(a) * U * 5 - U, drag: 2, life: 0.8, s0: U / 26, s1: 0, tint: EMBERS[i % 4] ?? 0xff7a20, add: true });
+    }
+  }
+
   /** the boss stamps: dust kicked out from both feet */
   private dustKick(v: FoeV, n: number) {
     const U = this.U;
@@ -746,7 +957,7 @@ export class CombatView {
     }
   }
 
-  private onHit(s: SimState, v: FoeV, f: Foe, dmg: number) {
+  private onHit(s: SimState, v: FoeV, f: Foe, dmg: number, shock = false) {
     const U = this.U;
     const rm = this.hooks.reducedMotion;
     const boss = v.e.type === 'boss';
@@ -763,9 +974,9 @@ export class CombatView {
     // sound + feel: shake scales with the damage, heavier on bosses; 2–3 frame hit-stop
     this.hooks.sfx(f.down ? 'break' : boss ? 'strike' : 'bigLand', pan);
     if (f.down) this.hooks.sfx('break', pan);
-    this.hooks.shake(Math.min(18, (boss ? 7 : 3) + dmg * (boss ? 4 : 2.5) + (f.down ? (boss ? 6 : 3) : 0)));
-    this.hooks.hitStop(boss || f.down ? 0.05 : 0.034);
-    this.impact(cx, cy, boss ? 1.5 : 1);
+    this.hooks.shake(Math.min(18, (boss ? 7 : 3) + dmg * (boss ? 4 : 2.5) + (f.down ? (boss ? 6 : 3) : 0) + (shock ? 6 : 0)));
+    this.hooks.hitStop(boss || f.down || shock ? 0.05 : 0.034);
+    this.impact(cx, cy, (boss ? 1.5 : 1) * (shock ? 1.4 : 1));
     // armour cracks accumulate: one decal per hit point lost
     const lost = v.e.maxHp - f.hp;
     v.decals.forEach((d, i) => (d.on = i < lost));
@@ -858,12 +1069,24 @@ export class CombatView {
     this.t += dt;
     const U = this.U;
     const rm = this.hooks.reducedMotion;
-    // slow-mo after a boss falls
+    // slow-mo after a boss falls, and (longer, deeper) when Hanuman is felled
+    let ts = 1;
     if (this.slowT > 0) {
       this.slowT -= dt;
       const k = this.slowT > 0.2 ? 1 : Math.max(0, this.slowT / 0.2);
-      this.timeScale = 1 - k * (rm ? 0.5 : 0.75);
-    } else this.timeScale = 1;
+      ts = Math.min(ts, 1 - k * (rm ? 0.5 : 0.75));
+    }
+    if (this.fellT > 0) {
+      this.fellT -= dt;
+      const k = this.fellT > 0.3 ? 1 : Math.max(0, this.fellT / 0.3);
+      ts = Math.min(ts, 1 - k * (rm ? 0.5 : 0.7));
+    }
+    this.timeScale = ts;
+    this.enrageMsg = Math.max(0, this.enrageMsg - dt);
+    this.vit?.update(dt, s);
+    this.arena?.update(dt, s, hx, hy);
+    this.updateShots(s, tickF, dt);
+    this.updateRageAura(s, dt, hx, hy);
     const cy = this.st.cy;
     const half = this.st.viewH / 2 + 3;
     for (const v of this.foes) this.updateFoe(v, s, tickF, dt, cy, half);
@@ -891,6 +1114,63 @@ export class CombatView {
     this.updateCoils(s, dt, hx, hy);
     this.bits.update(dt);
     this.updateBar(dt, s);
+  }
+
+  /** thrown weapons: pooled sprites along the sim's flight (spears and tridents tumble nose-first) */
+  private updateShots(s: SimState, tickF: number, dt: number) {
+    const U = this.U;
+    const rm = this.hooks.reducedMotion;
+    const back = Math.max(0, Math.min(1, s.tick - tickF)); // the render lags the sim by up to a tick
+    this.emberT -= dt;
+    const trail = this.emberT <= 0;
+    if (trail) this.emberT = 0.03;
+    this.shotImgs.forEach((o, i) => {
+      const q = s.shots[i];
+      if (!q) {
+        o.setVisible(false);
+        return;
+      }
+      const vy = q.vy + q.g * DT * back;
+      const x = q.x - q.vx * DT * back;
+      const y = q.y - vy * DT * back;
+      const key = q.kind === 2 ? 'cb_bolt' : q.kind === 1 ? 'cb_trident' : 'cb_spear';
+      if (o.texture.key !== key) o.setTexture(key);
+      const fire = q.kind === 2;
+      o.setVisible(true)
+        .setPosition(x * U, -y * U)
+        .setRotation(Math.atan2(-vy, q.vx))
+        .setScale((fire ? 1.15 : 1) / SS)
+        .setBlendMode(fire ? Phaser.BlendModes.ADD : Phaser.BlendModes.NORMAL)
+        .setAlpha(Math.min(1, q.t / 4));
+      if (!trail) return;
+      if (fire) {
+        this.bits.emit({ key: 'p_dot', x: x * U, y: -y * U, vx: -q.vx * U * 0.15 + (Math.random() - 0.5) * U, vy: -U * (0.5 + Math.random()), g: -U * 0.6, drag: 2, life: 0.4 + Math.random() * 0.2, s0: U / (22 + Math.random() * 14), s1: 0, tint: EMBERS[i % 4] ?? 0xff7a20, add: true });
+      } else if (!rm && Math.random() < 0.5) {
+        // a faint air streak behind the blade
+        this.bits.emit({ key: 'glow', x: x * U - q.vx * U * 0.03, y: -y * U + vy * U * 0.03, life: 0.18, s0: (U * 0.25) / 128, s1: (U * 0.05) / 128, a0: 0.25, a1: 0, tint: 0xfff0d0, add: true });
+      }
+    });
+  }
+
+  /** a full rage meter: saffron fire around Hanuman, embers rising */
+  private updateRageAura(s: SimState, dt: number, hx: number, hy: number) {
+    const U = this.U;
+    const rm = this.hooks.reducedMotion;
+    const on = s.rage >= COMBAT.rageMax && s.dead === 0;
+    this.rageAura.forEach((o, i) => {
+      if (!on) {
+        o.setVisible(false);
+        return;
+      }
+      const p = rm ? 1 : 0.75 + 0.25 * Math.sin(this.t * (9 + i * 4));
+      o.setVisible(true)
+        .setPosition(hx * U, -(hy + 0.55) * U)
+        .setScale((U * (i ? 1.6 : 2.4) * p) / 128)
+        .setAlpha(i ? 0.5 : 0.35);
+    });
+    if (on && !rm && Math.random() < dt * 30) {
+      this.bits.emit({ key: 'p_dot', x: (hx + (Math.random() - 0.5) * 0.7) * U, y: -(hy + Math.random() * 1.1) * U, vy: -U * (1.5 + Math.random() * 1.5), vx: (Math.random() - 0.5) * U * 0.5, g: -U * 0.5, drag: 1, life: 0.5, s0: U / 34, s1: 0, tint: Math.random() < 0.5 ? 0xffa020 : 0xff5a1a, add: true });
+    }
   }
 
   /** position the revealed crack decals on the body (they follow facing, tilt and squash) */
@@ -999,7 +1279,8 @@ export class CombatView {
     let rot = tilt;
     let faceDir = (p.dirX ?? 1) < 0 ? -1 : 1;
     if (croc) {
-      const up = crocLift(v.e, tickF);
+      // a crocodile on an arena floor has crawled out of its lake
+      const up = v.e.ar >= 0 ? 1 : crocLift(v.e, tickF);
       y += (1 - up) * 0.75 * U;
       key = up > 0.6 && Math.floor(this.t * 4) % 2 ? 'cb_croc_1' : 'cb_croc_0';
       v.body.setVisible(true).setFlipX(faceDir < 0);
@@ -1012,13 +1293,24 @@ export class CombatView {
         else if (f.st === 2) pose = 's';
         else if (f.st === 3) pose = 'd';
       }
+      // an ordinary attacker: weapon raised through the wind-up, thrown / lunging after
+      v.throwT = Math.max(0, v.throwT - dt);
+      if (!boss && f.ast === 1) pose = 'w';
+      else if (!boss && (f.ast === 2 || v.throwT > 0)) pose = 's';
       if (st > 0.15 && !boss) pose = 'd';
       key = `cb_${base}_${pose}`;
       // breathe
       y += Math.sin(this.t * (boss ? 2.2 : 3) + v.e.i) * U * 0.02 * k;
       if (boss && f.st === 1 && !rm) x += Math.sin(this.t * 50) * U * 0.03;
+      if (!boss && f.ast === 1 && !rm) x += Math.sin(this.t * 50) * U * 0.02;
       if (boss && f.st === 3) rot += Math.sin(this.t * 3) * 0.05;
-      faceDir = boss ? f.face : faceDir;
+      // a charge: lean into it, dust streaming from the heels
+      const charging = (boss && f.st === 2 && v.e.d.moves[f.mv] === 'charge') || (!boss && f.ast === 2);
+      if (charging) {
+        rot += f.face * (boss ? 0.12 : 0.18);
+        if (Math.random() < dt * 40) this.bits.emit({ key: 'glow', x: x - f.face * U * k * 0.2, y: y - U * 0.1, vx: -f.face * U * (1 + Math.random() * 2), vy: -U * Math.random() * 0.8, drag: 2.5, life: 0.6, s0: (U * k * 0.2) / 128, s1: (U * k * 0.7) / 128, a0: 0.5, a1: 0, tint: 0xb8a68a });
+      }
+      faceDir = boss || f.ast > 0 || v.throwT > 0 ? f.face : faceDir;
       v.body.setFlipX(faceDir < 0);
     }
     if (v.body.texture.key !== key) {
@@ -1034,20 +1326,35 @@ export class CombatView {
     } else {
       const q = v.flashT / 0.2;
       v.flash.setTint(q > 0.78 ? 0xfff4e0 : 0xe01a10).setAlpha(q > 0 ? Math.min(1, q * 1.3) * 0.75 : 0);
+      // an ordinary attacker winding up glows hot so the blow reads before it comes
+      if (q <= 0 && !boss && f.ast === 1) v.flash.setTint(0xff3a1a).setAlpha(0.18 + 0.14 * Math.sin(this.t * 22));
+      // an enraged boss smoulders red all over
+      else if (q <= 0 && boss && v.enr > 0.05 && f.st !== 3) v.flash.setTint(0xff2a10).setAlpha(v.enr * (0.16 + 0.08 * Math.sin(this.t * 6)));
     }
     v.flash.setPosition(x, y).setRotation(rot).setFlipX(v.body.flipX).setVisible(true);
     const w = v.L ? v.L.k * 0.95 : 1.6;
     v.shadow.setPosition(p.x * U, -p.y * U).setScale((U * w) / 128, (U * w * 0.25) / 128).setVisible(!croc);
     const wind = boss && f.st === 1 ? clamp01((v.e.d.windup - f.t) / v.e.d.windup) : 0;
+    // enraged (below half hp): a red glow that never leaves it
+    const enraged = boss && f.hp * 2 <= v.e.maxHp;
+    v.enr += ((enraged ? 1 : 0) - v.enr) * Math.min(1, dt * 3);
     if (v.aura) {
       // a low glow of the foe's colour while winding up; soft gold "strike now" while reeling
       const pulse = rm ? 1 : 0.6 + 0.4 * Math.sin(this.t * (8 + wind * 14));
-      const a = f.st === 1 ? wind * 0.45 * pulse : f.st === 3 ? 0.25 : 0;
-      v.aura.setPosition(x, y - U * k * FIG_H * 0.5).setScale((U * (k * 2 + wind)) / 128).setAlpha(a).setTint(f.st === 3 ? 0xffe080 : (v.L?.aura ?? 0xff6a2a)).setVisible(true);
+      const a = f.st === 1 ? Math.max(wind * 0.45 * pulse, v.enr * 0.5) : f.st === 3 ? 0.25 : v.enr * 0.5 * pulse;
+      v.aura
+        .setPosition(x, y - U * k * FIG_H * 0.5)
+        .setScale((U * (k * 2 + wind + v.enr * 0.4)) / 128)
+        .setAlpha(a)
+        .setTint(f.st === 3 ? 0xffe080 : v.enr > 0.5 ? 0xff2a10 : (v.L?.aura ?? 0xff6a2a))
+        .setVisible(true);
+      if (v.enr > 0.5 && f.st !== 3 && !rm && Math.random() < dt * 14) {
+        this.bits.emit({ key: 'p_dot', x: x + (Math.random() - 0.5) * U * k * 0.6, y: y - U * k * FIG_H * Math.random(), vx: (Math.random() - 0.5) * U * 0.6, vy: -U * (1 + Math.random() * 1.5), g: -U * 0.4, drag: 1, life: 0.7, s0: U / 30, s1: 0, tint: EMBERS[Math.floor(Math.random() * 3)] ?? 0xff7a20, add: true });
+      }
     }
     // wind-up telegraph on the body itself: weapon raised (pose), eyes ignite, feet kick dust
     if (v.eyes.length) {
-      const on = f.st === 1;
+      const on = f.st === 1 || (v.enr > 0.5 && f.st !== 3);
       const ex = faceDir * U * k * 0.05;
       const ey = -U * k * 1.66;
       const c = Math.cos(rot);
@@ -1056,11 +1363,11 @@ export class CombatView {
       v.eyes.forEach((o, i) => {
         o.setVisible(on)
           .setPosition(x + ex * c - ey * sn, y + ex * sn + ey * c)
-          .setScale((U * k * (i ? 0.55 : 0.2) * (0.6 + wind * 0.6)) / 128)
-          .setAlpha((i ? 0.55 : 1) * (0.3 + 0.7 * wind) * flick)
+          .setScale((U * k * (i ? 0.55 : 0.2) * (0.6 + Math.max(wind, v.enr * 0.4) * 0.6)) / 128)
+          .setAlpha((i ? 0.55 : 1) * (0.3 + 0.7 * Math.max(wind, v.enr * 0.5)) * flick)
           .setTint(i ? (v.L?.aura ?? 0xff4a1a) : 0xfff2d0);
       });
-      if (on && !rm) {
+      if (f.st === 1 && !rm) {
         v.dustT -= dt;
         if (v.dustT <= 0) {
           v.dustT = 0.16;
@@ -1099,11 +1406,12 @@ export class CombatView {
       let d = this.duel.find((q) => q.start === k.start && q.x0 === k.x0);
       if (!d) {
         const ADD = Phaser.BlendModes.ADD;
-        const band = this.scene.add.image(0, 0, 'lane').setBlendMode(ADD);
-        const col = this.scene.add.image(0, 0, 'lane').setBlendMode(ADD).setVisible(false);
+        const sweepK = k.y1 !== undefined;
+        const band = this.scene.add.image(0, 0, sweepK ? 'glow' : 'lane').setBlendMode(ADD);
+        const col = this.scene.add.image(0, 0, sweepK ? 'glow' : 'lane').setBlendMode(ADD).setVisible(false);
         const look = v?.look ?? 'lankini';
         const pk = look === 'akshaya' ? 'proj_arrow' : look === 'kalanemi' ? 'flame0' : 'proj_mace';
-        const proj = (look === 'akshaya' ? [0, 1, 2] : [0]).map(() => this.scene.add.image(0, 0, pk).setVisible(false));
+        const proj = sweepK ? [] : (look === 'akshaya' ? [0, 1, 2] : [0]).map(() => this.scene.add.image(0, 0, pk).setVisible(false));
         for (const o of [band, col, ...proj]) this.st.world.add(o);
         d = { start: k.start, x0: k.x0, band, col, proj, struck: false, seen: true };
         this.duel.push(d);
@@ -1117,6 +1425,37 @@ export class CombatView {
       const prog = Math.max(0, Math.min(1, (tickF - k.start) / k.telegraph));
       const tint = v?.L?.aura ?? 0xff6a2a;
       const pulse = rm ? 0.7 : 0.5 + 0.5 * Math.sin(tickF * (0.25 + prog * 0.6));
+      if (k.y1 !== undefined) {
+        // a low sweep: a glowing band at knee height across its reach — leap over it
+        const y0 = k.y0 ?? floor;
+        const by = (y0 + k.y1) / 2;
+        const bh = k.y1 - y0;
+        d.band
+          .setPosition(cx * U, -by * U)
+          .setDisplaySize(lw * U * 1.25, bh * U * 1.6)
+          .setTint(tint)
+          .setAlpha(tel ? 0.2 + 0.5 * prog * pulse : 0.2);
+        if (tel) continue;
+        const sk = Math.max(0, Math.min(1, (tickF - t0) / k.dur));
+        // the blow: a white-hot slash racing across the band from the boss's side
+        const from = v ? Math.sign(cx - v.body.x / U) || 1 : 1;
+        const head = k.x0 + lw * (from > 0 ? sk : 1 - sk);
+        d.col
+          .setVisible(true)
+          .setPosition(((head + (from > 0 ? k.x0 : k.x1)) / 2) * U, -(y0 + bh * 0.45) * U)
+          .setDisplaySize(Math.max(0.2, Math.abs(head - (from > 0 ? k.x0 : k.x1))) * U * 1.1, bh * U * 0.55)
+          .setTint(0xfff0c0)
+          .setAlpha(1 - sk * 0.5);
+        if (!d.struck) {
+          d.struck = true;
+          this.hooks.sfx('strike');
+          this.hooks.shake(8);
+          for (let i = 0; i < 16; i++) {
+            this.bits.emit({ key: 'glow', x: (k.x0 + Math.random() * lw) * U, y: -(floor + 0.1) * U, vx: from * U * (3 + Math.random() * 5), vy: -U * Math.random() * 1.5, drag: 2.4, life: 0.7, s0: (U * 0.25) / 128, s1: (U * 0.9) / 128, a0: 0.55, a1: 0, tint: 0xc8b090 });
+          }
+        }
+        continue;
+      }
       d.band
         .setPosition(cx * U, -((top + bot) / 2) * U)
         .setDisplaySize(lw * U * 1.15, (top - bot) * U)

@@ -1,4 +1,6 @@
+import { journey } from './journey';
 import type { Level, Tile } from '../types';
+import { withArenas } from './arena';
 
 // DAY 23 — Lankini. Guardian of the gate on Lanka's walls: wall-leap chimney, lane-strike ramparts, then a gada duel at the gate.
 
@@ -79,16 +81,7 @@ const t: Tile[] = [
   { k: 'mote', x: 2.4, y: 94.4 },
 
   // ---- 5. The golden gate (96-104): Lankini herself bars the way. Dodge her mace, strike when she staggers.
-  { k: 'plat', x: 0, y: 95.8, w: 9 },
-  { k: 'shrine', x: 1.2, y: 95.8 },
-  { k: 'bubble', y: 95.8, who: 'Lankini', text: 'None passes my gate!' },
-  { k: 'hint', x: 4.5, y: 99.2, text: 'Smash her when she reels' },
-  { k: 'enemy', x: 5.6, y: 95.8, type: 'boss', path: [3.6, 7.2], hp: 6, name: 'Lankini', look: 'lankini', duel: { walk: 60, windup: 60, strike: 18, vuln: 150 } },
-  { k: 'plat', x: 0, y: 98.2, w: 2.2 },
-  { k: 'mote', x: 1, y: 99.2 },
-  { k: 'plat', x: 6.8, y: 98.2, w: 2.2 },
-  { k: 'mote', x: 8, y: 99.2 },
-  { k: 'block', x: 0, y: 100.2, w: 9, h: 0.4, type: 'gate' },
+  { k: 'shrine', x: 2.6, y: 93.4 },
   { k: 'plat', x: 3, y: 100.6, w: 3 },
   { k: 'mote', x: 4.5, y: 101.6 },
   { k: 'plat', x: 1.4, y: 103, w: 3.4 },
@@ -98,7 +91,7 @@ const t: Tile[] = [
   { k: 'goal', x: 1.5, y: 109.2, w: 6, h: 3 },
 ];
 
-export const day23: Level = {
+const base: Level = {
   day: 23,
   title: 'Lankini',
   width: 9,
@@ -115,3 +108,23 @@ export const day23: Level = {
   pre: ['Lanka rises golden from the island, guarded by a fierce rakshasi.', 'Lankini bars the gate: "Who dares enter?"', 'Hanuman raises his gada. Let her strike first, then answer.'],
   post: ['She falls, and remembers Brahma\'s words: Lanka\'s end is near.', 'The gate stands open. The city sleeps.'],
 };
+
+// the guards of the ramparts, then Lankini on the open ground before her gate
+const climb23 = withArenas(base, [
+  { ledge: 44, foes: [
+    { k: 'enemy', x: 6.6, y: 0, type: 'guard', hp: 2, atk: 'charge' },
+    { k: 'enemy', x: 2, y: 0, type: 'guard', hp: 2, atk: 'throw', rate: 170 },
+  ] },
+  { ledge: 93.4, h: 6.5, foes: [
+    { k: 'enemy', x: 6, y: 0, type: 'boss', path: [1.6, 7.4], hp: 7, name: 'Lankini', look: 'lankini', duel: { walk: 60, windup: 60, strike: 18, vuln: 150, moves: ['slam', 'sweep', 'throw'], shot: 'trident' } },
+  ], extra: [
+    { k: 'bubble', y: 0, who: 'Lankini', text: 'None passes my gate!' },
+    { k: 'hint', x: 4.5, y: 3.4, text: 'Smash her when she reels' },
+  ] },
+]);
+
+// the journey: the road to Lanka's gate, then up past Lankini
+export const day23 = journey(climb23, [
+  { k: 'run', len: 50, seed: 2323, d: 0.55, haz: 'fire', low: 'arrow', mix: { foe: 2 } },
+  'climb',
+]);

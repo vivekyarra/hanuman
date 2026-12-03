@@ -1,18 +1,17 @@
 // Best-first search that finds a no-fall input log for a level.
 // Used to (1) prove every level is solvable, (2) produce reference
 // solutions for tests/server validation, (3) estimate par times.
-import { cloneState, compile, initState, makeFeed, step, type SimState } from '../src/shared/sim/engine';
+import { cloneState, compile, decisionPoint, heroJ, initState, makeFeed, step, type SimState } from '../src/shared/sim/engine';
 import type { InputEvent, Level } from '../src/shared/types';
 
 type Node = { s: SimState; inputs: InputEvent[]; waits: number; score: number };
 
-const decision = (s: SimState) => !s.dead && !s.done && (s.grounded || s.wall !== 0);
 
 export type SolveOpts = { maxExpand?: number; waitTicks?: number[]; allowFalls?: boolean; seedInputs?: InputEvent[] };
 
 export const solve = (level: Level, opts: SolveOpts = {}) => {
   const c = compile(level);
-  const down = level.dir === 'down';
+  const decision = (s: SimState) => decisionPoint(c, s);
   const maxExpand = opts.maxExpand ?? 400000;
   const waits = opts.waitTicks ?? [8, 20];
   const heap: Node[] = [];
@@ -46,12 +45,13 @@ export const solve = (level: Level, opts: SolveOpts = {}) => {
     }
     return top;
   };
-  // combat: every blow landed on a boss is worth 4 wu of height (the gate above stays shut until it falls)
-  const bossDmg = (s: SimState) => c.enemies.reduce((a, e) => a + (e.type === 'boss' ? e.maxHp - (s.foes[e.i]?.hp ?? 0) : 0), 0);
-  const scoreOf = (s: SimState) => (down ? -s.y : s.y) * 10 - s.tick * 0.02 + s.moteCount * 0.5 + bossDmg(s) * 40;
+  // combat: every blow landed on a boss is worth 4 wu of height (the gate above stays shut until it falls);
+  // each hit point Hanuman loses costs 2.5 wu, a full rage meter is worth a little
+  const bossDmg = (s: SimState) => c.enemies.reduce((a, e) => a + (e.type === 'boss' || e.ar >= 0 ? e.maxHp - (s.foes[e.i]?.hp ?? 0) : 0), 0);
+  const scoreOf = (s: SimState) => heroJ(c, s) * 10 - s.tick * 0.02 + s.moteCount * 0.5 + bossDmg(s) * 40 - (s.maxHp - s.hp) * 25 + s.rage * 0.05;
   const seen = new Set<string>();
   const keyOf = (s: SimState) =>
-    `${Math.round(s.x * 6)},${Math.round(s.y * 6)},${s.wall},${s.power},${Math.floor(s.tick / 30)},${s.ground},${s.bound > 0 ? 1 : 0},${s.foes.map((f) => f.hp).join('.')}`;
+    `${Math.round(s.x * 6)},${Math.round(s.y * 6)},${s.wall},${s.power},${Math.floor(s.tick / 30)},${s.ground},${s.bound > 0 ? 1 : 0},${s.foes.map((f, i) => (c.enemies[i]!.ar >= 0 && !f.down ? `${f.hp}@${Math.round(f.x)}` : f.hp)).join('.')},${s.hp},${Math.floor(s.rage / 25)},${s.seg},${Math.round(s.vx)},${Math.round(s.vy / 3)},${s.slide > 0 ? 1 : 0},${s.boost}`;
 
   // advance until next decision point (or failure)
   const advance = (s: SimState, inputs: InputEvent[]): boolean => {

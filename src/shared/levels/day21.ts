@@ -1,4 +1,6 @@
+import { journey } from './journey';
 import type { Level, Tile } from '../types';
+import { withArenas } from './arena';
 
 // DAY 21 — Surasa. Serpent mother: lane strikes, then lotus-seal shrink through blinking jaws (gap bands + fangs).
 
@@ -8,7 +10,6 @@ const t: Tile[] = [
   { k: 'mote', x: 5, y: 3.2 },
   { k: 'plat', x: 0.8, y: 4.6, w: 3.2, type: 'cloud' },
   { k: 'plat', x: 5, y: 7, w: 3.2, type: 'cloud' },
-  { k: 'enemy', x: 6.6, y: 7, type: 'rakshasa', hp: 1 },
   { k: 'mote', x: 6.6, y: 8 },
   { k: 'plat', x: 1.2, y: 9.4, w: 3.2, type: 'cloud' },
   { k: 'plat', x: 5, y: 11.8, w: 3.4, type: 'cloud' },
@@ -67,7 +68,6 @@ const t: Tile[] = [
   { k: 'hazard', x: 2.5, y: 67, w: 1.4, h: 1, type: 'spike', blink: { on: 70, off: 70, phase: 0 } },
   { k: 'hazard', x: 5.1, y: 67, w: 1.4, h: 1, type: 'spike', blink: { on: 70, off: 70, phase: 70 } },
   { k: 'plat', x: 2.7, y: 68.2, w: 3.6 },
-  { k: 'enemy', x: 4.5, y: 68.2, type: 'rakshasa', path: [3.6, 5.4], period: 260, hp: 1 },
   { k: 'mote', x: 7, y: 69.4 },
   { k: 'plat', x: 5.8, y: 70.2, w: 3, type: 'cloud' },
   { k: 'plat', x: 1.2, y: 72.4, w: 3.2, type: 'cloud' },
@@ -107,7 +107,7 @@ const t: Tile[] = [
   { k: 'goal', x: 1.5, y: 106, w: 6, h: 3 },
 ];
 
-export const day21: Level = {
+const base: Level = {
   day: 21,
   title: 'Surasa',
   width: 9,
@@ -124,3 +124,21 @@ export const day21: Level = {
   pre: ['The gods send Surasa, mother of serpents, to test him.', 'Her jaws open wide as the sky: "Enter my mouth, as the gods decree."', 'Hanuman smiles. A mountain can also be a seed.'],
   post: ['He slips in and out, unharmed. Surasa blesses him.', 'Cleverness, not force, wins the day.'],
 };
+
+// every fight is on open ground: climb, fight, walk out to the right, climb on
+const climb21 = withArenas(base, [
+  { ledge: 7, foes: [
+    { k: 'enemy', x: 6.6, y: 0, type: 'rakshasa', hp: 2 },
+    { k: 'enemy', x: 2.4, y: 0, type: 'rakshasa', hp: 2, atk: 'charge' },
+  ] },
+  { ledge: 68.2, foes: [
+    { k: 'enemy', x: 6.5, y: 0, type: 'rakshasa', hp: 2, atk: 'charge' },
+    { k: 'enemy', x: 2, y: 0, type: 'rakshasa', hp: 2, atk: 'throw' },
+  ] },
+]);
+
+// the journey: over the waves, then up out of Surasa's jaws
+export const day21 = journey(climb21, [
+  { k: 'run', len: 45, seed: 2121, d: 0.5, mix: { foe: 2 } },
+  'climb',
+]);

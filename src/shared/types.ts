@@ -43,7 +43,21 @@ export type Tile =
       look?: FoeLook;
       /** boss duel timings (ticks) — see DUEL defaults in the engine */
       duel?: Partial<DuelDef>;
+      /** rakshasa/guard on gada days: hurls spears from range, or charges along its ledge */
+      atk?: 'throw' | 'charge';
+      /** ticks between that foe's attacks (default 150) */
+      rate?: number;
+      /** boulder: rolls left along the ground at this speed (wu/s) instead of falling */
+      roll?: number;
     }
+  /**
+   * Gada days: a flat fighting ground across the whole width. Floor at y, a ceiling h above it.
+   * Every combatant standing on y fights here; when the last one falls the gate on the right
+   * opens, Hanuman walks out to the right and a stair takes the climb on upward. x: its left
+   * edge (default 0). side: an arena segment on open ground (no ceiling); he walks out at floor
+   * level into the next segment.
+   */
+  | { k: 'arena'; x?: number; y: number; h: number; side?: boolean }
   | { k: 'gap'; x: number; y: number; w: number; h: number }
   | { k: 'seal'; x: number; y: number; power: 'grow' | 'shrink'; always?: boolean }
   | { k: 'trigger'; y: number; event: TriggerEvent }
@@ -62,7 +76,16 @@ export type EnemyType = 'bird' | 'guard' | 'boulder' | 'rakshasa' | 'boss' | 'cr
 
 export type FoeLook = 'guard' | 'rakshasa' | 'jambumali' | 'lankini' | 'akshaya' | 'kalanemi' | 'croc';
 
-/** Boss duel cycle: walk → wind-up (lane telegraph) → strike → vulnerable → walk. */
+/** A boss attack: lane slam, low sweep across two lanes (leap over it), thrown weapon, charge. */
+export type DuelMove = 'slam' | 'sweep' | 'throw' | 'charge';
+
+/** What a thrown attack looks like (the sim treats them alike; fire flies straight). */
+export type ShotKind = 'spear' | 'trident' | 'fire';
+
+/**
+ * Boss duel cycle: walk → wind-up (telegraph) → attack → vulnerable → walk. Below half hp the
+ * boss is enraged: faster wind-ups and a two-attack combo before it tires.
+ */
 export type DuelDef = {
   walk: number;
   windup: number;
@@ -74,6 +97,10 @@ export type DuelDef = {
   speed: number;
   /** the duel is live while Hanuman is within [y - 0.3, y + reach] */
   reach: number;
+  /** attack patterns, picked at random each cycle */
+  moves: DuelMove[];
+  /** the thrown weapon */
+  shot: ShotKind;
 };
 
 export type TriggerEvent = 'drainShakti' | 'flicker' | 'thunder' | 'elephant' | 'boon' | 'fillShakti';
@@ -93,6 +120,19 @@ export type BossDef = {
   strike: number;
 };
 
+/**
+ * A stretch of the journey with its own camera and one-thumb controls.
+ *  climb: leap up a 9 wu column (the classic chapter).
+ *  run:   auto-run to the right; right tap jumps (again in the air: a high leap), left tap slides
+ *         (in the air: drops fast).
+ *  dive:  plunge down a 9 wu column, taps steer left / right; land on the target at the bottom.
+ *  arena: a flat fighting ground (see the 'arena' tile with side: true).
+ * x0..x1 × y0..y1 is the world rectangle; j0..j1 the journey distance it covers (progress, traps,
+ * triggers and bubbles are measured in journey distance).
+ */
+export type SegKind = 'climb' | 'run' | 'dive' | 'arena';
+export type Segment = { k: SegKind; x0: number; x1: number; y0: number; y1: number; j0: number; j1: number };
+
 export type ShaktiMode = 'half' | 'full' | 'empty' | 'drain' | 'flicker';
 
 export type Level = {
@@ -110,6 +150,8 @@ export type Level = {
   shakti: ShaktiMode;
   /** multiplier on leap vy (Day 7 carrying the princes: heavier) */
   leapScale?: number;
+  /** the journey's segments in order (absent: one climb segment, the whole level) */
+  segments?: Segment[];
   /** Hanuman carries the gada (Days 18+): leaping into foes smashes them */
   gada?: boolean;
   /**

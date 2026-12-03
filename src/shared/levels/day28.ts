@@ -1,3 +1,4 @@
+import { journey } from './journey';
 import type { Level, Tile } from '../types';
 
 // DAY 28 — Lakshmana Falls. Race north before the night ends: brisk dark doom, updrafts, ice and a final gale.
@@ -91,7 +92,7 @@ const t: Tile[] = [
   { k: 'goal', x: 1.5, y: 125, w: 6, h: 3 },
 ];
 
-export const day28: Level = {
+const climb28: Level = {
   day: 28,
   title: 'Lakshmana Falls',
   width: 9,
@@ -108,3 +109,9 @@ export const day28: Level = {
   pre: ['In the battle, Lakshmana falls, struck by Ravana\'s spear. All Rama\'s hope grows dim.', 'Healer Sushena speaks: only the Sanjeevani herb, from the Himalaya, before dawn.'],
   post: ['Hanuman turns north. Night is short and the road is long.', 'He leaps, and the wind itself runs to keep pace.'],
 };
+
+// the journey: racing north to the Himalaya, then up
+export const day28 = journey(climb28, [
+  { k: 'run', len: 90, seed: 2828, d: 0.55, mix: { boulder: 2, foe: 1 } },
+  'climb',
+]);

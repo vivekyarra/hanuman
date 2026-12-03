@@ -1,3 +1,4 @@
+import { journey } from './journey';
 import type { Level, Tile } from '../types';
 
 // DAY 7 — Carrying the Princes. Hanuman carries Rama and Lakshmana on his
@@ -125,7 +126,7 @@ const t: Tile[] = [
   { k: 'goal', x: 2.5, y: 102.5, w: 4.0, h: 3.0 },
 ];
 
-export const day07: Level = {
+const climb07: Level = {
   day: 7,
   title: 'Carrying the Princes',
   width: 9,
@@ -144,3 +145,9 @@ export const day07: Level = {
   ],
   post: ['Sugriva comes out to greet the princes. A great friendship is about to begin.', 'Hanuman wonders: what stirred in him on the cliff?'],
 };
+
+// the journey: the princes on his shoulders: across the slopes, then up
+export const day07 = journey(climb07, [
+  { k: 'run', len: 70, seed: 707, d: 0.35, haz: 'spike', mix: { boulder: 2 } },
+  'climb',
+]);

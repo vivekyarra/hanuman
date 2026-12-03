@@ -1,4 +1,6 @@
+import { journey } from './journey';
 import type { Level, Tile } from '../types';
+import { withArenas } from './arena';
 
 // DAY 26 — Bound. Fight in the grove, then Indrajit's arrows and the Brahmastra: glowing coils seize Hanuman on every ledge
 // for a moment; he strains free and climbs on. The level ends at the goal; the story ends in capture.
@@ -9,10 +11,8 @@ const t: Tile[] = [
   { k: 'mote', x: 5, y: 3.2 },
   { k: 'plat', x: 0.4, y: 4.6, w: 4, type: 'branch' },
   { k: 'plat', x: 4.8, y: 7, w: 4, type: 'branch' },
-  { k: 'enemy', x: 6.8, y: 7, type: 'rakshasa', path: [5.6, 8], period: 280, hp: 1 },
   { k: 'mote', x: 7, y: 8 },
   { k: 'plat', x: 0.4, y: 9.4, w: 4.2, type: 'branch' },
-  { k: 'enemy', x: 2.4, y: 9.4, type: 'rakshasa', path: [1.2, 3.8], period: 300, phase: 90, hp: 2 },
   { k: 'plat', x: 4.8, y: 11.8, w: 4, type: 'branch' },
   { k: 'shrine', x: 6.8, y: 11.8 },
 
@@ -100,7 +100,7 @@ const t: Tile[] = [
   { k: 'goal', x: 1.5, y: 111.6, w: 6, h: 3 },
 ];
 
-export const day26: Level = {
+const base: Level = {
   day: 26,
   title: 'Bound',
   width: 9,
@@ -118,3 +118,21 @@ export const day26: Level = {
   pre: ['Hanuman has shaken Ravana\'s grove, and the rakshasas rush upon him.', 'Last comes Indrajit, the king\'s great son, with a bow that never misses.', 'He looses the Brahmastra. Its coils bind, again and again.'],
   post: ['The Brahmastra binds him. Honouring Brahma, he does not break free.', 'Dragged before Ravana, Hanuman stands tall. He is Rama\'s messenger.'],
 };
+
+// every fight is on open ground: climb, fight, walk out to the right, climb on
+const climb26 = withArenas(base, [
+  { ledge: 7, foes: [
+    { k: 'enemy', x: 6.8, y: 0, type: 'rakshasa', hp: 2 },
+    { k: 'enemy', x: 2.4, y: 0, type: 'rakshasa', hp: 3, atk: 'throw' },
+  ] },
+  { ledge: 57.4, foes: [
+    { k: 'enemy', x: 6.5, y: 0, type: 'rakshasa', hp: 2, atk: 'charge' },
+    { k: 'enemy', x: 2, y: 0, type: 'rakshasa', hp: 2, atk: 'throw' },
+  ] },
+]);
+
+// the journey: Indrajit's arrows on the run, then the climb
+export const day26 = journey(climb26, [
+  { k: 'run', len: 45, seed: 2626, d: 0.55, ground: 'branch', low: 'arrow', mix: { foe: 2, low: 3 } },
+  'climb',
+]);

@@ -1,6 +1,6 @@
 // Renders a compiled level: tiles, pickups, enemies, strikes, doom, the goal.
 import * as Phaser from 'phaser';
-import { enemyPos, hazardOn, hazardWarn, isCombatant, platPos, VIEW_W, type Compiled, type SimState, type Strike } from '../../shared/sim/engine';
+import { enemyPos, hazardOn, hazardWarn, heroJ, isCombatant, platPos, VIEW_W, type Compiled, type SimState, type Strike } from '../../shared/sim/engine';
 import type { AmbushTrap, Theme } from '../../shared/types';
 import type { Particles } from './fx';
 import { bossHints } from './combat';
@@ -10,7 +10,8 @@ import type { Stage } from './stage';
 import { decoTex } from './decos';
 import { blockTex, hazardTex, platTex, ribbonTex } from './tiles';
 
-type Ent = { y0: number; y1: number; objs: Phaser.GameObjects.Components.Visible[] };
+/** y0..y1 (and on journeys x0..x1: the world is wider than the view) where its objects can be seen */
+type Ent = { y0: number; y1: number; x0: number; x1: number; objs: Phaser.GameObjects.Components.Visible[] };
 
 type PlatV = { i: number; o: Phaser.GameObjects.Image; streak: Phaser.GameObjects.Image | null; type: string; burn: Phaser.GameObjects.Image[]; w: number; lastX: number };
 type HazV = { i: number; base: Phaser.GameObjects.Image; flames: Phaser.GameObjects.Image[]; glow: Phaser.GameObjects.Image | null; arc: Phaser.GameObjects.Image | null; type: string };
@@ -157,7 +158,22 @@ export class LevelView {
   }
 
   private ent(y0: number, y1: number, ...objs: Phaser.GameObjects.Components.Visible[]) {
-    this.ents.push({ y0, y1, objs });
+    // horizontal reach from the objects themselves (moving things wander a few wu)
+    let x0 = Infinity;
+    let x1 = -Infinity;
+    for (const o of objs) {
+      const q = o as unknown as { x?: number; displayWidth?: number; originX?: number };
+      if (typeof q.x !== 'number') continue;
+      const w = q.displayWidth ?? 0;
+      const l = q.x - w * (q.originX ?? 0.5);
+      x0 = Math.min(x0, l / this.U);
+      x1 = Math.max(x1, (l + w) / this.U);
+    }
+    if (!Number.isFinite(x0)) {
+      x0 = -Infinity;
+      x1 = Infinity;
+    }
+    this.ents.push({ y0, y1, x0: x0 - 7, x1: x1 + 7, objs });
   }
 
   private build() {
@@ -199,7 +215,7 @@ export class LevelView {
     }
     // blocks + hedges
     for (const b of c.blocks) {
-      if (b.gate) continue; // boss gates are painted by render/combat.ts
+      if (b.gate || b.part) continue; // boss gates and arena walls are painted by render/combat.ts
       const type = b.gap ? 'gap' : b.brittle ? (b.storm ? 'storm' : 'brittle') : 'stone';
       const ti = blockTex(this.scene, T, this.theme, type, b.w, b.h);
       const o = this.img(b.x * U, -(b.y + b.h) * U, ti.key).setOrigin(ti.ox, ti.oy);
@@ -208,6 +224,7 @@ export class LevelView {
     }
     // platforms
     for (const p of c.plats) {
+      if (p.part) continue; // arena floors and stairs: render/combat.ts
       const type = p.type ?? 'solid';
       const ti = platTex(this.scene, T, this.theme, type, p.w);
       const o = this.img(p.x * U, -p.y * U, ti.key).setOrigin(ti.ox, ti.oy);
@@ -407,7 +424,7 @@ export class LevelView {
   }
 
   private burn(i: number) {
-    const pv = this.plats[i];
+    const pv = this.plats.find((q) => q.i === i);
     if (!pv) return;
     this.burned.add(i);
     const n = Math.max(2, Math.round(pv.w / 0.6));
@@ -432,8 +449,11 @@ export class LevelView {
     const half = this.st.viewH / 2 + 2;
     const lo = cy - half;
     const hi = cy + half;
+    const cx = this.st.cx;
+    const xl = cx - VIEW_W;
+    const xr = cx + VIEW_W;
     for (const e of this.ents) {
-      const vis = e.y1 >= lo && e.y0 <= hi;
+      const vis = e.y1 >= lo && e.y0 <= hi && e.x1 >= xl && e.x0 <= xr;
       for (const o of e.objs) o.setVisible(vis);
     }
     // platforms
@@ -596,9 +616,13 @@ export class LevelView {
     // doom
     if (this.doom && this.doomGlow) {
       const top = s.doomY;
-      this.doom.setPosition(0, -top * U - U * 0.25).setVisible(top > lo - 2);
+      // journeys: the doom rises only up a climb's column
+      const g = this.c.segs[s.seg];
+      const here = this.c.legacy || (g !== undefined && g.k === 'climb');
+      const ox = this.c.legacy || !g ? 0 : g.x0;
+      this.doom.setPosition(ox * U, -top * U - U * 0.25).setVisible(here && top > lo - 2);
       this.doom.tilePositionX += dt * 30;
-      this.doomGlow.setPosition(4.5 * U, -top * U).setScale((U * 14) / 128, (U * 3) / 128).setVisible(top > lo - 2);
+      this.doomGlow.setPosition((ox + 4.5) * U, -top * U).setScale((U * 14) / 128, (U * 3) / 128).setVisible(here && top > lo - 2);
     }
     this.updateStrikes(s, tickF);
     void hx;
@@ -609,7 +633,8 @@ export class LevelView {
     const g = this.c.goal;
     const L = this.st.L;
     if (this.sun) {
-      const prog = Math.max(0, Math.min(1, (this.st.cy - 6) / Math.max(1, g.y - 8)));
+      const total = this.c.segs[this.c.segs.length - 1]?.j1 ?? 1;
+      const prog = this.c.legacy ? Math.max(0, Math.min(1, (this.st.cy - 6) / Math.max(1, g.y - 8))) : Math.max(0, Math.min(1, heroJ(this.c, s) / total));
       this.sunProg = prog;
       const sc = this.st.toScreen(g.x + g.w / 2, g.y + g.h * 0.75);
       const k = (L.ppu / RES.T) * (0.42 + 0.58 * Math.pow(prog, 1.4)) * (s.done ? 1.08 : 1);
@@ -637,12 +662,14 @@ export class LevelView {
   private updateStrikes(s: SimState, tickF: number) {
     const U = this.U;
     for (const v of this.strikes) v.seen = false;
-    const top = this.st.cy + this.st.viewH / 2 + 1;
-    const bot = this.st.cy - this.st.viewH / 2 - 1;
-    const midY = (top + bot) / 2;
-    const hgt = top - bot;
+    const top0 = this.st.cy + this.st.viewH / 2 + 1;
+    const bot0 = this.st.cy - this.st.viewH / 2 - 1;
     for (const k of s.strikes) {
       if (k.src <= -10) continue; // duel-boss blows are drawn by render/combat.ts
+      const top = k.y1 !== undefined ? k.y1 + 0.4 : top0;
+      const bot = k.y0 !== undefined ? k.y0 : bot0;
+      const midY = (top + bot) / 2;
+      const hgt = top - bot;
       let v = this.strikes.find((q) => q.k.start === k.start && q.k.x0 === k.x0);
       if (!v) {
         v = this.strikeView(k);

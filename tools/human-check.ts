@@ -6,7 +6,8 @@
 //
 //   npx tsx tools/human-check.ts            # all days, 100 ms slop
 //   SLACK=9 npx tsx tools/human-check.ts 14 # one day, 150 ms slop
-import { cloneState, compile, initState, makeFeed, step, type SimState } from '../src/shared/sim/engine';
+import { cloneState, compile, decisionPoint, heroJ, initState, makeFeed, step, type SimState } from '../src/shared/sim/engine';
+import { pathToFileURL } from 'node:url';
 import { LEVELS } from '../src/shared/levels/index';
 import type { InputEvent, Level } from '../src/shared/types';
 
@@ -14,20 +15,19 @@ const SLACK = Number(process.env.SLACK ?? 6);
 const MAX_EXPAND = Number(process.env.MAX_EXPAND ?? 60000);
 
 type Node = { s: SimState; inputs: InputEvent[]; waits: number; score: number };
-const decision = (s: SimState) => !s.dead && !s.done && (s.grounded || s.wall !== 0);
 
-const check = (level: Level) => {
+export const check = (level: Level) => {
   const c = compile(level);
-  const down = level.dir === 'down';
+  const decision = (s: SimState) => decisionPoint(c, s);
   const heap: Node[] = [];
   const push = (n: Node) => {
     heap.push(n);
     heap.sort((a, b) => b.score - a.score);
   };
-  const bossDmg = (s: SimState) => c.enemies.reduce((a, e) => a + (e.type === 'boss' ? e.maxHp - (s.foes[e.i]?.hp ?? 0) : 0), 0);
-  const scoreOf = (s: SimState) => (down ? -s.y : s.y) * 10 - s.tick * 0.02 + bossDmg(s) * 40;
+  const bossDmg = (s: SimState) => c.enemies.reduce((a, e) => a + (e.type === 'boss' || e.ar >= 0 ? e.maxHp - (s.foes[e.i]?.hp ?? 0) : 0), 0);
+  const scoreOf = (s: SimState) => heroJ(c, s) * 10 - s.tick * 0.02 + bossDmg(s) * 40 - (s.maxHp - s.hp) * 25 + s.rage * 0.05;
   const seen = new Set<string>();
-  const keyOf = (s: SimState) => `${Math.round(s.x * 4)},${Math.round(s.y * 4)},${s.wall},${s.power},${Math.floor(s.tick / 30)},${s.ground},${s.bound > 0 ? 1 : 0},${s.foes.map((f) => f.hp).join('.')}`;
+  const keyOf = (s: SimState) => `${Math.round(s.x * 4)},${Math.round(s.y * 4)},${s.wall},${s.power},${Math.floor(s.tick / 30)},${s.ground},${s.bound > 0 ? 1 : 0},${s.foes.map((f, i) => (c.enemies[i]!.ar >= 0 && !f.down ? `${f.hp}@${Math.round(f.x)}` : f.hp)).join('.')},${s.hp},${Math.floor(s.rage / 25)},${s.seg},${Math.round(s.vx)},${Math.round(s.vy / 3)},${s.slide > 0 ? 1 : 0},${s.boost}`;
 
   // run until the next decision point; false on a fall or a stall
   const advance = (s: SimState, inputs: InputEvent[], from: number): boolean => {
@@ -62,7 +62,7 @@ const check = (level: Level) => {
   while (heap.length && expanded < MAX_EXPAND) {
     const n = heap.shift()!;
     expanded++;
-    best = Math.max(best, down ? -n.s.y : n.s.y);
+    best = Math.max(best, heroJ(c, n.s));
     for (const d of [0, 1] as const) {
       // every timing in the slop window must survive
       let ok = true;
@@ -101,18 +101,21 @@ const check = (level: Level) => {
   return { ok: false, expanded, ticks: 0, taps: 0, stuckAt: best };
 };
 
-const days = process.argv.slice(2).map(Number);
-const list = days.length ? days : Object.keys(LEVELS).map(Number);
-let bad = 0;
-for (const day of list) {
-  const lvl = LEVELS[day];
-  if (!lvl) continue;
-  const t0 = Date.now();
-  const r = check(lvl);
-  if (!r.ok) bad++;
-  console.log(
-    `day ${String(day).padStart(2)} ${r.ok ? 'OK  ' : 'HARD'} slack=${SLACK}t ${r.ok ? `${(r.ticks / 60).toFixed(1)}s ${r.taps} taps` : `stuck at height ${('stuckAt' in r ? r.stuckAt : 0)?.toFixed(1)}`} (${r.expanded} nodes, ${Date.now() - t0} ms)`,
-  );
-}
-console.log(bad ? `${bad} day(s) need frame-tight timing` : 'all days clear with human timing slop');
-process.exitCode = bad ? 1 : 0;
+const main = () => {
+  const days = process.argv.slice(2).map(Number);
+  const list = days.length ? days : Object.keys(LEVELS).map(Number);
+  let bad = 0;
+  for (const day of list) {
+    const lvl = LEVELS[day];
+    if (!lvl) continue;
+    const t0 = Date.now();
+    const r = check(lvl);
+    if (!r.ok) bad++;
+    console.log(
+      `day ${String(day).padStart(2)} ${r.ok ? 'OK  ' : 'HARD'} slack=${SLACK}t ${r.ok ? `${(r.ticks / 60).toFixed(1)}s ${r.taps} taps` : `stuck at journey ${('stuckAt' in r ? r.stuckAt : 0)?.toFixed(1)}`} (${r.expanded} nodes, ${Date.now() - t0} ms)`,
+    );
+  }
+  console.log(bad ? `${bad} day(s) need frame-tight timing` : 'all days clear with human timing slop');
+  process.exitCode = bad ? 1 : 0;
+};
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) main();

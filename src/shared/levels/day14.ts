@@ -1,3 +1,4 @@
+import { journey } from './journey';
 import type { Level, Tile } from '../types';
 
 // DAY 14 — The Deadline Passes. Sugriva's month is over; the hardest powerless climb.
@@ -95,7 +96,7 @@ const t: Tile[] = [
   { k: 'goal', x: 2.5, y: 109, w: 4, h: 3 },
 ];
 
-export const day14: Level = {
+const climb14: Level = {
   day: 14,
   title: 'The Deadline Passes',
   width: 9,
@@ -117,3 +118,9 @@ export const day14: Level = {
     'Silence settles over the weary vanaras.',
   ],
 };
+
+// the journey: racing the deadline: across, then up before the dark
+export const day14 = journey(climb14, [
+  { k: 'run', len: 70, seed: 1414, d: 0.5, haz: 'spike', mix: { boulder: 2 } },
+  'climb',
+]);

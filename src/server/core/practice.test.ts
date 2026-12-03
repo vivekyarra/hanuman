@@ -95,3 +95,13 @@ test('practice refuses bad requests and solo-only rules', async () => {
   assert.equal(bad.ok, false);
   assert.deepEqual(await w.store.hGetAll(practiceKey('t2_a', 2)), {});
 });
+
+test('practice re-simulates journeys of every kind (run, climb, dive, open-ground fight)', async () => {
+  const w = new World(DAY1_NOON);
+  for (const day of [6, 24, 27]) {
+    const sol = loadSolution(day);
+    const body = { day, inputs: sol.inputs, claimedTick: sol.finishTick, falls: sol.falls, motes: sol.motes, practice: true };
+    const r = okOf(await submitPractice(w.as('t2_journey'), body));
+    assert.equal(r.ms, ticksToMs(sol.ticks), `day ${day}`);
+  }
+});
