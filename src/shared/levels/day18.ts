@@ -14,6 +14,8 @@ const t: Tile[] = [
   { k: 'mote', x: 2.6, y: 5.5 },
   { k: 'plat', x: 4.6, y: 6.8, w: 3.2 },
   { k: 'mote', x: 6.2, y: 7.8 },
+  { k: 'enemy', x: 6.9, y: 6.8, type: 'rakshasa', path: [5.8, 7.2], period: 320, hp: 1 },
+  { k: 'hint', x: 4.5, y: 9.9, text: 'Leap into foes: gada smash!' },
   { k: 'bubble', y: 9.2, who: 'Hanuman', text: 'I remember.' },
   { k: 'plat', x: 1.2, y: 9.1, w: 3 },
   // ---- 2. the first gate (11-20): stand in the sun-seal, grow, and burst the stone lid
@@ -49,6 +51,7 @@ const t: Tile[] = [
   { k: 'plat', x: 5.6, y: 36.5, w: 3 },
   { k: 'mote', x: 7.1, y: 37.5 },
   { k: 'plat', x: 2, y: 38.8, w: 3 },
+  { k: 'enemy', x: 3.5, y: 38.8, type: 'rakshasa', hp: 1 },
   { k: 'mote', x: 3.5, y: 39.8 },
   { k: 'plat', x: 5.2, y: 41.1, w: 2.8 },
   // ---- 5. the narrow crevice (48-62): a lotus-seal makes you small enough to slip through
@@ -99,6 +102,7 @@ const t: Tile[] = [
   // ---- 7. the summit climb (92-122): each ledge makes Hanuman larger; one last great stone
   { k: 'plat', x: 1.4, y: 79.9, w: 2.8, type: 'crumble' },
   { k: 'plat', x: 4.4, y: 82.2, w: 2.8 },
+  { k: 'enemy', x: 5.8, y: 82.2, type: 'rakshasa', path: [5, 6.6], period: 260, hp: 2 },
   { k: 'mote', x: 5.8, y: 83.2 },
   { k: 'plat', x: 1.6, y: 84.5, w: 2.8, type: 'moving', move: { dx: 2.6, dy: 0, period: 240 } },
   { k: 'plat', x: 5.8, y: 86.8, w: 2.8 },
@@ -127,6 +131,7 @@ export const day18: Level = {
   start: { x: 2.2, y: 0 },
   growPerLedge: true,
   heroForm: 'mace',
+  gada: true,
   mood: 'rise',
   tiles: t,
   parTimeSec: 55,

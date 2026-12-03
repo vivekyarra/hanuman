@@ -1,6 +1,7 @@
 import type { Level, Tile } from '../types';
 
-// DAY 29 — The Mountain. Herb mountain: giant sun-seal grow smashes whole walls of brittle rock; Bharata's arrow near the top.
+// DAY 29 — The Mountain. Herb mountain: the false sage Kalanemi (a gada duel) and his crocodile lake; giant sun-seal grow
+// smashes whole walls of brittle rock; Bharata's arrow near the top.
 
 const t: Tile[] = [
   // ---- 1. The foothills (0-20): cold air, the first herbs
@@ -21,18 +22,30 @@ const t: Tile[] = [
   { k: 'shrine', x: 2.5, y: 19 },
 
   // ---- 2. The herb meadows (20-44): glowing plants everywhere — which one?
-  { k: 'bubble', y: 24, who: 'Hanuman', text: 'Which herb is it?' },
   { k: 'plat', x: 0.6, y: 21.4, w: 3.8 },
   { k: 'mote', x: 2.2, y: 22.4 },
   { k: 'plat', x: 4.8, y: 23.8, w: 3.8 },
   { k: 'mote', x: 6.4, y: 24.8 },
-  { k: 'plat', x: 0.6, y: 26.2, w: 3.8, type: 'cloud' },
+  // the sage's lake: a crocodile lurks between the lotus pads (strike it from above, or just leap past)
+  { k: 'bubble', y: 24.4, who: 'Sage', text: 'Rest, son. Bathe in my lake.' },
+  { k: 'plat', x: 0.4, y: 26.2, w: 2.6, type: 'cloud' },
+  { k: 'plat', x: 6, y: 26.2, w: 2.6, type: 'cloud' },
+  { k: 'enemy', x: 4.5, y: 25.8, type: 'croc', path: [3.4, 5.6], period: 210, hp: 2, look: 'croc' },
+  { k: 'mote', x: 4.5, y: 27.6 },
   { k: 'plat', x: 4.8, y: 28.6, w: 3.8 },
   { k: 'mote', x: 6.4, y: 29.6 },
-  { k: 'plat', x: 0.6, y: 31, w: 3.8 },
-  { k: 'plat', x: 4.8, y: 33.4, w: 3.8 },
-  { k: 'mote', x: 6.4, y: 34.4 },
-  { k: 'plat', x: 0.6, y: 35.8, w: 3.8, type: 'cloud' },
+
+  // ---- 2b. Kalanemi (31-36): the 'sage' is Ravana's demon. Dodge his blow, strike when he reels.
+  { k: 'plat', x: 0, y: 31, w: 9 },
+  { k: 'shrine', x: 1.2, y: 31 },
+  { k: 'hint', x: 4.5, y: 34.4, text: 'Strike when he reels' },
+  { k: 'enemy', x: 5.6, y: 31, type: 'boss', path: [3.6, 7.2], hp: 7, name: 'Kalanemi', look: 'kalanemi', duel: { walk: 60, windup: 60, strike: 18, vuln: 150 } },
+  { k: 'plat', x: 0, y: 33.4, w: 2.2 },
+  { k: 'plat', x: 6.8, y: 33.4, w: 2.2 },
+  { k: 'mote', x: 8, y: 34.4 },
+  { k: 'block', x: 0, y: 35.4, w: 9, h: 0.4, type: 'gate' },
+  { k: 'plat', x: 3, y: 35.8, w: 3 },
+  { k: 'bubble', y: 36.2, who: 'Hanuman', text: 'Which herb is it?' },
   { k: 'plat', x: 4.8, y: 38.2, w: 3.8 },
   { k: 'mote', x: 6.4, y: 39.2 },
   { k: 'plat', x: 0.6, y: 40.6, w: 3.8 },
@@ -123,11 +136,12 @@ export const day29: Level = {
   theme: 'himalaya',
   start: { x: 2.2, y: 0 },
   tiles: t,
-  parTimeSec: 45,
+  parTimeSec: 68,
   shakti: 'full',
   moteKind: 'herb',
   heroForm: 'mace',
+  gada: true,
   mood: 'rise',
-  pre: ['On the Himalaya, a thousand herbs glow in the dark. Which one is Sanjeevani?', 'No time to search. Hanuman will carry the whole mountain.'],
+  pre: ['On the Himalaya, a thousand herbs glow in the dark. Which one is Sanjeevani?', 'A holy sage offers rest by his lake. His eyes are a demon\'s: Kalanemi.', 'No time to search. Hanuman will carry the whole mountain.'],
   post: ['Bharata sees a vast shape in the sky and looses an arrow. Hanuman falls, then rises.', 'Told of Rama\'s need, Bharata bows. The flight goes on.'],
 };

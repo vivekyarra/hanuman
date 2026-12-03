@@ -6,7 +6,7 @@
 //  * seeded integer RNG (rng.ts)
 // No Phaser / DOM imports here: this file runs on the server for validation.
 
-import type { AmbushTrap, InputEvent, Level, RunInput, RunResult, StrikeEvent, Tile } from '../types';
+import type { AmbushTrap, DuelDef, InputEvent, Level, RunInput, RunResult, StrikeEvent, Tile } from '../types';
 import { makeRng, nextInt, type Rng } from './rng';
 
 export const TICK_HZ = 60;
@@ -38,12 +38,32 @@ export const PHYS = {
   maxInputs: 5000,
 } as const;
 
+/** Gada combat tuning (Days 18+). */
+export const COMBAT = {
+  /** rebound after a smash: Hanuman bounces up and slightly back */
+  bounceVy: 8.5,
+  bounceVx: 2.4,
+  /** knock-back of Hanuman when a foe hits him / a boss blocks */
+  hurtVx: 6,
+  hurtVy: 5,
+  hurtTicks: 24,
+  /** foe invulnerability + stagger after any contact */
+  staggerTicks: 22,
+  /** knock-back impulse given to a smashed foe (wu/s) */
+  foeKnock: 9,
+  rakshasaHp: 1,
+  bossHp: 6,
+  crocHp: 2,
+} as const;
+
+export const DUEL: DuelDef = { walk: 70, windup: 60, strike: 18, vuln: 150, lane: 2.4, speed: 1.1, reach: 4.4 };
+
 // ---------------------------------------------------------------- compiled level
 
 type Plat = Extract<Tile, { k: 'plat' }> & { i: number };
-type Block = { i: number; x: number; y: number; w: number; h: number; brittle: boolean; gap: boolean; storm: boolean };
+type Block = { i: number; x: number; y: number; w: number; h: number; brittle: boolean; gap: boolean; storm: boolean; gate: boolean };
 type Hazard = Extract<Tile, { k: 'hazard' }> & { i: number };
-type Enemy = Extract<Tile, { k: 'enemy' }> & { i: number };
+type Enemy = Extract<Tile, { k: 'enemy' }> & { i: number; maxHp: number; d: DuelDef };
 type Seal = Extract<Tile, { k: 'seal' }> & { i: number };
 type Trigger = Extract<Tile, { k: 'trigger' }> & { i: number };
 type Wind = Extract<Tile, { k: 'wind' }>;
@@ -90,20 +110,23 @@ export const compile = (level: Level): Compiled => {
           y: t.y,
           w: t.w,
           h: t.h,
-          brittle: t.type !== 'stone',
+          brittle: t.type === 'brittle' || t.type === 'storm',
           gap: false,
           storm: t.type === 'storm',
+          gate: t.type === 'gate',
         });
         break;
       case 'gap':
-        c.blocks.push({ i: c.blocks.length, x: t.x, y: t.y, w: t.w, h: t.h, brittle: false, gap: true, storm: false });
+        c.blocks.push({ i: c.blocks.length, x: t.x, y: t.y, w: t.w, h: t.h, brittle: false, gap: true, storm: false, gate: false });
         break;
       case 'hazard':
         c.hazards.push({ ...t, i: c.hazards.length });
         break;
-      case 'enemy':
-        c.enemies.push({ ...t, i: c.enemies.length });
+      case 'enemy': {
+        const maxHp = t.hp ?? (t.type === 'boss' ? COMBAT.bossHp : t.type === 'croc' ? COMBAT.crocHp : COMBAT.rakshasaHp);
+        c.enemies.push({ ...t, i: c.enemies.length, maxHp, d: { ...DUEL, ...(t.duel ?? {}) } });
         break;
+      }
       case 'mote':
         c.motes.push({ x: t.x, y: t.y });
         break;
@@ -163,7 +186,76 @@ export const enemyPos = (e: Extract<Tile, { k: 'enemy' }>, tick: number) => {
   return { x: x1 + (x2 - x1) * f, y: e.y, active: true, dirX: f >= prev ? 1 : -1 };
 };
 
+/** Enemies that fight with (and are smashed by) the gada. */
+export const isCombatant = (e: { type: string }) => e.type === 'guard' || e.type === 'rakshasa' || e.type === 'boss' || e.type === 'croc';
+
+/** Croc surfacing cycle: up for the first 45% of its period. */
+export const crocUp = (e: Extract<Tile, { k: 'enemy' }>, tick: number) => {
+  const period = e.period ?? 200;
+  const p = ((tick + (e.phase ?? 0)) % period + period) % period;
+  return p < period * 0.45;
+};
+
+/** Collision box half-width and height of a foe (bottom-anchored types stand on y). */
+export const foeSize = (e: { type: string }) => {
+  switch (e.type) {
+    case 'bird':
+      return { r: 0.4, h: 0.8, feet: false };
+    case 'boulder':
+      return { r: 0.55, h: 1.1, feet: false };
+    case 'guard':
+      return { r: 0.45, h: 1.1, feet: true };
+    case 'rakshasa':
+      return { r: 0.5, h: 1.3, feet: true };
+    case 'boss':
+      return { r: 0.8, h: 2.2, feet: true };
+    default:
+      return { r: 0.7, h: 0.8, feet: true };
+  }
+};
+
+/**
+ * Where a foe is (for collision and rendering). Combat state shifts it: smashed foes
+ * are knocked back (`kx`), bosses walk on their own (`x`). `tick` may be fractional
+ * for rendering.
+ */
+export const foePos = (e: Enemy | Extract<Tile, { k: 'enemy' }>, f: Foe | undefined, tick: number) => {
+  if (e.type === 'boss' && f) return { x: f.x + f.kx, y: e.y, active: true, dirX: f.face };
+  if (e.type === 'croc') {
+    const x1 = e.path?.[0] ?? e.x;
+    const x2 = e.path?.[1] ?? e.x;
+    const fr = pingPong(tick, (e.period ?? 200) * 2, e.phase ?? 0);
+    return { x: x1 + (x2 - x1) * fr + (f ? f.kx : 0), y: e.y, active: crocUp(e, Math.floor(tick)), dirX: 1 };
+  }
+  const p = enemyPos(e, tick);
+  if (!f || f.kx === 0) return p;
+  const lo = Math.max(0.5, Math.min(e.path?.[0] ?? e.x, e.path?.[1] ?? e.x) - 0.8);
+  const hi = Math.min(VIEW_W - 0.5, Math.max(e.path?.[0] ?? e.x, e.path?.[1] ?? e.x) + 0.8);
+  return { ...p, x: Math.max(lo, Math.min(hi, p.x + f.kx)) };
+};
+
 // ---------------------------------------------------------------- state
+
+/**
+ * Per-enemy combat state. `st` (bosses): 0 walk, 1 wind-up, 2 strike, 3 vulnerable.
+ * `hit` counts down after any contact (stagger + invulnerability).
+ */
+export type Foe = {
+  hp: number;
+  down: boolean;
+  /** tick the foe was defeated (-1 alive) */
+  downTick: number;
+  hit: number;
+  /** direction of the last impact (the way the foe was knocked) */
+  dir: -1 | 1;
+  kx: number;
+  kv: number;
+  st: 0 | 1 | 2 | 3;
+  t: number;
+  /** boss: current x on its arena floor; facing */
+  x: number;
+  face: -1 | 1;
+};
 
 export type Power = 'none' | 'grow' | 'shrink';
 
@@ -204,7 +296,23 @@ export type SimEvent =
   | 'boon'
   | 'knock'
   | 'crumble'
-  | 'firstInput';
+  | 'firstInput'
+  // gada combat
+  | 'smash'
+  | 'enemyHit'
+  | 'enemyDown'
+  | 'bossHit'
+  | 'bossDown'
+  | 'block'
+  | 'heroHit'
+  | 'bossWindup'
+  | 'bossStrike'
+  | 'bossTired'
+  | 'gateOpen'
+  // Day 26: the Brahmastra
+  | 'bindWarn'
+  | 'bound'
+  | 'unbound';
 
 export type SimState = {
   tick: number;
@@ -250,6 +358,22 @@ export type SimState = {
   ambushHits: number[];
   ev: SimEvent[];
   peakY: number;
+  /** gada combat: one entry per compiled enemy */
+  foes: Foe[];
+  /** enemies defeated this run */
+  defeated: number;
+  /** every boss of the level is down: gate blocks open, the goal accepts Hanuman */
+  gateOpen: boolean;
+  /** summed hp of the level's duel bosses (0 when none / all down) */
+  bossHp: number;
+  /** summed max hp of the level's duel bosses (0 when the level has none) */
+  bossMaxHp: number;
+  /** a duel boss is alive and Hanuman is in its arena (the fight is on) */
+  bossActive: boolean;
+  /** Day 26: >0 while the Brahmastra binds Hanuman (ticks left) */
+  bound: number;
+  /** Day 26: ticks since the coils last let go (counts only inside the bind zone) */
+  bindT: number;
 };
 
 const shaktiStart = (lvl: Level): { shakti: number; on: boolean } => {
@@ -311,6 +435,14 @@ export const initState = (c: Compiled): SimState => {
     ambushHits: [],
     ev: [],
     peakY: lvl.start.y,
+    foes: c.enemies.map((e) => ({ hp: e.maxHp, down: false, downTick: -1, hit: 0, dir: 1, kx: 0, kv: 0, st: 0, t: e.d.walk, x: e.x, face: -1 })),
+    defeated: 0,
+    gateOpen: !c.enemies.some((e) => e.type === 'boss'),
+    bossHp: c.enemies.reduce((a, e) => a + (e.type === 'boss' ? e.maxHp : 0), 0),
+    bossMaxHp: c.enemies.reduce((a, e) => a + (e.type === 'boss' ? e.maxHp : 0), 0),
+    bossActive: false,
+    bound: 0,
+    bindT: 0,
   };
   if (lvl.rising) s.doomY = lvl.start.y - 8;
   return s;
@@ -330,6 +462,7 @@ export const cloneState = (s: SimState): SimState => ({
   ambFired: s.ambFired.slice(),
   ambushHits: s.ambushHits.slice(),
   ev: [],
+  foes: s.foes.map((f) => ({ ...f })),
 });
 
 // ---------------------------------------------------------------- helpers
@@ -347,6 +480,7 @@ export const platActive = (s: SimState, i: number) => (s.platT[i] ?? 0) >= 0;
 
 export const blockSolid = (s: SimState, b: Block) => {
   if (b.gap) return s.power !== 'shrink';
+  if (b.gate) return !s.gateOpen;
   return !s.broken[b.i];
 };
 
@@ -417,6 +551,18 @@ const respawn = (c: Compiled, s: SimState) => {
   else s.camY = Math.max(0, s.checkpoint.y - VIEW_H * 0.4);
   if (lvl.rising) s.doomY = Math.min(s.doomY, s.checkpoint.y - 8);
   if (lvl.boss) s.bossNext = s.tick + 90;
+  s.bound = 0;
+  s.bindT = 0;
+  // duel bosses keep their wounds but restart their cycle; foes drop their stagger
+  for (const e of c.enemies) {
+    const f = s.foes[e.i];
+    if (!f || f.down) continue;
+    f.hit = 0;
+    if (e.type === 'boss') {
+      f.st = 0;
+      f.t = e.d.walk;
+    }
+  }
   // crumbled platforms come back on respawn so the route is always open
   for (let i = 0; i < s.platT.length; i++) s.platT[i] = 0;
   s.ev.push('respawn');
@@ -492,6 +638,8 @@ const bossStep = (c: Compiled, s: SimState) => {
   const b = c.level.boss;
   if (!b) return;
   if (s.dead > 0) return;
+  const bind = c.level.bind;
+  if (s.bound > 0 || (bind && s.bindT >= bind.every - bind.warn)) return;
   const inZone = s.y >= b.startY && s.y <= b.endY;
   if (!inZone) return;
   if (s.bossNext === 0) s.bossNext = s.tick + 60;
@@ -522,6 +670,206 @@ const addHumanStrike = (s: SimState, x: number, src: number) => {
   const cx = Math.max(hw, Math.min(VIEW_W - hw, x));
   s.strikes.push({ x0: cx - hw, x1: cx + hw, start: s.tick, telegraph: HUMAN_STRIKE.telegraph, dur: HUMAN_STRIKE.dur, human: true, src });
   s.ev.push('strikeWarn');
+};
+
+// ---------------------------------------------------------------- gada combat
+
+/** Hanuman is thrown back by a foe's blow (or a boss's guard). */
+const hurt = (s: SimState, away: number, ev: SimEvent) => {
+  s.vx = away * COMBAT.hurtVx;
+  s.vy = Math.max(s.vy, COMBAT.hurtVy);
+  s.grounded = false;
+  s.ground = -1;
+  s.coyote = 0;
+  s.wall = 0;
+  s.knock = COMBAT.hurtTicks;
+  s.ev.push(ev);
+};
+
+const smash = (c: Compiled, s: SimState, e: Enemy, f: Foe, dir: -1 | 1, dmg: number) => {
+  const boss = e.type === 'boss';
+  f.hp -= dmg;
+  if (boss) s.bossHp = Math.max(0, s.bossHp - Math.min(dmg, f.hp + dmg));
+  f.hit = COMBAT.staggerTicks;
+  f.dir = dir;
+  f.kv = dir * COMBAT.foeKnock * (boss ? 0.5 : 1);
+  s.ev.push('smash');
+  // rebound: a short hop up and back, ready for the next blow
+  s.vy = COMBAT.bounceVy;
+  s.vx = -dir * COMBAT.bounceVx;
+  s.grounded = false;
+  s.ground = -1;
+  s.coyote = 0;
+  s.wall = 0;
+  s.facing = dir;
+  if (f.hp > 0) {
+    s.ev.push(boss ? 'bossHit' : 'enemyHit');
+    return;
+  }
+  f.hp = 0;
+  f.down = true;
+  f.downTick = s.tick;
+  s.defeated += 1;
+  if (!boss) {
+    s.ev.push('enemyDown');
+    return;
+  }
+  s.ev.push('bossDown');
+  s.bossActive = c.enemies.some((q) => q.type === 'boss' && !s.foes[q.i]?.down);
+  const src = -10 - e.i;
+  s.strikes = s.strikes.filter((k) => k.src !== src);
+  if (!s.gateOpen && c.enemies.every((q) => q.type !== 'boss' || s.foes[q.i]?.down)) {
+    s.gateOpen = true;
+    s.ev.push('gateOpen');
+  }
+};
+
+/** Hanuman touches a combatant while carrying the gada. */
+const clash = (c: Compiled, s: SimState, e: Enemy, f: Foe, ex: number) => {
+  if (f.hit > 0) return; // staggering: no double contact
+  const sentry = e.type === 'guard' || e.type === 'rakshasa';
+  if (sentry && s.power === 'shrink') return; // too small to be noticed
+  const dir: -1 | 1 = s.x < ex ? 1 : -1;
+  const air = !s.grounded;
+  const boss = e.type === 'boss';
+  if (e.type === 'croc') {
+    // only a blow from above lands; anything else feeds the crocodile
+    if (air && s.vy < 0) smash(c, s, e, f, dir, 1);
+    else die(c, s);
+    return;
+  }
+  if (s.power === 'grow') {
+    smash(c, s, e, f, dir, boss ? 2 : f.hp);
+    return;
+  }
+  if (air && (!boss || f.st === 3)) {
+    smash(c, s, e, f, dir, 1);
+    return;
+  }
+  if (boss && f.st === 3) return; // dazed: harmless while you stand beside it
+  // the foe lands a blow (or the boss parries): Hanuman is thrown back
+  f.hit = COMBAT.staggerTicks;
+  f.dir = dir;
+  hurt(s, -dir, air ? 'block' : 'heroHit');
+};
+
+/** Boss duel cycle: walk → wind-up (lane telegraph aimed at Hanuman) → strike → vulnerable. */
+const duelStep = (s: SimState, e: Enemy, f: Foe) => {
+  const d = e.d;
+  const x1 = Math.max(0.9, Math.min(e.path?.[0] ?? e.x, e.path?.[1] ?? e.x));
+  const x2 = Math.min(VIEW_W - 0.9, Math.max(e.path?.[0] ?? e.x, e.path?.[1] ?? e.x));
+  if (f.kv !== 0) {
+    f.x += f.kv * DT;
+    f.kv *= 0.86;
+    if (f.kv < 0.05 && f.kv > -0.05) f.kv = 0;
+  }
+  if (f.x < x1 - 0.6) f.x = x1 - 0.6;
+  if (f.x > x2 + 0.6) f.x = x2 + 0.6;
+  const live = s.dead === 0 && s.y >= e.y - 0.3 && s.y <= e.y + d.reach;
+  const walk = () => {
+    f.x += f.face * d.speed * DT;
+    if (f.x <= x1) f.face = 1;
+    else if (f.x >= x2) f.face = -1;
+  };
+  if (!live) {
+    f.st = 0;
+    f.t = d.walk;
+    walk();
+    return;
+  }
+  f.t -= 1;
+  switch (f.st) {
+    case 0:
+      walk();
+      if (f.t <= 0) {
+        f.st = 1;
+        f.t = d.windup;
+        f.face = s.x < f.x ? -1 : 1;
+        const hw = d.lane / 2;
+        const cx = Math.max(hw, Math.min(VIEW_W - hw, s.x));
+        s.strikes.push({ x0: cx - hw, x1: cx + hw, start: s.tick, telegraph: d.windup, dur: d.strike, human: false, src: -10 - e.i });
+        s.ev.push('bossWindup');
+      }
+      break;
+    case 1:
+      if (f.t <= 0) {
+        f.st = 2;
+        f.t = d.strike;
+        s.ev.push('bossStrike');
+      }
+      break;
+    case 2:
+      if (f.t <= 0) {
+        f.st = 3;
+        f.t = d.vuln;
+        s.ev.push('bossTired');
+      }
+      break;
+    default:
+      if (f.t <= 0) {
+        f.st = 0;
+        f.t = d.walk;
+      }
+      break;
+  }
+};
+
+const foesStep = (c: Compiled, s: SimState) => {
+  let bossHp = 0;
+  let active = false;
+  for (const e of c.enemies) {
+    if (e.type !== 'boss') continue;
+    const f = s.foes[e.i];
+    if (!f || f.down) continue;
+    bossHp += f.hp;
+    if (s.dead === 0 && s.y >= e.y - 0.3 && s.y <= e.y + e.d.reach) active = true;
+  }
+  s.bossActive = active;
+  for (const e of c.enemies) {
+    const f = s.foes[e.i];
+    if (!f || f.down) continue;
+    if (f.hit > 0) f.hit -= 1;
+    if (e.type === 'boss') {
+      duelStep(s, e, f);
+      continue;
+    }
+    if (f.kv !== 0 || f.kx !== 0) {
+      f.kx += f.kv * DT;
+      f.kv *= 0.86;
+      if (f.kv < 0.05 && f.kv > -0.05) f.kv = 0;
+      if (f.hit === 0) {
+        f.kx *= 0.97;
+        if (f.kx < 0.01 && f.kx > -0.01) f.kx = 0;
+      }
+    }
+  }
+};
+
+/** Day 26: the Brahmastra's coils. */
+const bindStep = (c: Compiled, s: SimState) => {
+  const b = c.level.bind;
+  if (!b) return;
+  if (s.bound > 0) {
+    s.bound -= 1;
+    if (s.bound === 0) {
+      s.bindT = 0;
+      s.ev.push('unbound');
+      if (c.level.boss) s.bossNext = Math.max(s.bossNext, s.tick + 60);
+    }
+    return;
+  }
+  if (s.y < b.startY || s.y > b.endY) {
+    s.bindT = 0;
+    return;
+  }
+  s.bindT += 1;
+  if (s.bindT === b.every - b.warn) s.ev.push('bindWarn');
+  if (s.bindT >= b.every && s.grounded) {
+    s.bound = b.hold;
+    s.ev.push('bound');
+    // the Brahmastra takes the place of the arrows: shots still aiming fade away
+    s.strikes = s.strikes.filter((k) => k.src !== -2 || s.tick >= k.start + k.telegraph);
+  }
 };
 
 const NO_FEED: Feed = { inputs: [], strikes: [], ambush: [] };
@@ -615,12 +963,15 @@ export const step = (c: Compiled, s: SimState, feed: Feed = NO_FEED) => {
     }
   }
 
-  // --- leap
-  const canLeap = s.grounded || s.coyote > 0 || s.wall !== 0;
+  // --- the Brahmastra (Day 26)
+  if (lvl.bind) bindStep(c, s);
+
+  // --- leap (a tap made while bound waits for the coils to loosen)
+  const canLeap = (s.grounded || s.coyote > 0 || s.wall !== 0) && s.bound === 0;
   if (s.buffer > 0 && canLeap && s.knock === 0) {
     leap(c, s, s.bufferDir, s.wall !== 0);
   }
-  if (s.buffer > 0) s.buffer -= 1;
+  if (s.buffer > 0 && s.bound === 0) s.buffer -= 1;
   if (s.coyote > 0) s.coyote -= 1;
   if (s.knock > 0) s.knock -= 1;
 
@@ -855,15 +1206,23 @@ export const step = (c: Compiled, s: SimState, feed: Feed = NO_FEED) => {
       break;
     }
   }
+  foesStep(c, s);
+  const gada = lvl.gada === true;
   for (const e of c.enemies) {
     if (s.dead) break;
-    const p = enemyPos(e, s.tick);
+    const f = s.foes[e.i];
+    if (f && f.down) continue;
+    const p = foePos(e, f, s.tick);
     if (!p.active) continue;
-    const r = e.type === 'bird' ? 0.4 : e.type === 'boulder' ? 0.55 : 0.45;
-    const ey0 = e.type === 'guard' ? p.y : p.y - r;
-    const ey1 = e.type === 'guard' ? p.y + 1.1 : p.y + r;
+    const z = foeSize(e);
+    const r = z.r;
+    const ey0 = z.feet ? p.y : p.y - r;
+    const ey1 = z.feet ? p.y + z.h : p.y + r;
     if (!overlap(hb.x0 + 0.08, hb.x1 - 0.08, hb.y0 + 0.08, hb.y1 - 0.1, p.x - r, p.x + r, ey0, ey1)) continue;
-    if (e.type === 'bird') {
+    if (gada && f && isCombatant(e)) {
+      clash(c, s, e, f, p.x);
+      hb = hitbox(s);
+    } else if (e.type === 'bird') {
       if (s.power === 'grow' || s.knock > 0) continue;
       const dir = s.x < p.x ? -1 : 1;
       s.vx = dir * 6;
@@ -874,9 +1233,9 @@ export const step = (c: Compiled, s: SimState, feed: Feed = NO_FEED) => {
       s.ev.push('knock');
     } else if (e.type === 'boulder' && s.power === 'grow') {
       s.ev.push('break');
-    } else if (e.type === 'guard' && s.power === 'shrink') {
+    } else if ((e.type === 'guard' || e.type === 'rakshasa') && s.power === 'shrink') {
       // too small to be noticed
-    } else if (e.type === 'guard' && s.power === 'grow') {
+    } else if ((e.type === 'guard' || e.type === 'rakshasa') && s.power === 'grow') {
       s.ev.push('knock');
     } else {
       die(c, s);
@@ -899,7 +1258,7 @@ export const step = (c: Compiled, s: SimState, feed: Feed = NO_FEED) => {
 
   // --- goal
   const g = c.goal;
-  if (!s.dead && overlap(hb.x0, hb.x1, hb.y0, hb.y1, g.x, g.x + g.w, g.y, g.y + g.h)) {
+  if (!s.dead && s.gateOpen && overlap(hb.x0, hb.x1, hb.y0, hb.y1, g.x, g.x + g.w, g.y, g.y + g.h)) {
     s.done = true;
     s.finishTick = s.tick;
     if (s.firstInput < 0) s.firstInput = 0;

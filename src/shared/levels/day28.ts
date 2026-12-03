@@ -103,6 +103,7 @@ export const day28: Level = {
   parTimeSec: 50,
   shakti: 'full',
   heroForm: 'mace',
+  gada: true,
   mood: 'tension',
   pre: ['In the battle, Lakshmana falls, struck by Ravana\'s spear. All Rama\'s hope grows dim.', 'Healer Sushena speaks: only the Sanjeevani herb, from the Himalaya, before dawn.'],
   post: ['Hanuman turns north. Night is short and the road is long.', 'He leaps, and the wind itself runs to keep pace.'],
