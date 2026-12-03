@@ -26,7 +26,7 @@ const cloudBank = (k: Kit, y: number, fill: string = C.cream, shade = '#E4CFA4',
 
 // ---- Day 1 ----------------------------------------------------------------
 const d1wake: SceneFn = (k) => ({
-  sky: sky(k.d, 'dawn', k.top, k.bot, 200) + upperStars(k) + stars(k.seed, 18, 0, 0, 400, 90) + sun(k.d, 292, 168, 30, { halo: 1.4 }),
+  sky: sky(k.d, 'dawn', k.top, k.bot, 200) + upperStars(k) + stars(k.seed, 18, 0, 0, 400, 90) + upperClouds(k, '#C88A8A', '#6A3A5A', '#3A1A2A') + sun(k.d, 292, 168, 30, { halo: 1.4 }),
   far: dawnPeaks(k) + mist(200, 192, 520, 26, '#F2B24A', 0.35, 30),
   mid:
     mountains(k.d, 4, 214, [{ x: 330, h: 40, w: 220 }], { fill: '#3A2440', stripe: '#6A3A5A', w: 2 }) +
@@ -34,6 +34,7 @@ const d1wake: SceneFn = (k) => ({
     tree(k.d, 3, 46, 142, 0.72, 'mango'),
   near: vanara(k.d, 'child', { x: 128, y: 138, s: 1.2, pose: 'raise' }) + grass(4, 70, 160, 140, C.deepLeaf, 8),
   fx: birds(5, 5, 250, 120, 60) + glow(k.d, 292, 168, 120, '#FFB040', 0.25),
+  focus: [30, 70, 250, 214],
 });
 
 const d1see: SceneFn = (k) => ({
@@ -74,6 +75,7 @@ const d1tremble: SceneFn = (k) => ({
   sky:
     sky(k.d, 'dusk', k.top, k.bot, 240) +
     upperStars(k) +
+    upperClouds(k, '#3A4E78', '#25365E', '#0E1A33') +
     sun(k.d, 316, 82, 40) +
     `<g opacity="0.32">${airavata(k.d, 110, 120, 0.9, { vajraUp: false })}</g>`,
   far:
@@ -83,6 +85,7 @@ const d1tremble: SceneFn = (k) => ({
   mid: cloudBank(k, 236, '#C9A0A0', '#8C5A6A', '#2B1A2A'),
   near: vanara(k.d, 'child', { x: 262, y: 118, s: 0.95, pose: 'reach', rot: 10, face: 'bite' }),
   fx: birds(8, 6, 220, 60, 80, '#2B1A2A'),
+  focus: [60, 20, 390, 200],
 });
 
 // ---- Day 2 ----------------------------------------------------------------
@@ -164,6 +167,7 @@ const d3grieve: SceneFn = (k) => ({
     vanara(k.d, 'child', { x: 214, y: 166, s: 0.9, pose: 'lie', rot: -14, face: 'closed', jaw: 'bruise' }) +
     lamp(k.d, 110, 232, 1.2),
   fx: glow(k.d, 214, 168, 50, '#FFE38A', 0.3),
+  focus: [90, 96, 320, 236],
 });
 
 const d3still: SceneFn = (k) => {
@@ -194,6 +198,7 @@ const d3gods: SceneFn = (k) => ({
   mid: cloudBank(k, 250, '#F8E0A6', '#E9B65C'),
   near: noble(k.d, 'vayu', { x: 200, y: 236, s: 1.0, pose: 'cradle' }) + vanara(k.d, 'child', { x: 204, y: 186, s: 0.7, pose: 'lie', rot: -14, face: 'closed', jaw: 'bruise' }),
   fx: glow(k.d, 206, 190, 60, '#FFF2C0', 0.6, anim('hl-pulse', 3)) + motes(k.d, 3, 10, 120, 80, 280, 220),
+  focus: [60, 40, 340, 240],
 });
 
 const treasurePot = (k: Kit, x: number, y: number, s: number) =>
@@ -221,7 +226,7 @@ const d3boons: SceneFn = (k) => ({
 });
 
 const d3vast: SceneFn = (k) => ({
-  sky: sky(k.d, 'heaven', k.top, k.bot, 240) + upperStars(k),
+  sky: sky(k.d, 'heaven', k.top, k.bot, 240) + upperStars(k) + upperClouds(k, '#F8E0A6', '#E9B65C'),
   far: mountains(k.d, 51, 226, [{ x: 70, h: 120, w: 200 }, { x: 340, h: 70, w: 160 }], { fill: '#4A5A8A', stripe: '#7A8AB8', snow: C.cream }),
   mid:
     `<g opacity="0.88">${vanara(k.d, 'child', { x: 118, y: 232, s: 2.1, pose: 'raise', glow: '#FFE38A', jaw: 'marked' })}</g>` +
@@ -229,6 +234,7 @@ const d3vast: SceneFn = (k) => ({
     seal(k.d, 300, 120, 14, 'lotus'),
   near: ground(226, '#3E5A3A', 9) + lotus(310, 222, 1.6, '#E7837A') + vanara(k.d, 'child', { x: 312, y: 206, s: 0.24, pose: 'stand', jaw: 'marked' }) + glow(k.d, 312, 200, 20, '#FFF2C0', 0.8),
   fx: motes(k.d, 6, 10, 200, 40, 400, 220),
+  focus: [20, 40, 300, 236],
 });
 
 // ---- Day 4 ----------------------------------------------------------------

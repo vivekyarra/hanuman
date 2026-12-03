@@ -135,8 +135,6 @@ export const tree = (d: Defs, seed: number, x: number, y: number, s: number, kin
   const r = rng(seed);
   const trunkFill = '#6B4226';
   let out = '';
-  const leafPat = (dark: boolean) =>
-    dark ? d.leaves('#1B3A22', '#2F6334', '#3E7D3A', 10) : d.leaves(C.deepLeaf, C.leaf, C.moss, 11);
   if (kind === 'palm') {
     const top: Pt = [x + 18 * s, y - 92 * s];
     const trunk = smooth([
@@ -192,16 +190,34 @@ export const tree = (d: Defs, seed: number, x: number, y: number, s: number, kin
     const tall = kind === 'ashoka';
     const ch = (tall ? 70 : 52) * s;
     const trunk = `M${n(x - 7 * s)} ${n(y)}Q${n(x - 3 * s)} ${n(y - 18 * s)} ${n(x - 4 * s)} ${n(y - ch * 0.62)}L${n(x - 16 * s)} ${n(y - ch * 0.9)}L${n(x - 11 * s)} ${n(y - ch * 0.93)}L${n(x)} ${n(y - ch * 0.72)}L${n(x + 12 * s)} ${n(y - ch * 0.95)}L${n(x + 16 * s)} ${n(y - ch * 0.9)}L${n(x + 5 * s)} ${n(y - ch * 0.6)}Q${n(x + 4 * s)} ${n(y - 18 * s)} ${n(x + 8 * s)} ${n(y)}Z`;
-    out += `<path d="${trunk}" fill="${trunkFill}" ${ink(2.4)}/>`;
+    out += `<path d="${trunk}" fill="${d.lgrad([[0, '#2A1A10'], [0.45, '#6A4630'], [0.7, '#8A6446'], [1, '#3A2414']], 0, 0, 1, 0)}" ${ink(1.6)}/>`;
     out += `<path d="M${n(x - 1 * s)} ${n(y - 6 * s)}q${n(1.5 * s)} ${n(-12 * s)} 0 ${n(-24 * s)}" fill="none" stroke="#3F2414" stroke-width="1.4"/>`;
     const cx = x;
     const cy = y - ch - (tall ? 26 : 16) * s;
     const rx = (tall ? 30 : 46) * s;
     const ry = (tall ? 52 : 34) * s;
-    const crown = scallop(r, cx, cy, rx, ry, tall ? 13 : 14);
-    out += `<path d="${crown}" fill="${leafPat(o.dark ?? false)}" ${ink(2.6)}/>`;
-    // inner echo
-    out += `<path d="${scallop(r, cx, cy + 2 * s, rx * 0.72, ry * 0.7, 10)}" fill="none" stroke="${C.moss}" stroke-width="1.6" opacity="0.8"/>`;
+    // the crown: overlapping leaf clusters, each lit from above-left, the
+    // inner ones in shade; a soft dark mass behind them for depth
+    const dark = o.dark ?? false;
+    const [c0, c1, c2] = dark ? ['#0C1E14', '#1E3E26', '#4A7A44'] : ['#173A1C', '#3A6E30', '#9AC456'];
+    const cluster = d.rgrad([[0, c2], [0.45, c1], [1, c0]], 0.36, 0.3, 0.78);
+    out += `<ellipse cx="${n(cx)}" cy="${n(cy + ry * 0.08)}" rx="${n(rx * 0.95)}" ry="${n(ry * 0.9)}" fill="${c0}" filter="${d.blur(Math.max(0.6, 2.4 * s))}"/>`;
+    const blobs: [number, number, number][] = [];
+    const count = tall ? 16 : 15;
+    for (let i = 0; i < count; i++) {
+      const a = r() * Math.PI * 2;
+      const k = Math.sqrt(r()) * 0.72;
+      blobs.push([cx + Math.cos(a) * rx * k, cy + Math.sin(a) * ry * k, (0.3 + r() * 0.16) * Math.min(rx, ry * 0.9)]);
+    }
+    blobs.sort((p1, p2) => p1[1] - p2[1]);
+    let leaves = '';
+    for (const [bx, by, br] of blobs) {
+      leaves += `<path d="${scallop(r, bx, by, br, br * 0.86, 8)}" fill="${cluster}" stroke="${c0}" stroke-width="${n(0.5 + s * 0.4)}" stroke-opacity="0.6"/>`;
+      leaves += `<path d="M${n(bx - br * 0.5)} ${n(by - br * 0.2)}q${n(br * 0.2)} ${n(-br * 0.3)} ${n(br * 0.5)} ${n(-br * 0.35)}" fill="none" stroke="${c2}" stroke-width="${n(0.6 + s * 0.5)}" opacity="0.5" stroke-linecap="round"/>`;
+    }
+    out += leaves;
+    // shade pooled in the lower crown
+    out += `<ellipse cx="${n(cx + rx * 0.1)}" cy="${n(cy + ry * 0.55)}" rx="${n(rx * 0.8)}" ry="${n(ry * 0.35)}" fill="${c0}" opacity="0.45" filter="${d.blur(Math.max(0.6, 3 * s))}"/>`;
     const fruitColor = o.fruit ?? (kind === 'mango' ? C.turm : kind === 'ashoka' ? C.verm : kind === 'kadamba' ? '#F1C14A' : '');
     if (fruitColor) {
       let fr = '';
@@ -212,7 +228,8 @@ export const tree = (d: Defs, seed: number, x: number, y: number, s: number, kin
         const fx = cx + Math.cos(a) * rx * k;
         const fy = cy + Math.sin(a) * ry * k;
         if (kind === 'ashoka') {
-          fr += `<g transform="translate(${n(fx)} ${n(fy)})"><circle r="${n(3.6 * s + 1)}" fill="${C.verm}" ${ink(1.2)}/><circle r="${n(1.4 * s + 0.4)}" fill="${C.turm}"/></g>`;
+          // ashoka blossom: a cluster of small orange-red flowers
+          fr += `<g transform="translate(${n(fx)} ${n(fy)})"><circle r="${n(2.6 * s + 0.8)}" fill="#E8501E" opacity="0.5" filter="${d.blur(0.8 * s + 0.3)}"/>${[0, 1, 2, 3].map((q) => `<circle cx="${n(Math.cos(q * 1.6) * 1.6 * s)}" cy="${n(Math.sin(q * 1.6) * 1.6 * s)}" r="${n(1.1 * s + 0.3)}" fill="${q % 2 ? '#F07A1E' : '#D8341E'}"/>`).join('')}<circle r="${n(0.7 * s + 0.2)}" fill="#FFD24A"/></g>`;
         } else if (kind === 'kadamba') {
           fr += `<circle cx="${n(fx)}" cy="${n(fy)}" r="${n(4 * s + 1)}" fill="${fruitColor}" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="0.81" stroke-dasharray="1.5 1.5"/>`;
         } else {

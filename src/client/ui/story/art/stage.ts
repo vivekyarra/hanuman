@@ -60,7 +60,7 @@ export const reframe = (v: View, f: readonly [number, number, number, number], a
   const boxH = (y1 - y0) / h;
   // feet near the floor line; a short subject is lifted into the upper middle
   // (the ground runs on beneath it)
-  const bottomAt = boxH < usable ? anchor - (usable - boxH) * 0.7 : anchor;
+  const bottomAt = Math.min(anchor, Math.max(0.3 + boxH, anchor - 0.3));
   const clamp = (a: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, a));
   const top = clamp(y1 - bottomAt * h, v.top, v.top + v.h - h);
   const x = clamp((x0 + x1) / 2 - w / 2, v.x, v.x + v.w - w);
@@ -84,6 +84,13 @@ export const renderScene = (fn: SceneFn, o: RenderOpts) => {
     body += `<rect x="${n(v.x)}" y="${n(v.top)}" width="${n(v.w)}" height="${n(v.h)}" fill="${d.vgrad([[0, '#FFE6C0', 0.16], [0.55, '#FFE6C0', 0], [1, '#140806', 0.3]], v.top, v.top + v.h)}" style="mix-blend-mode:soft-light" pointer-events="none"/>`;
     body += vignette(d, v.x, v.top, v.w, v.h, 0.42);
     if (o.grainOp) body += grain(d, v.x, v.top, v.w, v.h, o.grainOp * 0.6);
+    // the painting sinks into shadow just above the caption strip
+    if (o.focusAnchor) {
+      const y0 = v.top + (o.focusAnchor - 0.16) * v.h;
+      const hh = v.top + v.h - y0;
+      const k = Math.min(0.95, (0.16 * v.h) / hh);
+      body += `<rect x="${n(v.x)}" y="${n(y0)}" width="${n(v.w)}" height="${n(hh)}" fill="${d.vgrad([[0, '#140806', 0], [k * 0.55, '#140806', 0.35], [k, '#140806', 0.8], [1, '#140806', 0.9]], y0, y0 + hh)}" pointer-events="none"/>`;
+    }
   }
   const vb = `${n(v.x)} ${n(v.top)} ${n(v.w)} ${n(v.h)}`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" preserveAspectRatio="xMidYMid slice" class="hl-art" role="img" aria-hidden="true">${d.render()}${body}</svg>`;

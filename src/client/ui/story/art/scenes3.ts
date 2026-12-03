@@ -4,9 +4,9 @@
 import { gate, lamp, lanka, tent } from './arch';
 import { coils, debris, dust, embers, fireflies, haze, impact, shaft, speedLines } from './atmos';
 import { arrow, herbMountain, simhika, surasa, vulture } from './beasts';
-import { anim, C, glow, n, rng } from './core';
+import { anim, C, glow, n, rng, smooth, type Pt } from './core';
 import { fireTongue, guardian, noble, POSES, sita, vanara, type FigOpts, type Pose } from './figures';
-import { cliff, ground, hills, mountains, tree } from './land';
+import { cliff, ground, hills, mountains, scallop, tree } from './land';
 import { birds, cloud, lightRays, moon, motes, sky, stars, sun, windCurl } from './sky';
 import { army } from './scenes2';
 import { upperClouds, upperStars, type Kit, type SceneFn } from './stage';
@@ -40,7 +40,7 @@ const d11south: SceneFn = (k) => ({
     vanara(k.d, 'jambavan', { x: 132, y: 232, s: 0.82, pose: walkA }) +
     vanara(k.d, 'angada', { x: 196, y: 230, s: 0.8, pose: walkA }) +
     ordinary(k, { x: 258, y: 232, s: 0.82, pose: walkA }),
-  fx: motes(k.d, 116, 8, 100, 60, 300, 200, '#FFF2C0'),
+  fx: canopy(k, 117, -10, false) + motes(k.d, 116, 8, 100, 60, 300, 200, '#FFF2C0'),
   focus: [90, 90, 320, 236],
 });
 
@@ -166,7 +166,7 @@ const mahendra = (k: Kit) =>
 
 /** Day 18 pre0: "Son of the Wind, why are you silent?" — lamplit, intimate */
 const d18ask: SceneFn = (k) => ({
-  sky: sky(k.d, 'dusk', k.top, k.bot, 220) + upperStars(k) + stars(k.seed, 20, 0, 0, 400, 90),
+  sky: sky(k.d, 'dusk', k.top, k.bot, 220) + upperStars(k) + stars(k.seed, 20, 0, 0, 400, 90) + skyBanks(k, 184, 300, { lit: '#C87A5A', fill: '#5A3A5A', shade: '#24142A', glowC: '#FFB070' }),
   far: mahendra(k),
   mid: ground(226, '#4A3A44', 18) + glow(k.d, 190, 200, 120, '#FFB060', 0.4),
   near:
@@ -310,16 +310,68 @@ const d22simhika: SceneFn = (k) => ({
 // ---------------------------------------------------------------------------
 // Act 6 — Lanka
 
-const night = (k: Kit, seed: number, mx = 320) => sky(k.d, 'night', k.top, k.bot, 240) + upperStars(k) + stars(seed, 30, 0, 0, 400, 120) + moon(k.d, mx, 50, 20);
+/** banks of cloud filling the upper sky, their rims lit near the light source */
+export const skyBanks = (k: Kit, seed: number, lx: number, o: { lit: string; fill: string; shade: string; glowC: string } = { lit: '#5A6A9A', fill: '#2A3660', shade: '#0E142A', glowC: '#9AB4E8' }) => {
+  const r = rng(seed);
+  let out = glow(k.d, lx, 50, 170, o.glowC, 0.28);
+  for (let y = 80; y > k.top - 40; y -= 48 + r() * 26) {
+    const w = 180 + r() * 160;
+    const h = 30 + r() * 22;
+    const x = r() * 470 - 170;
+    const near = Math.abs(x + w / 2 - lx) < 170 && y < 120 && y > -60;
+    out += cloud(k.d, r, x, y, w, h, { fill: near ? o.lit : o.fill, shade: o.shade, drift: 10 + r() * 10 });
+  }
+  return out;
+};
+/** smoke rolling over a burning sky */
+export const smokeSky = (k: Kit, seed: number) =>
+  skyBanks(k, seed, 200, { lit: '#8A3A22', fill: '#3E1E1A', shade: '#0E0606', glowC: '#FF7A2A' }) + embers(k.d, seed + 1, 16, 0, k.top, 400, 140);
+
+const night = (k: Kit, seed: number, mx = 320) => sky(k.d, 'night', k.top, k.bot, 240) + upperStars(k) + stars(seed, 30, 0, 0, 400, 120) + moon(k.d, mx, 50, 20) + skyBanks(k, seed + 5, mx);
+
+/** Ashoka boughs reaching in from the top of the frame, heavy with leaves and blossom */
+export const canopy = (k: Kit, seed: number, y0 = -70, blossom = true) => {
+  const r = rng(seed);
+  const c = blossom ? k.d.rgrad([[0, '#6A9A52'], [0.4, '#22462A'], [1, '#081410']], 0.36, 0.3, 0.8) : k.d.rgrad([[0, '#B8D86A'], [0.4, '#4A7A36'], [1, '#14301A']], 0.36, 0.3, 0.8);
+  const boughs: Pt[][] = [
+    [[-40, y0 - 70], [30, y0 - 10], [110, y0 + 24], [170, y0 + 60]],
+    [[440, y0 - 90], [370, y0 - 20], [300, y0 + 14], [250, y0 + 50]],
+  ];
+  let out = '';
+  for (const b of boughs) {
+    const p = smooth(b, false, 1);
+    out += `<path d="${p}" fill="none" stroke="#120A06" stroke-width="8" stroke-linecap="round"/><path d="${p}" fill="none" stroke="#5A3A24" stroke-width="2.4" stroke-linecap="round" transform="translate(-1 -2)" opacity="0.7"/>`;
+    for (let i = 0; i < b.length - 1; i++) {
+      for (let q = 0; q < 4; q++) {
+        const t = (q + r()) / 4;
+        const px = b[i]![0] + (b[i + 1]![0] - b[i]![0]) * t + (r() - 0.5) * 30;
+        const py = b[i]![1] + (b[i + 1]![1] - b[i]![1]) * t + (r() - 0.3) * 26;
+        const rr = 12 + r() * 14;
+        out += `<path d="${scallop(r, px, py, rr, rr * 0.8, 8)}" fill="${c}" stroke="#081410" stroke-width="0.8" stroke-opacity="0.6"/>`;
+        if (blossom && r() < 0.45) out += `<g transform="translate(${n(px + (r() - 0.5) * rr)} ${n(py + rr * 0.4)})"><circle r="4" fill="#E8501E" opacity="0.5" filter="${k.d.blur(1)}"/><circle cx="-1.4" r="1.6" fill="#D8341E"/><circle cx="1.4" cy="0.6" r="1.6" fill="#F07A1E"/><circle cy="-1.2" r="1.4" fill="#E8501E"/><circle r="0.8" fill="#FFD24A"/></g>`;
+      }
+    }
+  }
+  return out;
+};
 
 /** Day 23 pre0: Lanka on Trikuta, seen from Mount Lamba */
 const d23view: SceneFn = (k) => ({
-  sky: night(k, 230, 80),
-  far: mountains(k.d, 231, 214, [{ x: 250, h: 110, w: 320 }], { fill: '#2A2E4A', stripe: '#4A4E6A' }) + `<g transform="translate(250 112) scale(0.55) translate(-200 -186)">${lanka(k.d, 232, 186, { night: true, scale: 0.7 })}</g>` + glow(k.d, 250, 100, 120, '#FFC45A', 0.3) + haze(k.d, 214, 40, '#3A4A7A', 0.6),
-  mid: ocean(k.d, 233, 214, { rows: 2, light: '#2A3A6A', mid: '#1A2A5A' }),
-  near: cliff(k.d, 234, [[-30, 190], [60, 180], [110, 186], [140, 206], [150, 250]], k.bot + 20, { fill: '#3A3440', lump: '#4A4450' }) + veera(k, { x: 76, y: 184, s: 0.9, pose: 'veera', mace: true, maceAngle: -64, face: 'fierce', rim: '#BFD4F0' }),
+  sky: night(k, 230, 250),
+  far:
+    glow(k.d, 250, 100, 150, '#FFC45A', 0.35) +
+    `<g transform="translate(250 112) scale(0.55) translate(-200 -186)">${lanka(k.d, 232, 186, { night: true, scale: 0.7 })}</g>` +
+    // Mount Trikuta under the city: moonlit slopes falling to the sea
+    `<path d="M40 216C120 196 170 150 196 116L204 112H298L306 118C330 150 370 196 440 216Z" fill="${k.d.lgrad([[0, '#141826'], [0.45, '#3A3E5E'], [0.6, '#5A5E82'], [1, '#1A1E30']], 0, 0, 1, 0)}"/>` +
+    `<path d="M204 112C214 150 236 180 250 216M298 112C290 150 300 190 330 216M196 116C170 160 130 190 90 210" fill="none" stroke="#0E1020" stroke-width="2" opacity="0.5" filter="${k.d.blur(1)}"/>` +
+    `<path d="M40 216C120 196 170 150 196 116L204 112H298L306 118C330 150 370 196 440 216Z" fill="${k.d.vgrad([[0, '#000000', 0], [1, '#0A1230', 0.6]], 112, 216)}"/>` +
+    haze(k.d, 214, 40, '#3A4A7A', 0.6),
+  mid: ocean(k.d, 233, 214, { rows: 3, light: '#3A5A8A', mid: '#1A2A5A', glint: '#CFE0FF' }),
+  near:
+    cliff(k.d, 234, [[-40, 196], [40, 186], [100, 190], [140, 214], [150, 250]], k.bot + 20, { fill: '#2A2632', lump: '#3A3644' }) +
+    veera(k, { x: 66, y: 192, s: 1.35, pose: 'veera', mace: true, maceAngle: -64, face: 'fierce', rim: '#BFD4F0' }),
   fx: '',
-  focus: [20, 40, 330, 200],
+  focus: [0, 20, 320, 214],
 });
 
 /** the Lanka chapters: his fire grows with every day (Day 23 → 30) */
@@ -368,14 +420,26 @@ const d23strike: SceneFn = (k) =>
     `<rect x="-40" y="${n(k.top - 40)}" width="480" height="${n(k.bot - k.top + 80)}" fill="#FFF6D0" opacity="0.16"/>`,
     [100, -20, 370, 250],
   );
-/** Day 23 post1: shrunk small, a tiny figure in the vast sleeping city */
+/** Day 23 post1: shrunk small, he slips into Lanka — a silhouette against the golden city */
 const d23city: SceneFn = (k) => ({
   sky: night(k, 239, 300),
-  far: lanka(k.d, 240, 150, { night: true, scale: 0.9 }) + haze(k.d, 160, 40, '#2A3A6A', 0.5),
-  mid: lanka(k.d, 241, 236, { night: true, scale: 1.6 }),
-  near: glow(k.d, 200, 236, 20, '#FFE6A0', 0.9) + veera(k, { x: 200, y: 246, s: 0.16, pose: 'walk', aura: false }),
-  fx: fireflies(k.d, 242, 10, 0, 120, 400, 230, '#FFC45A'),
+  far: lanka(k.d, 240, 170, { night: true, scale: 0.9 }) + glow(k.d, 200, 160, 220, '#FFB040', 0.45),
+  mid:
+    lanka(k.d, 241, 228, { night: true, scale: 1.7 }) +
+    // a golden haze of lamplight filling the street
+    glow(k.d, 200, 214, 150, '#FFC860', 0.7) +
+    `<path d="M120 250L190 222H210L280 250Z" fill="#FFD890" opacity="0.35" filter="${k.d.blur(2)}"/>`,
+  near:
+    `<ellipse cx="208" cy="243" rx="18" ry="2.4" fill="#000000" opacity="0.5" filter="${k.d.blur(1)}"/>` +
+    `<g style="filter:brightness(0.08)">${veera(k, { x: 200, y: 242, s: 0.5, pose: walkA, aura: false })}</g>` +
+    `<path d="M-30 250V170L40 150V250ZM430 250V160L360 140V250Z" fill="#0E0A0C"/>` +
+    flagPole(30, 150, 1.6) + flagPole(370, 140, 1.6),
+  fx: fireflies(k.d, 242, 14, 0, 100, 400, 230, '#FFC45A'),
+  focus: [120, 120, 280, 246],
 });
+/** a dark foreground pennant on its pole */
+const flagPole = (x: number, y: number, s: number) =>
+  `<path d="M${x} ${y}v${n(-60 * s)}" stroke="#0E0A0C" stroke-width="${n(2 * s)}"/><path d="M${x} ${n(y - 60 * s)}q${n(14 * s)} ${n(4 * s)} ${n(26 * s)} ${n(8 * s)}l${n(-10 * s)} ${n(4 * s)}l${n(10 * s)} ${n(4 * s)}q${n(-14 * s)} 0 ${n(-26 * s)} ${n(-2 * s)}Z" fill="#5A1410" ${anim('hl-sway', 2.2)}/>`;
 
 const d24night: SceneFn = (k) => ({
   sky: night(k, 243, 300),
@@ -402,7 +466,7 @@ const leafFrame = (k: Kit, seed: number) => {
     const a = r() * 360;
     out += `<path transform="translate(${n(x)} ${n(y)}) rotate(${n(a)})" d="M0 0Q10 -9 26 0Q10 9 0 0Z" fill="${r() < 0.5 ? '#1E3A26' : '#2A4A2E'}" opacity="0.92"/>`;
   }
-  return out;
+  return canopy(k, seed + 3) + out;
 };
 
 /** Day 25 pre0: a lone woman sits in sorrow — the wide grove */
@@ -413,7 +477,7 @@ const d25grove: SceneFn = (k) => ({
     sita(k.d, { x: 190, y: 232, s: 1.25, gesture: 'sorrow' }) +
     noble(k.d, 'rakshasi', { x: 330, y: 236, s: 0.9, pose: 'stand', facing: -1 }) +
     noble(k.d, 'rakshasi', { x: 46, y: 238, s: 0.85, pose: 'stand' }),
-  fx: motes(k.d, 253, 8, 150, 60, 300, 200, '#FFE38A') + fireflies(k.d, 255, 12, 0, 100, 400, 220),
+  fx: canopy(k, 270, -40) + motes(k.d, 253, 8, 150, 60, 300, 200, '#FFE38A') + fireflies(k.d, 255, 12, 0, 100, 400, 220),
   focus: [80, 60, 320, 240],
 });
 
@@ -448,7 +512,7 @@ const d25jewel: SceneFn = (k) => ({
     glow(k.d, 170, 110, 120, '#CFE6FF', 0.4) +
     sita(k.d, { x: 150, y: 246, s: 2.4, gesture: 'give' }) +
     veera(k, { x: 360, y: 250, s: 1.8, pose: { ...POSES.kneel, fa: [90, 120], head: 6 }, facing: -1, face: 'calm', aura: false, rim: '#BFF0FF' }),
-  fx: fireflies(k.d, 256, 14, 0, 40, 400, 220) + motes(k.d, 257, 10, 120, 80, 300, 220, '#BFF0FF'),
+  fx: canopy(k, 272, -60) + fireflies(k.d, 256, 14, 0, 40, 400, 220) + motes(k.d, 257, 10, 120, 80, 300, 220, '#BFF0FF'),
   focus: [60, 40, 330, 250],
 });
 
@@ -458,7 +522,7 @@ const brokenShield = (x: number, y: number, s: number) =>
 
 /** Day 26 pre0: the grove torn apart; Jambumali and Akshaya Kumara fall */
 const d26battle: SceneFn = (k) => ({
-  sky: sky(k.d, 'fire', k.top, k.bot, 240) + upperStars(k, '#FFB040'),
+  sky: sky(k.d, 'fire', k.top, k.bot, 240) + upperStars(k, '#FFB040') + smokeSky(k, 290),
   far: lanka(k.d, 260, 180, { night: true, scale: 0.6, tone: 'dark' }) + haze(k.d, 186, 40, '#6A2A2A', 0.6),
   mid:
     ground(222, '#2A1E1A', 20) +
@@ -482,7 +546,7 @@ const d26battle: SceneFn = (k) => ({
 });
 
 const d26indrajit: SceneFn = (k) => ({
-  sky: sky(k.d, 'fire', k.top, k.bot, 240) + upperStars(k),
+  sky: sky(k.d, 'fire', k.top, k.bot, 240) + upperStars(k) + smokeSky(k, 292),
   far: lanka(k.d, 261, 190, { tone: 'dark', night: true, scale: 0.7 }) + haze(k.d, 190, 40, '#5A1A2A', 0.6),
   mid: ground(222, '#3A1E1A', 20),
   near:
@@ -497,7 +561,7 @@ const d26indrajit: SceneFn = (k) => ({
 
 /** Day 26 post0: bound by the brahmastra — calm, out of respect for Brahma */
 const d26bound: SceneFn = (k) => ({
-  sky: sky(k.d, 'fire', k.top, k.bot, 240) + upperStars(k),
+  sky: sky(k.d, 'fire', k.top, k.bot, 240) + upperStars(k) + smokeSky(k, 292),
   far: lanka(k.d, 261, 190, { tone: 'dark', night: true, scale: 0.7 }),
   mid: ground(222, '#3A1E1A', 20) + arrow(120, 60, 60, 30) + arrow(300, 40, 70, 150) + arrow(60, 120, 50, 10),
   near: veera(k, { x: 200, y: 236, s: 1.45, pose: 'bound', face: 'closed', aura: false, rim: '#9AD8FF' }) + coils(k.d, 200, 236, 150, 30),
@@ -520,7 +584,7 @@ const d26court: SceneFn = (k) => ({
 });
 
 const d27burn: SceneFn = (k) => ({
-  sky: sky(k.d, 'fire', k.top, k.bot, 240) + upperStars(k, '#FFB040'),
+  sky: sky(k.d, 'fire', k.top, k.bot, 240) + upperStars(k, '#FFB040') + smokeSky(k, 290),
   far: lanka(k.d, 271, 186, { night: true, burning: true, scale: 0.75 }) + haze(k.d, 186, 40, '#C8341E', 0.45),
   mid: lanka(k.d, 272, 236, { night: true, burning: true, scale: 1.1 }),
   near: speedLines(273, 150, 120, -1, 0.4, 80, 50, 10, '#FFD08A') + wrath(k, 27, { x: 220, y: 96, s: 1.25, pose: 'leap', rot: -6, mace: true, tailFire: true, rim: '#FFB050' }),
@@ -543,7 +607,7 @@ const d27alight: SceneFn = (k) => ({
 
 /** Day 27 pre1: the fire does not burn him — Sita prays in the grove */
 const d27pray: SceneFn = (k) => ({
-  sky: sky(k.d, 'fire', k.top, k.bot, 240) + upperStars(k, '#FFB040'),
+  sky: sky(k.d, 'fire', k.top, k.bot, 240) + upperStars(k, '#FFB040') + smokeSky(k, 290),
   far: lanka(k.d, 278, 200, { night: true, scale: 0.8, tone: 'dark' }) + haze(k.d, 200, 40, '#8A2A1A', 0.5),
   mid: ground(226, '#1E2A1E', 23) + tree(k.d, 279, 70, 230, 1.0, 'ashoka', { dark: true }) + sita(k.d, { x: 60, y: 236, s: 0.95, gesture: 'sorrow' }),
   near: veera(k, { x: 250, y: 236, s: 2.1, pose: 'veera', face: 'smile', tailFire: true, rim: '#FFD08A' }),
@@ -553,7 +617,7 @@ const d27pray: SceneFn = (k) => ({
 
 /** Day 27 post1: Sita's grove untouched; he cools his tail in the sea */
 const d27sea: SceneFn = (k) => ({
-  sky: sky(k.d, 'fire', k.top, k.bot, 220) + upperStars(k, '#FFB040'),
+  sky: sky(k.d, 'fire', k.top, k.bot, 220) + upperStars(k, '#FFB040') + smokeSky(k, 294),
   far: lanka(k.d, 281, 180, { night: true, burning: true, scale: 0.6 }) + `<g transform="translate(250 176)">${tree(k.d, 282, 0, 0, 0.6, 'ashoka')}</g>` + glow(k.d, 250, 160, 30, '#BFF0A0', 0.4),
   mid: ocean(k.d, 283, 196, { rows: 3, light: '#6A3A4A', mid: '#3A2A4A', deep: '#1A1A3A', foam: '#FFB070' }),
   near: veera(k, { x: 140, y: 214, s: 1.3, pose: { ...POSES.namaste, tail: [-140, -20] }, face: 'calm', rim: '#FFB070' }) + `<ellipse cx="72" cy="216" rx="24" ry="5" fill="#E8F0FF" opacity="0.7"/>` + `<path d="M60 210q4 -16 0 -26M80 212q4 -12 -2 -22" fill="none" stroke="#E8E0D8" stroke-width="3" opacity="0.5" stroke-linecap="round"/>`,
@@ -631,11 +695,12 @@ const d29bharata: SceneFn = (k) => ({
 
 /** Day 29 post1 / Day 30 pre: carrying the mountain through the night */
 const flight = (dawn: number): SceneFn => (k) => ({
-  sky: sky(k.d, dawn > 0.5 ? 'sunrise' : 'predawn', k.top, k.bot, 240) + upperStars(k) + stars(k.seed, Math.round(40 * (1 - dawn)), 0, 0, 400, 140) + (dawn > 0 ? glow(k.d, 400, 240, 220 * dawn, '#FFB060', 0.6) : '') + moon(k.d, 60, 50, 14, true),
+  sky: sky(k.d, dawn > 0.5 ? 'sunrise' : 'predawn', k.top, k.bot, 240) + upperStars(k) + stars(k.seed, Math.round(40 * (1 - dawn)), 0, 0, 400, 140) + (dawn > 0 ? glow(k.d, 400, 240, 220 * dawn, '#FFB060', 0.6) : '') + moon(k.d, 60, 50, 14, true) + skyBanks(k, 296, dawn > 0.5 ? 380 : 60, dawn > 0.5 ? { lit: '#E8906A', fill: '#5A3A5E', shade: '#1E1430', glowC: '#FFB060' } : undefined),
   far: hills(k.d, 297, 226, 18, '#1E2A44', { w: 2 }) + (dawn > 0.5 ? tent(320, 228, 0.6) + tent(350, 230, 0.5, C.turm) : '') + haze(k.d, 226, 50, dawn > 0 ? '#C87A6A' : '#2A3A6A', 0.5),
   mid: cloud(k.d, rng(298), 40, 200, 140, 30, { fill: '#3A4E78', shade: '#1F2E50', drift: 14 }),
   near: speedLines(299, 150, 140, -1, 0.3, 120, 100, 14, '#E8F0FF') + herbMountain(k.d, 250, 70, 0.95, 8) + wrath(k, 29, { x: 220, y: 140, s: 1.2, pose: { ...POSES.fly, fa: [176, 186] }, face: 'fierce' }) + herbs(k, 300, 10, 200, 20, 320, 90),
   fx: '',
+  focus: [80, -10, 380, 190],
 });
 
 const d30dawn: SceneFn = (k) => ({

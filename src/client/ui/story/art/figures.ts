@@ -380,29 +380,51 @@ const ear = (R: number, skin: Skin, x = -R * 0.08, y = -R * 0.02, gold: string =
   `<circle cx="${n(x - R * 0.08)}" cy="${n(y + R * 0.5)}" r="${n(R * 0.22)}" fill="none" stroke="${gold}" stroke-width="${n(R * 0.08)}"/>` +
   `<circle cx="${n(x - R * 0.08)}" cy="${n(y + R * 0.76)}" r="${n(R * 0.06)}" fill="${C.verm}"/>`;
 
-/** tall golden kirita-mukuta with jewels and side fans; `plain` for the forgotten years */
+/** broad, low kirita-mukuta: tiered gold with filigree, jewels and side fans;
+ *  `plain` (the forgotten years) is a dull, simpler band */
 const mukut = (d: Defs, R: number, plain: boolean) => {
-  const gold = plain ? '#BE9A4C' : d.lgrad([[0, '#FFE6A0'], [0.45, '#E2B347'], [1, '#A8741E']], 0, 0, 1, 0.2);
-  const top = plain ? -R * 1.9 : -R * 2.55;
-  const tw = R * 0.95;
+  const gold = plain ? '#BE9A4C' : d.lgrad([[0, '#FFEFB8'], [0.3, '#F0C458'], [0.7, '#C8922E'], [1, '#7A5018']], 0, 0, 1, 0.25);
+  const deep = plain ? '#8A6A30' : '#8A5A16';
+  const top = plain ? -R * 1.55 : -R * 1.95;
+  const L = -R * 1.08; // left base
+  const Rt = R * 1.02; // right base
+  // the crown's outline: a broad dome rising to three lotus points
+  const crest = `M${n(L)} ${n(-R * 0.62)}C${n(L - R * 0.05)} ${n(-R * 1.3)} ${n(-R * 0.75)} ${n(-R * 1.55)} ${n(-R * 0.55)} ${n(top + R * 0.2)}Q${n(-R * 0.35)} ${n(-R * 1.6)} ${n(-R * 0.18)} ${n(-R * 1.72)}L${n(R * 0.02)} ${n(top)}L${n(R * 0.22)} ${n(-R * 1.72)}Q${n(R * 0.38)} ${n(-R * 1.6)} ${n(R * 0.56)} ${n(top + R * 0.22)}C${n(R * 0.78)} ${n(-R * 1.5)} ${n(Rt + R * 0.04)} ${n(-R * 1.25)} ${n(Rt)} ${n(-R * 0.7)}Z`;
   let h =
-    // side fan (karna) behind the ear
-    `<path d="M${n(-R * 0.3)} ${n(-R * 0.55)}C${n(-R * 1.0)} ${n(-R * 1.05)} ${n(-R * 1.35)} ${n(-R * 0.45)} ${n(-R * 1.05)} ${n(-R * 0.05)}C${n(-R * 0.8)} ${n(-R * 0.25)} ${n(-R * 0.55)} ${n(-R * 0.3)} ${n(-R * 0.3)} ${n(-R * 0.55)}Z" fill="${gold}" ${ink(R * 0.08)}/>` +
-    `<path d="M${n(-R * 0.45)} ${n(-R * 0.5)}L${n(-R * 1.1)} ${n(-R * 0.55)}M${n(-R * 0.45)} ${n(-R * 0.45)}L${n(-R * 1.0)} ${n(-R * 0.2)}" stroke="${C.ink}" stroke-width="${n(R * 0.04)}" opacity="0.6"/>` +
-    // tower
-    `<path d="M${n(-tw * 0.82)} ${n(-R * 0.86)}C${n(-tw * 0.82)} ${n(-R * 1.5)} ${n(-tw * 0.3)} ${n(top + R * 0.5)} ${n(R * 0.02)} ${n(top)}C${n(tw * 0.34)} ${n(top + R * 0.5)} ${n(tw * 0.78)} ${n(-R * 1.5)} ${n(tw * 0.74)} ${n(-R * 0.94)}Z" fill="${gold}" ${ink(R * 0.09)}/>` +
-    // circlet band across the forehead
-    `<path d="M${n(-R * 0.92)} ${n(-R * 0.42)}C${n(-R * 0.5)} ${n(-R * 0.98)} ${n(R * 0.4)} ${n(-R * 1.12)} ${n(R * 0.86)} ${n(-R * 0.66)}L${n(R * 0.8)} ${n(-R * 0.46)}C${n(R * 0.3)} ${n(-R * 0.86)} ${n(-R * 0.45)} ${n(-R * 0.76)} ${n(-R * 0.86)} ${n(-R * 0.22)}Z" fill="${gold}" ${ink(R * 0.08)}/>`;
-  if (!plain) {
-    h +=
-      `<path d="M${n(-tw * 0.62)} ${n(-R * 1.35)}Q${n(0)} ${n(-R * 1.5)} ${n(tw * 0.6)} ${n(-R * 1.38)}M${n(-tw * 0.42)} ${n(-R * 1.8)}Q${n(0)} ${n(-R * 1.92)} ${n(tw * 0.42)} ${n(-R * 1.82)}" fill="none" stroke="${C.ink}" stroke-width="${n(R * 0.05)}" opacity="0.7"/>` +
-      `<path d="M${n(-R * 0.02)} ${n(-R * 1.0)}l${n(R * 0.2)} ${n(-R * 0.3)}l${n(-R * 0.2)} ${n(-R * 0.3)}l${n(-R * 0.2)} ${n(R * 0.3)}z" fill="${C.verm}" ${ink(R * 0.05)}/>` +
-      `<circle cx="${n(-R * 0.02)}" cy="${n(-R * 1.62)}" r="${n(R * 0.1)}" fill="#3E8E5A" ${ink(R * 0.04)}/>` +
-      // lotus-bud finial
-      `<path d="M${n(-R * 0.16)} ${n(top + R * 0.06)}Q${n(R * 0.02)} ${n(top - R * 0.5)} ${n(R * 0.2)} ${n(top + R * 0.06)}Z" fill="${C.verm}" ${ink(R * 0.06)}/>` +
-      `<path d="M${n(-R * 0.4)} ${n(-R * 1.0)}Q${n(-R * 0.1)} ${n(-R * 2.0)} ${n(-R * 0.05)} ${n(top + R * 0.3)}" fill="none" stroke="#FFF4C8" stroke-width="${n(R * 0.07)}" opacity="0.7" stroke-linecap="round"/>` +
-      beads([[-R * 0.72, -R * 0.5], [R * 0.7, -R * 0.68]], R * 0.24, R * 0.06, C.cream);
+    // side fans (karna-phul) behind the ear
+    `<path d="M${n(-R * 0.3)} ${n(-R * 0.5)}C${n(-R * 1.15)} ${n(-R * 1.1)} ${n(-R * 1.55)} ${n(-R * 0.4)} ${n(-R * 1.15)} ${n(R * 0.05)}C${n(-R * 0.85)} ${n(-R * 0.2)} ${n(-R * 0.55)} ${n(-R * 0.25)} ${n(-R * 0.3)} ${n(-R * 0.5)}Z" fill="${gold}" ${ink(R * 0.08)}/>` +
+    `<path d="M${n(-R * 0.45)} ${n(-R * 0.48)}L${n(-R * 1.25)} ${n(-R * 0.6)}M${n(-R * 0.45)} ${n(-R * 0.42)}L${n(-R * 1.2)} ${n(-R * 0.15)}M${n(-R * 0.45)} ${n(-R * 0.45)}L${n(-R * 1.35)} ${n(-R * 0.38)}" stroke="${deep}" stroke-width="${n(R * 0.05)}" opacity="0.8"/>` +
+    `<path d="${crest}" fill="${gold}" ${ink(R * 0.09)}/>` +
+    // forehead band
+    `<path d="M${n(-R * 0.98)} ${n(-R * 0.4)}C${n(-R * 0.55)} ${n(-R * 0.95)} ${n(R * 0.45)} ${n(-R * 1.1)} ${n(R * 0.92)} ${n(-R * 0.66)}L${n(R * 0.86)} ${n(-R * 0.42)}C${n(R * 0.35)} ${n(-R * 0.84)} ${n(-R * 0.5)} ${n(-R * 0.72)} ${n(-R * 0.92)} ${n(-R * 0.18)}Z" fill="${gold}" ${ink(R * 0.08)}/>`;
+  if (plain) return h;
+  // tiers of filigree: scalloped arcs and granulation
+  let scallops = '';
+  for (let i = 0; i < 7; i++) {
+    const x = -R * 0.82 + i * R * 0.27;
+    const y = -R * 1.0 - Math.sin((i / 6) * Math.PI) * R * 0.22;
+    scallops += `M${n(x)} ${n(y)}q${n(R * 0.135)} ${n(-R * 0.22)} ${n(R * 0.27)} 0`;
   }
+  let dots = '';
+  for (let i = 0; i < 9; i++) {
+    const x = -R * 0.8 + i * R * 0.2;
+    const y = -R * 0.68 - Math.sin((i / 8) * Math.PI) * R * 0.3;
+    dots += `<circle cx="${n(x)}" cy="${n(y)}" r="${n(R * 0.045)}" fill="#FFF4C8"/>`;
+  }
+  h +=
+    `<path d="${scallops}" fill="none" stroke="${deep}" stroke-width="${n(R * 0.055)}"/>` +
+    `<path d="M${n(-R * 0.78)} ${n(-R * 1.36)}Q${n(0)} ${n(-R * 1.62)} ${n(R * 0.74)} ${n(-R * 1.36)}" fill="none" stroke="${deep}" stroke-width="${n(R * 0.06)}"/>` +
+    dots +
+    // vine filigree on the upper tier
+    `<path d="M${n(-R * 0.5)} ${n(-R * 1.42)}c${n(R * 0.1)} ${n(-R * 0.16)} ${n(R * 0.22)} ${n(-R * 0.02)} ${n(R * 0.14)} ${n(R * 0.08)}M${n(R * 0.36)} ${n(-R * 1.44)}c${n(-R * 0.1)} ${n(-R * 0.16)} ${n(-R * 0.22)} ${n(-R * 0.02)} ${n(-R * 0.14)} ${n(R * 0.08)}" fill="none" stroke="${deep}" stroke-width="${n(R * 0.045)}"/>` +
+    // jewels: a ruby at the centre, emeralds either side, a pearl crest
+    `<path d="M${n(R * 0.02)} ${n(-R * 0.98)}l${n(R * 0.2)} ${n(-R * 0.26)}l${n(-R * 0.2)} ${n(-R * 0.26)}l${n(-R * 0.2)} ${n(R * 0.26)}z" fill="${d.rgrad([[0, '#FF8A7A'], [0.5, '#C81E1E'], [1, '#6A0A0A']])}" ${ink(R * 0.05)}/>` +
+    `<circle cx="${n(-R * 0.52)}" cy="${n(-R * 1.08)}" r="${n(R * 0.11)}" fill="#2E8E5A" ${ink(R * 0.04)}/><circle cx="${n(R * 0.55)}" cy="${n(-R * 1.1)}" r="${n(R * 0.11)}" fill="#2E8E5A" ${ink(R * 0.04)}/>` +
+    `<circle cx="${n(R * 0.02)}" cy="${n(top + R * 0.12)}" r="${n(R * 0.12)}" fill="#FFF8E8" ${ink(R * 0.04)}/>` +
+    `<circle cx="${n(-R * 0.55)}" cy="${n(top + R * 0.32)}" r="${n(R * 0.08)}" fill="${C.verm}"/><circle cx="${n(R * 0.56)}" cy="${n(top + R * 0.34)}" r="${n(R * 0.08)}" fill="${C.verm}"/>` +
+    // specular sheen
+    `<path d="M${n(-R * 0.6)} ${n(-R * 0.86)}Q${n(-R * 0.45)} ${n(-R * 1.5)} ${n(-R * 0.25)} ${n(-R * 1.68)}" fill="none" stroke="#FFFBE0" stroke-width="${n(R * 0.08)}" opacity="0.7" stroke-linecap="round"/>` +
+    beads([[-R * 0.9, -R * 0.42], [-R * 0.3, -R * 0.82], [R * 0.4, -R * 0.86], [R * 0.86, -R * 0.62]], R * 0.17, R * 0.055, C.cream);
   return h;
 };
 
@@ -539,7 +561,14 @@ const head = (d: Defs, st: Style, R: number, face: Face, jaw: Jaw, dull: boolean
     h += `<path d="M${n(R * 0.95)} ${n(-R * 0.12)}l${n(R * 0.26)} ${n(R * 0.36)}l${n(-R * 0.24)} ${n(R * 0.1)}" fill="${sk.base}" ${ink(R * 0.08)}/>`;
     h += `<path d="M${n(R * 0.92)} ${n(R * 0.52)}q${n(-R * 0.14)} ${n(R * 0.06)} ${n(-R * 0.26)} ${n(-R * 0.02)}" fill="none" ${ink(R * 0.07)}/>`;
     h += `<circle cx="${n(R * 0.55)}" cy="${n(R * 0.3)}" r="${n(R * 0.18)}" fill="#F08A7A" opacity="0.25"/>`;
-    if (st.fangs) h += `<path d="M${n(R * 0.86)} ${n(R * 0.52)}l${n(-R * 0.03)} ${n(R * 0.26)}l${n(-R * 0.08)} ${n(-R * 0.24)}ZM${n(R * 0.7)} ${n(R * 0.52)}l${n(-R * 0.02)} ${n(R * 0.2)}l${n(-R * 0.08)} ${n(-R * 0.2)}Z" fill="#FFFBF0" stroke="${C.ink}" stroke-width="0.4"/>`;
+    if (st.fangs && face === 'snarl') {
+      // a roaring mouth: dark, lined with teeth, long fangs
+      h +=
+        `<path d="M${n(R * 0.98)} ${n(R * 0.46)}Q${n(R * 0.78)} ${n(R * 0.4)} ${n(R * 0.56)} ${n(R * 0.5)}Q${n(R * 0.7)} ${n(R * 0.98)} ${n(R * 0.96)} ${n(R * 0.86)}Z" fill="#4A0A0E" ${ink(R * 0.06)}/>` +
+        `<path d="M${n(R * 0.68)} ${n(R * 0.82)}q${n(R * 0.12)} ${n(-R * 0.12)} ${n(R * 0.24)} ${n(-R * 0.04)}" fill="none" stroke="#C83A4A" stroke-width="${n(R * 0.1)}" stroke-linecap="round"/>` +
+        `<path d="M${n(R * 0.94)} ${n(R * 0.48)}l${n(-R * 0.03)} ${n(R * 0.32)}l${n(-R * 0.08)} ${n(-R * 0.3)}ZM${n(R * 0.66)} ${n(R * 0.5)}l${n(-R * 0.01)} ${n(R * 0.26)}l${n(-R * 0.08)} ${n(-R * 0.24)}ZM${n(R * 0.9)} ${n(R * 0.86)}l${n(-R * 0.02)} ${n(-R * 0.22)}l${n(-R * 0.07)} ${n(R * 0.2)}Z" fill="#FFF6E0" stroke="${C.ink}" stroke-width="0.4"/>` +
+        `<path d="M${n(R * 0.6)} ${n(R * 0.1)}q${n(R * 0.1)} ${n(R * 0.16)} ${n(R * 0.0)} ${n(R * 0.36)}" fill="none" stroke="${sk.shade}" stroke-width="${n(R * 0.06)}" opacity="0.8"/>`;
+    } else if (st.fangs) h += `<path d="M${n(R * 0.86)} ${n(R * 0.52)}l${n(-R * 0.03)} ${n(R * 0.26)}l${n(-R * 0.08)} ${n(-R * 0.24)}ZM${n(R * 0.7)} ${n(R * 0.52)}l${n(-R * 0.02)} ${n(R * 0.2)}l${n(-R * 0.08)} ${n(-R * 0.2)}Z" fill="#FFFBF0" stroke="${C.ink}" stroke-width="0.4"/>`;
   }
   // eye + brow
   const ex = R * 0.52;
@@ -1263,9 +1292,9 @@ export const guardian = (d: Defs, o: GuardianOpts) => {
   for (let i = 0; i < 13; i++) {
     const a = rad(-150 + i * 22);
     const len = R * (i % 2 ? 2.1 : 2.9);
-    const p0: Pt = [j.head[0] + Math.sin(a - 0.2) * R * 0.8, j.head[1] - Math.cos(a - 0.2) * R * 0.8];
+    const p0: Pt = [j.head[0] + Math.sin(a - 0.42) * R * 0.9, j.head[1] - Math.cos(a - 0.42) * R * 0.9];
     const p1: Pt = [j.head[0] + Math.sin(a) * len, j.head[1] - Math.cos(a) * len];
-    const p2: Pt = [j.head[0] + Math.sin(a + 0.2) * R * 0.8, j.head[1] - Math.cos(a + 0.2) * R * 0.8];
+    const p2: Pt = [j.head[0] + Math.sin(a + 0.42) * R * 0.9, j.head[1] - Math.cos(a + 0.42) * R * 0.9];
     hair += `M${n(p0[0])} ${n(p0[1])}Q${n((p0[0] + p1[0]) / 2 - 3)} ${n((p0[1] + p1[1]) / 2)} ${n(p1[0])} ${n(p1[1])}Q${n((p2[0] + p1[0]) / 2 + 3)} ${n((p2[1] + p1[1]) / 2)} ${n(p2[0])} ${n(p2[1])}Z`;
   }
   out += `<path d="${hair}" fill="#1A1020" ${ink(ow)}/><path d="${hair}" fill="none" stroke="#8A2A3A" stroke-width="1" opacity="0.7"/>`;
@@ -1279,8 +1308,21 @@ export const guardian = (d: Defs, o: GuardianOpts) => {
   // the raised trident in the far hand, a shield on the far lower arm
   if (!st) out += trident(j.bh, 6, 14) + shieldDisc(xBack[2], 11);
   // torso: armoured bodice, narrow waist, tiger-skin skirt
-  let t = `<path d="${smooth([[-tw * 0.3, 3], [-tw * 0.28, -L * 0.36], [-tw * 0.44, -L * 0.78], [-tw * 0.36, -L * 1.0], [0, -L * 1.06], [tw * 0.42, -L * 0.98], [tw * 0.52, -L * 0.78], [tw * 0.34, -L * 0.42], [tw * 0.3, 3]], true, 0.95)}" fill="${d.lgrad([[0, sk.shade], [0.4, sk.base], [1, sk.rim]], 0, 0, 1, 0)}" ${ink(ow)}/>`;
-  t += `<path d="M${n(-tw * 0.4)} ${n(-L * 0.82)}Q${n(tw * 0.1)} ${n(-L * 0.9)} ${n(tw * 0.5)} ${n(-L * 0.8)}L${n(tw * 0.42)} ${n(-L * 0.6)}Q${n(tw * 0.05)} ${n(-L * 0.52)} ${n(-tw * 0.36)} ${n(-L * 0.62)}Z" fill="${silk(d, '#9A1A1A')}" ${ink(1.4)}/>`;
+  const skinG = d.lgrad([[0, sk.shade], [0.4, sk.base], [0.85, sk.base], [1, sk.rim]], 0, 0, 1, 0);
+  let t = `<path d="${smooth([[-tw * 0.3, 3], [-tw * 0.28, -L * 0.36], [-tw * 0.44, -L * 0.78], [-tw * 0.36, -L * 1.0], [0, -L * 1.06], [tw * 0.42, -L * 0.98], [tw * 0.52, -L * 0.78], [tw * 0.34, -L * 0.42], [tw * 0.3, 3]], true, 0.95)}" fill="${skinG}" ${ink(ow)}/>`;
+  // muscled midriff: the abdominal plane, ribs and obliques in soft shade
+  t +=
+    `<path d="M${n(-tw * 0.2)} ${n(-L * 0.5)}Q${n(0)} ${n(-L * 0.56)} ${n(tw * 0.22)} ${n(-L * 0.5)}M${n(-tw * 0.18)} ${n(-L * 0.36)}Q${n(0)} ${n(-L * 0.4)} ${n(tw * 0.2)} ${n(-L * 0.36)}M${n(-tw * 0.16)} ${n(-L * 0.24)}Q${n(0)} ${n(-L * 0.27)} ${n(tw * 0.18)} ${n(-L * 0.24)}M${n(0)} ${n(-L * 0.56)}V${n(-L * 0.2)}" fill="none" stroke="${sk.shade}" stroke-width="1.6" opacity="0.6"${soft(0.8)}/>` +
+    `<path d="M${n(-tw * 0.3)} ${n(-L * 0.6)}Q${n(-tw * 0.22)} ${n(-L * 0.35)} ${n(-tw * 0.26)} ${n(-L * 0.18)}M${n(tw * 0.34)} ${n(-L * 0.6)}Q${n(tw * 0.26)} ${n(-L * 0.35)} ${n(tw * 0.28)} ${n(-L * 0.18)}" fill="none" stroke="${sk.shade}" stroke-width="2.4" opacity="0.5"${soft(1.2)}/>` +
+    `<ellipse cx="${n(tw * 0.2)}" cy="${n(-L * 0.38)}" rx="${n(tw * 0.1)}" ry="${n(L * 0.12)}" fill="${sk.rim}" opacity="0.35"${soft(1.2)}/>`;
+  // gold breastplate: embossed, shaded, with a central boss and a rim of rivets
+  const plate = d.lgrad([[0, '#5A3A10'], [0.35, '#C8922E'], [0.6, '#FFE08A'], [0.8, '#D9A93B'], [1, '#7A5018']], 0, 0, 1, 0.2);
+  t +=
+    `<path d="M${n(-tw * 0.44)} ${n(-L * 0.86)}Q${n(tw * 0.04)} ${n(-L * 0.98)} ${n(tw * 0.52)} ${n(-L * 0.84)}L${n(tw * 0.46)} ${n(-L * 0.58)}Q${n(tw * 0.04)} ${n(-L * 0.5)} ${n(-tw * 0.38)} ${n(-L * 0.6)}Z" fill="${plate}" ${ink(1.4)}/>` +
+    `<path d="M${n(-tw * 0.36)} ${n(-L * 0.64)}Q${n(-tw * 0.18)} ${n(-L * 0.86)} ${n(tw * 0.02)} ${n(-L * 0.7)}Q${n(tw * 0.22)} ${n(-L * 0.88)} ${n(tw * 0.44)} ${n(-L * 0.64)}" fill="none" stroke="#5A3A10" stroke-width="1.2" opacity="0.8"/>` +
+    `<circle cx="${n(tw * 0.04)}" cy="${n(-L * 0.62)}" r="3.2" fill="${d.rgrad([[0, '#FF8A7A'], [0.5, '#B8141A'], [1, '#4A0A0A']])}" ${ink(0.8)}/>` +
+    [0, 1, 2, 3, 4, 5, 6].map((i) => `<circle cx="${n(-tw * 0.38 + i * tw * 0.14)}" cy="${n(-L * 0.6 + Math.sin((i / 6) * Math.PI) * L * 0.07)}" r="0.9" fill="#FFF4C8"/>`).join('') +
+    `<path d="M${n(-tw * 0.3)} ${n(-L * 0.84)}Q${n(-tw * 0.1)} ${n(-L * 0.9)} ${n(tw * 0.06)} ${n(-L * 0.88)}" fill="none" stroke="#FFFBE0" stroke-width="1.6" opacity="0.7" stroke-linecap="round"/>`;
   // garland of skulls
   const skulls: Pt[] = [];
   for (let i = 0; i < 6; i++) skulls.push([-tw * 0.3 + i * tw * 0.15, -L * 0.98 + Math.sin((i / 5) * Math.PI) * L * 0.5]);
@@ -1294,25 +1336,20 @@ export const guardian = (d: Defs, o: GuardianOpts) => {
   out += band(mix(j.fk, j.ff, 0.92), sub(j.ff, j.fk), b.leg * 0.5, 1.8);
   // neck
   out += fleshGroup([{ a: j.neck, b: add(j.head, unit(sub(j.neck, j.head)), R * 0.6), prof: [[0, R * 1.1], [1, R * 0.9]] }], '', sk, sk.base, ow, { rim: null });
-  // head: glaring eye, tusks, lolling tongue, spiked crown
+  // head: a fierce human face — burning eyes, a roaring fanged mouth — under a spiked crown
+  const lst: Style = { bones: b, skin: sk, muzzle: sk.base, muzzleShade: sk.shade, hair: '#140A10', cloth: '#5A0E12', cloth2: C.gold, sash: C.gold, head: 'human', crown: 'none', fangs: true };
   const hd =
-    `<path d="${smooth([[-R * 0.4, R * 0.95], [-R * 0.92, R * 0.3], [-R * 0.95, -R * 0.3], [-R * 0.55, -R * 0.88], [R * 0.1, -R * 1.0], [R * 0.7, -R * 0.72], [R * 0.98, -R * 0.24], [R * 1.3, R * 0.16], [R * 1.08, R * 0.34], [R * 1.12, R * 0.64], [R * 0.78, R * 1.02], [R * 0.2, R * 1.02]], true, 0.95)}" fill="${d.lgrad([[0, sk.shade], [0.5, sk.base], [1, sk.rim]], 0, 0, 1, 0)}" ${ink(1.8)}/>` +
-    `<path d="M${n(R * 1.14)} ${n(R * 0.4)}Q${n(R * 0.8)} ${n(R * 0.36)} ${n(R * 0.5)} ${n(R * 0.5)}Q${n(R * 0.8)} ${n(R * 0.98)} ${n(R * 1.1)} ${n(R * 0.86)}Z" fill="#5A0E12" ${ink(1.2)}/>` +
-    `<path d="M${n(R * 0.86)} ${n(R * 0.66)}q${n(R * 0.3)} ${n(R * 0.3)} ${n(R * 0.12)} ${n(R * 0.7)}q${n(-R * 0.14)} ${n(-R * 0.3)} ${n(-R * 0.2)} ${n(-R * 0.6)}z" fill="#D8343A" ${ink(1)}/>` +
-    `<path d="M${n(R * 1.06)} ${n(R * 0.4)}l${n(-R * 0.04)} ${n(R * 0.42)}l${n(-R * 0.14)} ${n(-R * 0.38)}ZM${n(R * 0.66)} ${n(R * 0.46)}l${n(-R * 0.02)} ${n(R * 0.3)}l${n(-R * 0.12)} ${n(-R * 0.26)}ZM${n(R * 0.98)} ${n(R * 0.88)}l${n(0)} ${n(-R * 0.34)}l${n(-R * 0.12)} ${n(R * 0.3)}Z" fill="#FFFBF0" ${ink(0.8)}/>` +
-    glow(d, R * 0.52, -R * 0.2, R * 0.7, '#FF5A2A', 0.6) +
-    `<ellipse cx="${n(R * 0.52)}" cy="${n(-R * 0.2)}" rx="${n(R * 0.3)}" ry="${n(R * 0.22)}" fill="#FFE27A" ${ink(1.3)}/><circle cx="${n(R * 0.58)}" cy="${n(-R * 0.2)}" r="${n(R * 0.1)}" fill="#B8141A"/><circle cx="${n(R * 0.58)}" cy="${n(-R * 0.2)}" r="${n(R * 0.05)}" fill="${C.ink}"/>` +
-    `<path d="M${n(R * 0.1)} ${n(-R * 0.36)}L${n(R * 0.92)} ${n(-R * 0.4)}" ${ink(R * 0.2)}/>` +
-    `<path d="M${n(R * 0.82)} ${n(-R * 0.78)}q${n(R * 0.1)} ${n(R * 0.1)} 0 ${n(R * 0.24)}q${n(-R * 0.1)} ${n(-R * 0.1)} 0 ${n(-R * 0.24)}z" fill="${C.verm}" ${ink(0.8)}/>` +
-    `<path d="M${n(-R * 0.8)} ${n(-R * 0.5)}L${n(-R * 0.9)} ${n(-R * 1.4)}L${n(-R * 0.5)} ${n(-R * 1.0)}L${n(-R * 0.3)} ${n(-R * 1.9)}L${n(0)} ${n(-R * 1.1)}L${n(R * 0.3)} ${n(-R * 1.9)}L${n(R * 0.45)} ${n(-R * 1.0)}L${n(R * 0.8)} ${n(-R * 1.4)}L${n(R * 0.8)} ${n(-R * 0.62)}Q${n(0)} ${n(-R * 1.0)} ${n(-R * 0.8)} ${n(-R * 0.5)}Z" fill="${C.gold}" ${ink(1.4)}/>` +
-    `<circle cx="${n(R * 0.02)}" cy="${n(-R * 0.8)}" r="${n(R * 0.16)}" fill="${C.verm}" ${ink(0.8)}/>` +
-    ear(R, sk, -R * 0.1, -R * 0.02);
+    head(d, lst, R, 'snarl', 'marked', false, true) +
+    `<path d="M${n(-R * 0.86)} ${n(-R * 0.46)}L${n(-R * 0.96)} ${n(-R * 1.4)}L${n(-R * 0.56)} ${n(-R * 0.98)}L${n(-R * 0.32)} ${n(-R * 1.9)}L${n(0)} ${n(-R * 1.08)}L${n(R * 0.32)} ${n(-R * 1.9)}L${n(R * 0.48)} ${n(-R * 0.98)}L${n(R * 0.86)} ${n(-R * 1.4)}L${n(R * 0.86)} ${n(-R * 0.6)}Q${n(0)} ${n(-R * 1.0)} ${n(-R * 0.86)} ${n(-R * 0.46)}Z" fill="${d.lgrad([[0, '#7A5018'], [0.5, '#F0C458'], [1, '#8A5A16']], 0, 0, 1, 0)}" ${ink(1.2)}/>` +
+    `<circle cx="${n(R * 0.0)}" cy="${n(-R * 0.82)}" r="${n(R * 0.16)}" fill="${C.verm}" ${ink(0.8)}/>` +
+    `<path d="M${n(-R * 0.6)} ${n(-R * 0.62)}Q${n(-R * 0.1)} ${n(-R * 0.9)} ${n(R * 0.4)} ${n(-R * 0.88)}" fill="none" stroke="#FFFBE0" stroke-width="${n(R * 0.08)}" opacity="0.6"/>`;
   // near arms (drawn over the body) with the sword
   out += fleshGroup(armSegs(xFront[0], xFront[1], xFront[2], b.arm * 0.92, false), handPath(xFront[1], xFront[2], b.arm * 0.8, true), sk, sk.base, ow, { rim: sk.rim });
   out += band(mix(xFront[1], xFront[2], 0.88), sub(xFront[2], xFront[1]), b.arm * 0.6, 1.6);
   out += `<g transform="translate(${n(j.head[0])} ${n(j.head[1])}) rotate(${n(j.headDeg * 0.6)})">${hd}</g>`;
   out += fleshGroup(armSegs(j.fs, j.fe, j.fh, b.arm, false), handPath(j.fe, j.fh, b.arm * 0.85, true), sk, sk.base, ow, { rim: sk.rim });
   out += band(mix(j.fs, j.fe, 0.3), sub(j.fe, j.fs), b.arm * 1.1, 2) + band(mix(j.fe, j.fh, 0.88), sub(j.fh, j.fe), b.arm * 0.6, 1.6);
+  out += `<ellipse cx="${n(j.fs[0])}" cy="${n(j.fs[1] + 2)}" rx="${n(b.arm * 0.95)}" ry="${n(b.arm * 0.7)}" fill="${d.lgrad([[0, '#5A3A10'], [0.5, '#F0C458'], [1, '#8A5A16']], 0, 0, 1, 0.4)}" ${ink(1.2)}/><path d="M${n(j.fs[0] - b.arm * 0.7)} ${n(j.fs[1] + 2)}q${n(b.arm * 0.7)} ${n(-b.arm * 0.6)} ${n(b.arm * 1.4)} 0" fill="none" stroke="#5A3A10" stroke-width="1"/>`;
   if (!st) out += sword(j.fh, 30, 14);
   const s = o.s ?? 1;
   const f = o.facing ?? 1;
@@ -1321,72 +1358,146 @@ export const guardian = (d: Defs, o: GuardianOpts) => {
 };
 
 // ---------------------------------------------------------------------------
-// Sita — seated in the Ashoka grove, in profile: a dignified, sorrowing face
+// Sita — seated in the Ashoka grove: a realistic three-quarter face, long
+// dark hair, a draped silk sari; sorrowing and dignified
 
 export type SitaOpts = { x: number; y: number; s?: number; facing?: 1 | -1; gesture?: 'sorrow' | 'give' | 'ring' };
 
+const SITA_SKIN: Skin = { base: '#C98E62', shade: '#7A4A2E', rim: '#FFDDB8', back: '#A87048' };
+
+/** a woman's head in three-quarter view, turned toward +x; origin = centre of the cranium */
+const womanHead = (d: Defs, R: number, sk: Skin, o: { tear: boolean; look: Face; sari: string; border: string }) => {
+  const hairFill = d.lgrad([[0, '#0E0806'], [0.55, '#24160E'], [1, '#4A3020']], 0, 0, 1, 0.3);
+  let h = '';
+  // hair mass behind the head
+  h += `<path d="${smooth([[R * 0.2, -R * 1.1], [-R * 0.9, -R * 0.8], [-R * 1.12, R * 0.3], [-R * 0.9, R * 1.25], [-R * 0.3, R * 1.1], [-R * 0.1, R * 0.2]], true, 0.9)}" fill="${hairFill}"/>`;
+  // the face: an oval turned three-quarters, the far cheek on the right
+  const face: Pt[] = [
+    [-R * 0.58, R * 0.42],
+    [-R * 0.74, -R * 0.3],
+    [-R * 0.5, -R * 0.88],
+    [R * 0.12, -R * 1.02],
+    [R * 0.7, -R * 0.74],
+    [R * 0.88, -R * 0.2],
+    [R * 0.86, R * 0.24],
+    [R * 0.72, R * 0.62],
+    [R * 0.48, R * 0.94],
+    [R * 0.24, R * 1.04],
+    [-R * 0.08, R * 0.92],
+  ];
+  h += `<path d="${smooth(face, true, 0.95)}" fill="${d.lgrad([[0, sk.back], [0.45, sk.base], [0.8, sk.base], [1, sk.shade]], 0, 0, 1, 0)}" stroke="#3A2016" stroke-width="${n(R * 0.05)}" stroke-opacity="0.55"/>`;
+  // modelling: the near cheek lit, the far side and under the jaw in shade
+  h +=
+    `<ellipse cx="${n(-R * 0.05)}" cy="${n(R * 0.28)}" rx="${n(R * 0.36)}" ry="${n(R * 0.26)}" fill="${sk.rim}" opacity="0.45"${soft(R * 0.12)}/>` +
+    `<path d="M${n(R * 0.84)} ${n(-R * 0.5)}Q${n(R * 0.96)} ${n(R * 0.3)} ${n(R * 0.5)} ${n(R * 0.92)}L${n(R * 0.56)} ${n(R * 0.3)}Z" fill="${sk.shade}" opacity="0.4"${soft(R * 0.1)}/>` +
+    `<path d="M${n(-R * 0.6)} ${n(R * 0.3)}Q${n(-R * 0.2)} ${n(R * 0.95)} ${n(R * 0.3)} ${n(R * 1.02)}L${n(R * 0.2)} ${n(R * 0.86)}Q${n(-R * 0.2)} ${n(R * 0.7)} ${n(-R * 0.5)} ${n(R * 0.2)}Z" fill="${sk.shade}" opacity="0.35"${soft(R * 0.08)}/>` +
+    `<circle cx="${n(R * 0.0)}" cy="${n(R * 0.36)}" r="${n(R * 0.18)}" fill="#E07A6A" opacity="0.2"${soft(R * 0.08)}/>` +
+    `<ellipse cx="${n(R * 0.32)}" cy="${n(-R * 0.16)}" rx="${n(R * 0.62)}" ry="${n(R * 0.18)}" fill="${sk.shade}" opacity="0.25"${soft(R * 0.08)}/>`;
+  // eyes: the near one full, the far one foreshortened; fine arched brows
+  const sad = o.look === 'sad';
+  h += eye(R, o.look, R * 0.02, -R * 0.14, R * 0.24) + `<g opacity="0.95">${eye(R * 0.85, o.look, R * 0.62, -R * 0.15, R * 0.17)}</g>`;
+  const browL = `M${n(-R * 0.26)} ${n(-R * 0.36)}Q${n(-R * 0.02)} ${n(-R * (sad ? 0.56 : 0.5))} ${n(R * 0.22)} ${n(-R * (sad ? 0.48 : 0.4))}`;
+  const browR = `M${n(R * 0.48)} ${n(-R * (sad ? 0.48 : 0.42))}Q${n(R * 0.66)} ${n(-R * (sad ? 0.54 : 0.5))} ${n(R * 0.8)} ${n(-R * 0.36)}`;
+  h += `<path d="${browL}${browR}" fill="none" stroke="#24140C" stroke-width="${n(R * 0.07)}" stroke-linecap="round"/>`;
+  // nose: a shaded side plane, a lit bridge, nostrils
+  h +=
+    `<path d="M${n(R * 0.3)} ${n(-R * 0.08)}Q${n(R * 0.3)} ${n(R * 0.2)} ${n(R * 0.24)} ${n(R * 0.32)}" fill="none" stroke="${sk.shade}" stroke-width="${n(R * 0.07)}" opacity="0.55"${soft(R * 0.02)}/>` +
+    `<path d="M${n(R * 0.38)} ${n(-R * 0.06)}L${n(R * 0.42)} ${n(R * 0.22)}" stroke="${sk.rim}" stroke-width="${n(R * 0.05)}" opacity="0.6" stroke-linecap="round"/>` +
+    `<path d="M${n(R * 0.24)} ${n(R * 0.33)}q${n(R * 0.1)} ${n(R * 0.08)} ${n(R * 0.18)} ${n(R * 0.02)}q${n(R * 0.08)} ${n(R * 0.06)} ${n(R * 0.14)} ${n(-R * 0.02)}" fill="none" stroke="#4A2416" stroke-width="${n(R * 0.05)}" stroke-linecap="round"/>` +
+    `<ellipse cx="${n(R * 0.38)}" cy="${n(R * 0.42)}" rx="${n(R * 0.14)}" ry="${n(R * 0.04)}" fill="${sk.shade}" opacity="0.45"${soft(R * 0.03)}/>`;
+  // lips: shaped upper lip, fuller lower lip with a highlight; a downturned corner in sorrow
+  const cy = R * 0.6;
+  h +=
+    `<path d="M${n(R * 0.18)} ${n(cy + (sad ? R * 0.03 : 0))}Q${n(R * 0.3)} ${n(cy - R * 0.08)} ${n(R * 0.38)} ${n(cy - R * 0.04)}Q${n(R * 0.46)} ${n(cy - R * 0.08)} ${n(R * 0.56)} ${n(cy + (sad ? R * 0.02 : 0))}Q${n(R * 0.38)} ${n(cy + R * 0.02)} ${n(R * 0.18)} ${n(cy + (sad ? R * 0.03 : 0))}Z" fill="#8A3A32"/>` +
+    `<path d="M${n(R * 0.2)} ${n(cy + R * 0.02)}Q${n(R * 0.38)} ${n(cy + R * 0.2)} ${n(R * 0.54)} ${n(cy + R * 0.02)}Q${n(R * 0.38)} ${n(cy + R * 0.05)} ${n(R * 0.2)} ${n(cy + R * 0.02)}Z" fill="${d.lgrad([[0, '#BE6052'], [1, '#7A2E28']], 0, 0, 0, 1)}"/>` +
+    `<path d="M${n(R * 0.32)} ${n(cy + R * 0.09)}q${n(R * 0.06)} ${n(R * 0.03)} ${n(R * 0.12)} 0" stroke="#FFD8C8" stroke-width="${n(R * 0.035)}" opacity="0.7"/>` +
+    `<ellipse cx="${n(R * 0.36)}" cy="${n(R * 0.86)}" rx="${n(R * 0.14)}" ry="${n(R * 0.06)}" fill="${sk.rim}" opacity="0.4"${soft(R * 0.04)}/>`;
+  if (o.tear) h += `<path d="M${n(R * 0.04)} ${n(R * 0.02)}q${n(R * 0.06)} ${n(R * 0.18)} 0 ${n(R * 0.26)}q${n(-R * 0.06)} ${n(-R * 0.08)} 0 ${n(-R * 0.26)}z" fill="#E8F6FF" opacity="0.85"/><circle cx="${n(R * 0.03)}" cy="${n(R * 0.22)}" r="${n(R * 0.03)}" fill="#FFFFFF"/>`;
+  // ear (mostly behind the hair) with a jhumka
+  h +=
+    `<path d="M${n(-R * 0.6)} ${n(-R * 0.16)}C${n(-R * 0.84)} ${n(-R * 0.1)} ${n(-R * 0.82)} ${n(R * 0.3)} ${n(-R * 0.58)} ${n(R * 0.28)}" fill="${sk.back}"/>` +
+    `<path d="M${n(-R * 0.66)} ${n(R * 0.3)}v${n(R * 0.14)}" stroke="${C.gold}" stroke-width="${n(R * 0.04)}"/><path d="M${n(-R * 0.78)} ${n(R * 0.58)}q${n(R * 0.12)} ${n(-R * 0.2)} ${n(R * 0.24)} 0z" fill="${C.gold}" stroke="#7A5018" stroke-width="${n(R * 0.02)}"/><circle cx="${n(-R * 0.66)}" cy="${n(R * 0.64)}" r="${n(R * 0.04)}" fill="${C.verm}"/>`;
+  // hair parted at the centre, swept back over both temples, with strand light
+  h += `<path d="${smooth([[R * 0.3, -R * 0.96], [R * 0.82, -R * 0.62], [R * 0.9, -R * 0.2], [R * 0.74, -R * 0.52], [R * 0.32, -R * 0.82], [-R * 0.2, -R * 0.7], [-R * 0.62, -R * 0.2], [-R * 0.66, R * 0.2], [-R * 0.92, -R * 0.2], [-R * 0.66, -R * 0.86]], true, 0.85)}" fill="${hairFill}"/>`;
+  let strands = '';
+  for (let i = 0; i < 5; i++) strands += `M${n(R * (0.22 - i * 0.04))} ${n(-R * (0.92 - i * 0.02))}Q${n(-R * (0.3 + i * 0.05))} ${n(-R * 0.86)} ${n(-R * (0.6 + i * 0.05))} ${n(-R * (0.2 - i * 0.08))}`;
+  strands += `M${n(R * 0.4)} ${n(-R * 0.9)}Q${n(R * 0.72)} ${n(-R * 0.7)} ${n(R * 0.84)} ${n(-R * 0.36)}`;
+  h += `<path d="${strands}" fill="none" stroke="#8A6A50" stroke-width="${n(R * 0.035)}" opacity="0.55"/>`;
+  h += `<path d="M${n(R * 0.2)} ${n(-R * 0.98)}Q${n(-R * 0.3)} ${n(-R * 0.96)} ${n(-R * 0.62)} ${n(-R * 0.56)}" fill="none" stroke="#C8A888" stroke-width="${n(R * 0.06)}" opacity="0.4"${soft(R * 0.03)}/>`;
+  // sindoor in the parting, bindi, nose ring
+  h +=
+    `<path d="M${n(R * 0.3)} ${n(-R * 0.84)}l${n(-R * 0.04)} ${n(-R * 0.18)}" stroke="${C.verm}" stroke-width="${n(R * 0.08)}" stroke-linecap="round"/>` +
+    `<circle cx="${n(R * 0.32)}" cy="${n(-R * 0.44)}" r="${n(R * 0.065)}" fill="#B8141A"/>` +
+    `<circle cx="${n(R * 0.2)}" cy="${n(R * 0.42)}" r="${n(R * 0.1)}" fill="none" stroke="${C.gold}" stroke-width="${n(R * 0.035)}"/>`;
+  // the sari drawn over the back of her head
+  h +=
+    `<path d="M${n(R * 0.3)} ${n(-R * 1.04)}C${n(-R * 0.5)} ${n(-R * 1.3)} ${n(-R * 1.3)} ${n(-R * 0.7)} ${n(-R * 1.22)} ${n(R * 0.5)}C${n(-R * 1.14)} ${n(R * 1.0)} ${n(-R * 0.96)} ${n(R * 1.3)} ${n(-R * 0.66)} ${n(R * 1.5)}L${n(-R * 0.86)} ${n(R * 0.2)}C${n(-R * 0.96)} ${n(-R * 0.5)} ${n(-R * 0.3)} ${n(-R * 1.0)} ${n(R * 0.3)} ${n(-R * 1.04)}Z" fill="${silk(d, o.sari)}" stroke="#3A2016" stroke-width="${n(R * 0.05)}" stroke-opacity="0.5"/>` +
+    `<path d="M${n(R * 0.3)} ${n(-R * 1.04)}C${n(-R * 0.3)} ${n(-R * 1.0)} ${n(-R * 0.96)} ${n(-R * 0.5)} ${n(-R * 0.86)} ${n(R * 0.2)}" fill="none" stroke="${o.border}" stroke-width="${n(R * 0.14)}"/>` +
+    `<path d="M${n(R * 0.3)} ${n(-R * 1.04)}C${n(-R * 0.3)} ${n(-R * 1.0)} ${n(-R * 0.96)} ${n(-R * 0.5)} ${n(-R * 0.86)} ${n(R * 0.2)}" fill="none" stroke="${C.gold}" stroke-width="${n(R * 0.04)}" stroke-dasharray="${n(R * 0.08)} ${n(R * 0.06)}"/>`;
+  return h;
+};
+
 export const sita = (d: Defs, o: SitaOpts) => {
   curD = d;
-  const skin = '#E2A874';
-  const shade = '#B87C4E';
+  const sk = SITA_SKIN;
   const sari = '#D9A64A';
-  const border = '#B8341E';
+  const border = '#9A1E1A';
   const gest = o.gesture ?? 'sorrow';
-  const R = 8.2;
-  const head: Pt = [10, -70];
-  const bowDeg = gest === 'give' ? 6 : 18; // the head bows in sorrow
+  const R = 8.4;
+  const head: Pt = [9, -72];
+  const bowDeg = gest === 'give' ? 4 : 16; // the head bows in sorrow
   const sariFill = silk(d, sari);
-  let out = halo(d, head[0] - 2, head[1] - 2, 18, '#FFF0C0');
-  // the single braid of a waiting wife (ekaveni), down her back
-  const braid = 'M2 -72C-10 -64 -12 -46 -14 -30C-15 -20 -12 -12 -14 -4';
-  out += `<path d="${braid}" fill="none" ${ink(6.4)}/><path d="${braid}" fill="none" stroke="#2E1E18" stroke-width="4" stroke-dasharray="3.4 1.6"/><path d="M-14 -4l-2 6l4 -1z" fill="${C.verm}" ${ink(1)}/>`;
-  // the pallu falling behind her shoulders
-  out += `<path d="M-4 -78C-14 -70 -16 -50 -18 -30L-8 -34C-8 -52 -4 -64 2 -70Z" fill="${sariFill}" ${ink(2)}/>`;
-  // lap and legs: the sari falls from the waist over her knees to the feet
-  out += `<path d="${smooth([[-9, -40], [-13, -24], [-6, -18], [14, -24], [27, -27], [32, -21], [31, -6], [35, 1], [17, 1], [19, -13], [8, -18], [-2, -30]], true, 0.9)}" fill="${sariFill}" ${ink(2)}/>`;
-  out += `<path d="M35 1H17" stroke="${border}" stroke-width="3.2"/><path d="M8 -26Q18 -30 26 -27M12 -20Q22 -22 30 -18" fill="none" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="0.59" opacity="0.5"/>`;
-  out += `<path d="M28 1q3 -3 8 -1q-2 2 -8 1z" fill="${skin}" ${ink(1)}/>`;
-  // torso: blouse with the sari drawn across it
-  out += `<path d="M-9 -40C-10 -48 -8 -56 -4 -60L4 -62C8 -58 10 -50 8 -40Z" fill="${skin}" ${ink(2)}/>`;
-  out += `<path d="M-6 -60C-2 -56 4 -54 8 -56L8 -48C3 -46 -3 -48 -8 -52Z" fill="${border}" ${ink(1.4)}/>`;
-  out += `<path d="M8 -40C4 -48 0 -58 -6 -66L-10 -60C-6 -52 -2 -44 2 -38Z" fill="${sariFill}" ${ink(1.8)}/>`;
-  out += `<path d="M-1 -60q4 4 8 2" fill="none" stroke="${C.gold}" stroke-width="1.6"/>`;
-  // arms by gesture
-  const arm = (pts: Pt[]) => `<path d="${smooth(pts, false, 1)}" fill="none" ${ink(6.4)}/><path d="${smooth(pts, false, 1)}" fill="none" stroke="${skin}" stroke-width="4" stroke-linecap="round"/>`;
+  const skinFill = d.lgrad([[0, sk.shade], [0.5, sk.base], [1, sk.rim]], 0, 0, 1, 0);
+  const fold = (p: string, w = 1.6, c = '#6A3E12', op = 0.7) => `<path d="${p}" fill="none" stroke="${c}" stroke-width="${w}" stroke-linecap="round" opacity="${op}"${soft(0.6)}/>`;
+  let out = glow(d, head[0] - 2, head[1] - 4, 30, '#FFF0C0', 0.35);
+  // long hair falling down her back, loosely bound
+  out +=
+    `<path d="M-2 -80C-11 -74 -13 -58 -13 -42C-13 -30 -11 -20 -12 -10L-6 -12C-6 -26 -4 -42 -2 -56C0 -66 3 -74 -2 -80Z" fill="${d.lgrad([[0, '#0E0806'], [0.6, '#24160E'], [1, '#4A3020']], 0, 0, 1, 0)}"/>` +
+    `<path d="M-8 -74C-14 -60 -14 -40 -13 -14M-5 -70C-10 -56 -10 -36 -10 -12" fill="none" stroke="#8A6A50" stroke-width="0.5" opacity="0.6"/>`;
+  // the pallu falling from the shoulder behind her
+  out += `<path d="M-2 -64C-12 -60 -20 -46 -22 -26C-23 -14 -20 -4 -18 0L-6 0C-10 -16 -8 -36 -2 -52Z" fill="${sariFill}" stroke="#3A2016" stroke-width="0.5" stroke-opacity="0.5"/>`;
+  out += fold('M-8 -56C-14 -44 -16 -26 -14 -4') + fold('M-4 -52C-8 -38 -10 -20 -10 -2', 0.9);
+  // lap and legs, folded to one side under the sari
+  out += `<path d="${smooth([[-14, -34], [-17, -16], [-12, 0], [10, 1], [34, 1], [38, -6], [33, -16], [30, -27], [18, -32], [2, -35]], true, 0.9)}" fill="${sariFill}" stroke="#3A2016" stroke-width="0.6" stroke-opacity="0.5"/>`;
+  out +=
+    fold('M-6 -30Q10 -30 28 -24') + fold('M-10 -20Q8 -22 32 -12', 1.0) + fold('M-8 -10Q12 -10 34 -4', 0.9) + fold('M20 -30Q30 -20 30 0', 1.4, '#6A3E12', 0.4) +
+    `<path d="M4 -33Q18 -32 28 -26" fill="none" stroke="#FFF0C0" stroke-width="1.4" opacity="0.5"${soft(0.8)}/>`;
+  // hem: a red border with a gold line
+  out += `<path d="M-12 0H36" stroke="${border}" stroke-width="3"/><path d="M-12 -1.4H36" stroke="${C.gold}" stroke-width="0.7"/>`;
+  out += `<path d="M30 1q4 -3 9 -1q-2 2 -9 1z" fill="${skinFill}" stroke="#3A2016" stroke-width="0.4"/>`;
+  // torso: blouse, bare midriff, the sari drawn across from hip to shoulder
+  out += `<path d="M-8 -34C-10 -46 -9 -56 -5 -62L5 -63C9 -58 10 -48 8 -34Z" fill="${skinFill}" stroke="#3A2016" stroke-width="0.5" stroke-opacity="0.5"/>`;
+  out += `<path d="M-7 -62C-3 -57 3 -55 8 -57L9 -47C4 -45 -3 -46 -8 -50Z" fill="${d.lgrad([[0, '#4A0E0E'], [0.6, border], [1, '#D8504A']], 0, 0, 1, 0)}"/>`;
+  out += `<path d="M9 -34C5 -44 1 -56 -5 -66L-11 -60C-6 -50 -2 -42 3 -32Z" fill="${sariFill}" stroke="#3A2016" stroke-width="0.5" stroke-opacity="0.5"/>`;
+  out +=
+    fold('M4 -36C0 -46 -3 -54 -7 -62', 0.9) +
+    fold('M7 -36C3 -46 0 -54 -4 -62', 0.7, '#6A3E12', 0.5) +
+    `<path d="M0 -36C-2 -46 -5 -54 -9 -60" fill="none" stroke="#FFF0C0" stroke-width="1" opacity="0.45"${soft(0.5)}/>` +
+    // the lap's shadow beneath the knee and the waist crease
+    `<path d="M-14 -6Q10 -2 36 -2L36 1H-12Z" fill="#5A3010" opacity="0.4"${soft(1.4)}/>` +
+    fold('M-10 -33Q4 -36 16 -33', 1.2, '#5A3010', 0.6) +
+`<path d="M-1 -61q4 4 9 2" fill="none" stroke="${C.gold}" stroke-width="1.2"/>`;
+  // arms by gesture: tapered, shaded, with gold bangles
+  const arm = (pts: Pt[]) =>
+    `<path d="${smooth(pts, false, 1)}" fill="none" stroke="#3A2016" stroke-width="5.2" stroke-linecap="round" opacity="0.5"/>` +
+    `<path d="${smooth(pts, false, 1)}" fill="none" stroke="${sk.base}" stroke-width="4.2" stroke-linecap="round"/>` +
+    `<path d="${smooth(pts, false, 1)}" fill="none" stroke="${sk.rim}" stroke-width="1.2" stroke-linecap="round" opacity="0.5" transform="translate(0.6 -0.8)"/>`;
+  const bangle = (x: number, y: number) => `<ellipse cx="${x}" cy="${y}" rx="1.2" ry="2.4" fill="none" stroke="${C.gold}" stroke-width="1"/><ellipse cx="${x + 1.2}" cy="${y}" rx="1.2" ry="2.4" fill="none" stroke="${C.verm}" stroke-width="0.7"/>`;
   let hand: string;
   if (gest === 'give') {
-    out += arm([[4, -56], [16, -46], [30, -50]]);
-    hand = `<path d="M28 -52q6 -1 9 1q-2 3 -9 3z" fill="${skin}" ${ink(1.2)}/>` + glow(d, 34, -57, 16, '#BFF0FF', 0.95, anim('hl-pulse', 2)) + `<path d="M34 -62l4 5l-4 5l-4 -5z" fill="#E8FAFF" ${ink(1.2)}/><circle cx="34" cy="-57" r="1.6" fill="${C.verm}"/>`;
+    out += arm([[4, -57], [16, -46], [29, -50]]);
+    hand = `<path d="M27 -52q6 -1 9 1q-2 3 -9 3z" fill="${sk.base}"/>` + bangle(25, -50) + glow(d, 34, -57, 16, '#BFF0FF', 0.95, anim('hl-pulse', 2)) + `<path d="M34 -62l4 5l-4 5l-4 -5z" fill="#E8FAFF" stroke="#3A5A6A" stroke-width="0.5"/><circle cx="34" cy="-57" r="1.5" fill="${C.verm}"/>`;
   } else if (gest === 'ring') {
-    out += arm([[4, -56], [14, -44], [10, -52]]);
-    hand = glow(d, 10, -53, 10, '#FFE7A0', 0.9, anim('hl-pulse', 3)) + `<circle cx="10" cy="-53" r="2.6" fill="none" stroke="${C.gold}" stroke-width="1.6"/>` + `<path d="M7 -50q4 -6 8 -2" fill="${skin}" ${ink(1)}/>`;
+    out += arm([[4, -57], [14, -45], [10, -53]]);
+    hand = glow(d, 10, -53, 10, '#FFE7A0', 0.9, anim('hl-pulse', 3)) + `<circle cx="10" cy="-53" r="2.4" fill="none" stroke="${C.gold}" stroke-width="1.4"/>` + bangle(13, -48);
   } else {
-    out += arm([[4, -56], [18, -38], [26, -30]]);
-    hand = `<path d="M24 -32q5 0 7 2q-3 2 -7 1z" fill="${skin}" ${ink(1)}/>`;
+    out += arm([[4, -57], [17, -39], [25, -31]]);
+    hand = `<path d="M23 -33q5 0 7 2q-3 2 -7 1z" fill="${sk.base}"/>` + bangle(21, -35);
   }
-  out += `<circle cx="${gest === 'give' ? 24 : 18}" cy="${gest === 'give' ? -48 : -40}" r="2.2" fill="none" stroke="${C.gold}" stroke-width="1.4"/>` + hand;
-  // neck and head in profile, bowed
-  out += `<path d="M2 -60L6 -70" ${ink(6)}/><path d="M2 -60L6 -70" stroke="${skin}" stroke-width="4" stroke-linecap="round"/>`;
-  const face =
-    `<path d="${smooth([[-R * 0.4, R * 0.95], [-R * 0.92, R * 0.3], [-R * 0.95, -R * 0.3], [-R * 0.55, -R * 0.88], [R * 0.1, -R * 1.0], [R * 0.68, -R * 0.74], [R * 0.9, -R * 0.36], [R * 0.94, -R * 0.12], [R * 1.18, R * 0.24], [R * 0.98, R * 0.34], [R * 1.02, R * 0.5], [R * 0.92, R * 0.62], [R * 0.9, R * 0.78], [R * 0.6, R * 1.0], [R * 0.2, R * 1.0]], true, 0.95)}" fill="${d.lgrad([[0, shade], [0.5, skin], [1, '#F6D0A4']], 0, 0, 1, 0)}" ${ink(1.6)}/>` +
-    // eye: long, kohl-lined, downcast
-    `<path d="M${n(R * 0.3)} ${n(-R * 0.16)}Q${n(R * 0.56)} ${n(-R * 0.3)} ${n(R * 0.8)} ${n(-R * 0.14)}Q${n(R * 0.56)} ${n(-R * 0.02)} ${n(R * 0.3)} ${n(-R * 0.16)}Z" fill="#FBF3E2" ${ink(0.9)}/>` +
-    `<circle cx="${n(R * 0.6)}" cy="${n(-R * 0.12)}" r="${n(R * 0.08)}" fill="${C.ink}"/>` +
-    `<path d="M${n(R * 0.82)} ${n(-R * 0.15)}Q${n(R * 0.56)} ${n(-R * 0.36)} ${n(R * 0.26)} ${n(-R * 0.18)}l${n(-R * 0.2)} ${n(-R * 0.06)}" fill="none" ${ink(R * 0.12)}/>` +
-    `<path d="M${n(R * 0.3)} ${n(-R * 0.46)}Q${n(R * 0.56)} ${n(-R * 0.58)} ${n(R * 0.84)} ${n(-R * 0.44)}" fill="none" ${ink(R * 0.08)}/>` +
-    // lips, bindi, nose-ring, earring, a tear
-    `<path d="M${n(R * 0.98)} ${n(R * 0.48)}q${n(-R * 0.1)} ${n(R * 0.06)} ${n(-R * 0.22)} ${n(-R * 0.02)}" fill="none" stroke="#8A2A22" stroke-width="${n(R * 0.12)}" stroke-linecap="round"/>` +
-    `<circle cx="${n(R * 0.86)}" cy="${n(-R * 0.66)}" r="${n(R * 0.09)}" fill="${C.verm}"/>` +
-    `<circle cx="${n(R * 1.0)}" cy="${n(R * 0.3)}" r="${n(R * 0.13)}" fill="none" stroke="${C.gold}" stroke-width="0.9"/>` +
-    `<circle cx="${n(-R * 0.12)}" cy="${n(R * 0.42)}" r="${n(R * 0.16)}" fill="${C.gold}" ${ink(0.7)}/>` +
-    (gest === 'give' ? '' : `<path d="M${n(R * 0.66)} ${n(R * 0.06)}q${n(R * 0.08)} ${n(R * 0.16)} 0 ${n(R * 0.24)}q${n(-R * 0.08)} ${n(-R * 0.08)} 0 ${n(-R * 0.24)}z" fill="#CFEFFF" ${ink(0.6)}/>`) +
-    // hair parted under the sari's edge, with sindoor
-    `<path d="M${n(R * 0.72)} ${n(-R * 0.72)}C${n(R * 0.3)} ${n(-R * 1.0)} ${n(-R * 0.6)} ${n(-R * 0.9)} ${n(-R * 0.9)} ${n(-R * 0.2)}L${n(-R * 0.5)} ${n(R * 0.3)}C${n(-R * 0.4)} ${n(-R * 0.3)} ${n(R * 0.1)} ${n(-R * 0.6)} ${n(R * 0.72)} ${n(-R * 0.72)}Z" fill="#2E1E18" ${ink(1)}/>` +
-    `<path d="M${n(R * 0.4)} ${n(-R * 0.86)}l${n(-R * 0.3)} ${n(-R * 0.1)}" stroke="${C.verm}" stroke-width="1.6"/>` +
-    // the sari drawn over her head
-    `<path d="M${n(R * 0.5)} ${n(-R * 1.0)}C${n(-R * 0.2)} ${n(-R * 1.5)} ${n(-R * 1.3)} ${n(-R * 1.0)} ${n(-R * 1.25)} ${n(R * 0.4)}L${n(-R * 0.82)} ${n(R * 0.9)}C${n(-R * 0.9)} ${n(-R * 0.1)} ${n(-R * 0.4)} ${n(-R * 1.0)} ${n(R * 0.5)} ${n(-R * 1.0)}Z" fill="${sariFill}" ${ink(1.6)}/>` +
-    `<path d="M${n(R * 0.5)} ${n(-R * 1.0)}C${n(-R * 0.4)} ${n(-R * 1.0)} ${n(-R * 0.9)} ${n(-R * 0.1)} ${n(-R * 0.82)} ${n(R * 0.9)}" fill="none" stroke="${border}" stroke-width="2.2"/>`;
-  out += `<g transform="translate(${n(head[0])} ${n(head[1])}) rotate(${n(bowDeg)})">${face}</g>`;
+  out += hand;
+  // neck
+  out += `<path d="M3 -61L6 -72" stroke="${sk.back}" stroke-width="5" stroke-linecap="round"/><path d="M4 -62L7 -71" stroke="${sk.rim}" stroke-width="1.2" opacity="0.5"/>`;
+  out += `<g transform="translate(${n(head[0])} ${n(head[1])}) rotate(${n(bowDeg)})">${womanHead(d, R, sk, { tear: gest !== 'give', look: gest === 'give' ? 'calm' : 'sad', sari, border })}</g>`;
   const s = o.s ?? 1;
   const f = o.facing ?? 1;
   return `<g transform="translate(${n(o.x)} ${n(o.y)}) scale(${n(s * f)} ${n(s)})">${out}</g>`;

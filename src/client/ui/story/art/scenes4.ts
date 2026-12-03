@@ -9,6 +9,7 @@ import { boulders } from './atmos';
 import { cliff, ground, hills, mountains, tree } from './land';
 import { birds, cloud, lightRays, mist, moon, motes, sky, stars, sun, windCurl } from './sky';
 import { army } from './scenes2';
+import { skyBanks } from './scenes3';
 import { upperClouds, upperStars, type Kit, type SceneFn } from './stage';
 import { ocean } from './water';
 
@@ -390,7 +391,7 @@ const d22shine: SceneFn = (k) => ({
 });
 
 // ---- Day 24: the search through Lanka at night -----------------------------------
-const lankaNight = (k: Kit) => sky(k.d, 'night', k.top, k.bot, 240) + upperStars(k) + stars(241, 30, 0, 0, 400, 120) + moon(k.d, 320, 50, 20);
+const lankaNight = (k: Kit) => sky(k.d, 'night', k.top, k.bot, 240) + upperStars(k) + stars(241, 30, 0, 0, 400, 120) + moon(k.d, 320, 50, 20) + skyBanks(k, 245, 320);
 
 const d24roofs: SceneFn = (k) => ({
   sky: lankaNight(k),
