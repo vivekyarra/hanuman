@@ -80,27 +80,39 @@ export const renderLobby = (o: LobbyOpts): HTMLElement => {
   );
 };
 
-export const renderInvaderResult = (o: { day: number; climber: string; falls: number; reason: 'finished' | 'left'; onDone(): void; onAgain(): void }) => {
+export const renderInvaderResult = (o: {
+  day: number;
+  climber: string;
+  falls: number;
+  reason: 'finished' | 'left';
+  /** set when the forger defended their own Trial (rewards are Prasad) */
+  trial?: { title: string; prasad: number };
+  onDone(): void;
+  onAgain(): void;
+}) => {
   const role = roleFor(o.day);
   const pts = o.falls * 10;
-  const won = o.falls > 0;
+  const tr = o.trial;
+  const held = !!tr && o.reason === 'left';
+  const won = tr ? held || o.falls > 0 : o.falls > 0;
   return h(
     'section',
-    { class: `screen lobby foe inv-result ${won ? 'is-win' : 'is-loss'}`, 'aria-label': 'Invasion result' },
+    { class: `screen lobby foe inv-result ${won ? 'is-win' : 'is-loss'}`, 'aria-label': tr ? 'Defence result' : 'Invasion result' },
     keyArt('vigil', { embers: won ? 16 : 4, rays: false, cls: 'foe-art' }),
     h(
       'div',
       { class: 'foe-main inv-main' },
       sigil(role),
-      h('p', { class: 'ds-eyebrow foe-kicker' }, o.reason === 'left' ? 'Hanuman left the battle' : `${uName(o.climber)} reached the top`),
-      h('h2', { class: 'foe-title inv-title' }, won ? `${o.falls} ${o.falls === 1 ? 'fall' : 'falls'} caused` : 'Hanuman stood firm'),
-      h('div', { class: 'inv-points' }, h('span', { class: 'ds-eyebrow' }, 'Asura points'), h('b', { class: 'ds-num' }, `+${pts}`)),
+      h('p', { class: 'ds-eyebrow foe-kicker' }, tr ? (held ? `${uName(o.climber)} gave up on “${tr.title}”` : `${uName(o.climber)} conquered “${tr.title}”`) : o.reason === 'left' ? 'Hanuman left the battle' : `${uName(o.climber)} reached the top`),
+      h('h2', { class: 'foe-title inv-title' }, tr && held ? 'Your Trial held!' : o.falls ? `${o.falls} ${o.falls === 1 ? 'fall' : 'falls'} caused` : tr ? 'They slipped past you' : 'Hanuman stood firm'),
+      h('div', { class: 'inv-points' }, h('span', { class: 'ds-eyebrow' }, tr ? 'Prasad' : 'Asura points'), h('b', { class: 'ds-num' }, `+${tr ? tr.prasad : pts}`)),
+      tr && !held ? h('p', { class: 'foe-verb' }, 'Falls are paid when the run is verified.') : null,
     ),
     h(
       'div',
       { class: 'inv-actions' },
       button('Done', () => o.onDone(), { kind: 'primary', size: 'lg', block: true }),
-      button('Find another climber', () => o.onAgain(), { kind: 'ghost', icon: 'retry' }),
+      button(tr ? 'My Trials' : 'Find another climber', () => o.onAgain(), { kind: 'ghost', icon: tr ? 'swords' : 'retry' }),
     ),
   );
 };

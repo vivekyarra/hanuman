@@ -7,6 +7,11 @@ import { setAmbush } from '../core/traps';
 import { share, subscribe } from '../core/share';
 import { isPracticeBody, practiceBests, submitPractice } from '../core/practice';
 import { submitRun } from '../core/submit';
+import { defendAlerts, forgeMe, getTrial, isTab, listTrials, proveTrial, publishTrial, startTrialClimb, submitTrialRun, trialFalls } from '../core/trials';
+import { TRIAL_ID_RE } from '../../shared/trial';
+
+/** request-body cap for Trial routes (layout ≤ 16 KB + an input log of ≤ 5000 taps) */
+const MAX_TRIAL_BODY = 160_000;
 import type { Deps, GetDeps } from '../core/types';
 import { fail } from '../core/types';
 import { isInt, isPlayable, isRecord, parseDay, todayDay } from '../core/util';
@@ -101,6 +106,53 @@ export const makeApi = (getDeps: GetDeps): Hono => {
   api.post('/ambush', async (c) => {
     const body = await readBody(c);
     return run(c, (d) => setAmbush(d, body));
+  });
+
+  // ---- Trials of Lanka
+  const tooBig = (c: Context) => Number(c.req.header('content-length') ?? '0') > MAX_TRIAL_BODY;
+  const trialId = (c: Context): string | undefined => {
+    const id = c.req.param('id');
+    return id && TRIAL_ID_RE.test(id) ? id : undefined;
+  };
+  api.post('/forge/prove', async (c) => {
+    if (tooBig(c)) return c.json(fail('Trial is too large'), 413);
+    const body = await readBody(c);
+    return run(c, (d) => proveTrial(d, body));
+  });
+  api.post('/forge/publish', async (c) => {
+    if (tooBig(c)) return c.json(fail('bad request'), 413);
+    const body = await readBody(c);
+    return run(c, (d) => publishTrial(d, body));
+  });
+  api.get('/forge/me', (c) => run(c, (d) => forgeMe(d)));
+  api.get('/forge/defend', (c) => run(c, async (d) => ({ ok: true as const, alerts: await defendAlerts(d) })));
+  api.get('/trials', (c) => {
+    const tab = c.req.query('tab') ?? 'hot';
+    if (!isTab(tab)) return c.json(fail('bad tab'), 400);
+    return run(c, (d) => listTrials(d, tab));
+  });
+  api.get('/trials/:id', (c) => {
+    const id = trialId(c);
+    if (!id) return c.json(fail('bad trial'), 400);
+    return run(c, (d) => getTrial(d, id));
+  });
+  api.get('/trials/:id/falls', (c) => {
+    const id = trialId(c);
+    if (!id) return c.json(fail('bad trial'), 400);
+    return run(c, (d) => trialFalls(d, id));
+  });
+  api.post('/trials/:id/start', async (c) => {
+    const id = trialId(c);
+    if (!id) return c.json(fail('bad trial'), 400);
+    const body = await readBody(c);
+    return run(c, (d) => startTrialClimb(d, id, body));
+  });
+  api.post('/trials/:id/submit', async (c) => {
+    const id = trialId(c);
+    if (!id) return c.json(fail('bad trial'), 400);
+    if (tooBig(c)) return c.json(fail('Run is too large'), 413);
+    const body = await readBody(c);
+    return run(c, (d) => submitTrialRun(d, id, body));
   });
 
   return api;

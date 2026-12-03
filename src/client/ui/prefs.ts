@@ -100,14 +100,15 @@ export const prefs = {
     write(K.bests, JSON.stringify(all));
   },
   /** Intent left by the splash card right before requestExpandedMode. */
-  takeIntent(): { mode: string; day?: number } | null {
+  takeIntent(): { mode: string; day?: number; trial?: string } | null {
     const v = readJson(K.intent);
     write(K.intent, null);
     if (!v || typeof v !== 'object' || !('mode' in v) || typeof v.mode !== 'string') return null;
     const at = 'at' in v ? Number(v.at) : 0;
     if (!Number.isFinite(at) || Date.now() - at > 60_000) return null;
     const day = 'day' in v ? Number(v.day) : NaN;
-    return Number.isFinite(day) ? { mode: v.mode, day } : { mode: v.mode };
+    const trial = 'trial' in v && typeof v.trial === 'string' && /^t\d{1,9}$/.test(v.trial) ? v.trial : undefined;
+    return { mode: v.mode, ...(Number.isFinite(day) ? { day } : {}), ...(trial ? { trial } : {}) };
   },
   pendingRaw(): unknown[] {
     const v = readJson(K.pending);

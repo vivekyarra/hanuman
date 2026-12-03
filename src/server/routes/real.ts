@@ -16,6 +16,10 @@ const redditAdapter: RedditLike = {
     return { id: c.id, distinguish: (sticky) => c.distinguish(sticky) };
   },
   subscribeToCurrentSubreddit: () => reddit.subscribeToCurrentSubreddit(),
+  async removePost(id) {
+    if (!id.startsWith('t3_')) throw new Error(`bad post id ${id}`);
+    await reddit.remove(id as `t3_${string}`, false);
+  },
 };
 
 const realtimeAdapter: RealtimeLike = {

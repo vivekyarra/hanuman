@@ -11,6 +11,17 @@ A daily, one-thumb vertical leaping game for Reddit (Devvit Web). You **are** Ha
 
 Every submitted run is **re-simulated on the server** with the same deterministic engine, so leaderboard times can't be forged.
 
+## Trials of Lanka (player-forged challenges)
+
+Anyone can build a short climb in **the Forge** (from the start screen, the Trials hub or the daily result card's "Think you can build harder? Forge a Trial"):
+
+- **Forge.** Pick a world and a length, then drop ledges (solid, moving, crumbling, ice), hazards, foes (guards, rakshasas, one champion), motes, one shrine and the goal on a 0.5-unit grid. Piece and foe budgets, a fair start zone and the bounds are checked live by the same validator the server runs (`src/shared/trial.ts`). A Trial is an ordinary `Level` (`trialLevel()`), versioned `v: 1`.
+- **Prove it.** You have to clear your own Trial before you can publish it. The server re-simulates your input log, and your time becomes the **Forger's mark**.
+- **Publish.** Each Trial is its own Reddit post (`postData: { kind: 'trial', trialId }`, titled "⚔ Trial: <title> by u/<you>"). Titles and taunts are length- and profanity-filtered and may not contain links. You can publish 3 a day. Mods get "remove" and "feature" menu items.
+- **Play.** The post's card shows tries, clears, the best time and an *Undefeated* badge. PLAY opens straight into the Trial. Each Trial has its own server-verified board and fall map. Daily boards, streaks and Jai are never touched, and practice runs stay separate too.
+- **Prasad.** Forgers earn Prasad for each unique attempt (capped per player), for each clear and for each day a Trial stays undefeated. Players earn it for clears, for being first to conquer a Trial and for beating the Forger's mark. Daily caps apply. Your own plays never count. Prasad raises your forger rank (Vanara → Yodha → Senapati → Maharathi), which unlocks pieces and bigger budgets.
+- **Defend.** When someone attempts your Trial you see "u/x is attempting your Trial: Defend!". You join through the live-invasion channel as *the Guardian*, and you earn Prasad if they fall or give up.
+
 ## How it's built
 
 | Layer | What |

@@ -1,0 +1,369 @@
+/* The Forge: one-hand Trial editor. Controls live in the bottom dock (thumb reach). */
+.forge {
+  padding: calc(var(--sat) + 6px) 10px calc(var(--sab) + 8px);
+  gap: 6px;
+  justify-content: flex-start;
+  align-items: stretch;
+  background: radial-gradient(ellipse at 50% 20%, #2a1f3d, #0b0814 80%);
+  color: var(--cream);
+}
+.fg-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.fg-titlebox {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+}
+.fg-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 22px;
+  line-height: 1.1;
+  color: var(--gold-light);
+  text-shadow: 0 2px 0 var(--ink);
+}
+.fg-budget {
+  font-size: 12px;
+  opacity: 0.9;
+}
+.fg-budget b {
+  color: var(--gold-light);
+}
+.fg-budget .over b {
+  color: #ff8a6a;
+}
+.fg-undo {
+  min-width: 78px;
+}
+.fg-undo:disabled {
+  opacity: 0.45;
+}
+.fg-opts {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.fg-select {
+  flex: 1;
+  min-width: 0;
+  min-height: 38px;
+  padding: 0 8px;
+  border-radius: 10px;
+  border: 2px solid var(--ink);
+  background: var(--cream);
+  color: var(--ink);
+  font: 700 14px var(--font-ui);
+}
+.fg-len {
+  flex: 0 0 86px;
+}
+.fg-new,
+.fg-mine {
+  flex: none;
+  color: var(--gold-light);
+}
+.fg-stage {
+  flex: 1;
+  min-height: 160px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  border-radius: 12px;
+  border: 3px solid var(--ink);
+  box-shadow: 0 0 0 2px var(--gold-deep), 0 6px 18px rgba(0, 0, 0, 0.5);
+  background: #120d1c;
+  -webkit-overflow-scrolling: touch;
+}
+.fg-svg {
+  display: block;
+  margin: 0 auto;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.fg-grid line {
+  stroke: rgba(255, 255, 255, 0.55);
+}
+.fg-ruler {
+  font: 700 0.42px var(--font-ui);
+  fill: rgba(255, 255, 255, 0.75);
+}
+.fg-safe {
+  font: 700 0.34px var(--font-ui);
+  fill: rgba(190, 255, 190, 0.85);
+}
+.fg-bound {
+  stroke: #ff8a6a;
+  stroke-width: 0.06;
+  stroke-dasharray: 0.3 0.2;
+}
+.fg-piece {
+  cursor: grab;
+  touch-action: none;
+}
+.fg-selbox {
+  fill: none;
+  stroke: #fff6cf;
+  stroke-width: 0.08;
+  stroke-dasharray: 0.2 0.12;
+  animation: fg-dash 0.8s linear infinite;
+}
+@keyframes fg-dash {
+  to {
+    stroke-dashoffset: -0.64;
+  }
+}
+.fg-dock {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.fg-status {
+  min-height: 18px;
+  font-size: 13px;
+  font-weight: 700;
+  text-align: center;
+  color: #ffd8a8;
+}
+.fg-status.ok {
+  color: #b8f0a8;
+}
+.fg-status.warn {
+  color: #ff9c80;
+}
+.fg-insp {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 4px 6px;
+  border-radius: 12px;
+  background: rgba(243, 227, 195, 0.1);
+  font-size: 13px;
+}
+.fg-hint {
+  opacity: 0.85;
+  text-align: center;
+  font-size: 13px;
+}
+.fg-iname {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 800;
+  color: var(--gold-light);
+}
+.fg-igrp {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.fg-igrp b {
+  min-width: 26px;
+  text-align: center;
+}
+.fg-ib {
+  min-width: 36px;
+  min-height: 34px;
+  padding: 0 8px;
+  border-radius: 9px;
+  border: 2px solid var(--ink);
+  background: var(--cream);
+  color: var(--ink);
+  font: 800 15px var(--font-ui);
+  box-shadow: 0 2px 0 var(--ink);
+}
+.fg-ib:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+.fg-done {
+  background: #b8f0a8;
+}
+.fg-palette {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  padding: 2px 2px 4px;
+  scrollbar-width: none;
+}
+.fg-palette::-webkit-scrollbar {
+  display: none;
+}
+.fg-chip {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  width: 62px;
+  height: 56px;
+  border-radius: 12px;
+  border: 2px solid var(--ink);
+  background: var(--cream);
+  color: var(--ink);
+  font: 800 11px var(--font-ui);
+  box-shadow: 0 3px 0 var(--ink);
+}
+.fg-chip.on {
+  background: var(--gold-light);
+  outline: 3px solid #fff6cf;
+  transform: translateY(-2px);
+}
+.fg-chip.locked {
+  opacity: 0.55;
+  filter: grayscale(0.8);
+}
+.fg-chip-l {
+  white-space: nowrap;
+}
+.fg-prove {
+  width: 100%;
+}
+.fg-prove:not(.ready) {
+  filter: saturate(0.5) brightness(0.85);
+}
+
+/* proving / publish / published */
+.fg-wait {
+  margin: 6px 0;
+}
+.fg-spinner {
+  width: 44px;
+  height: 44px;
+  margin: 8px auto;
+  border-radius: 50%;
+  border: 5px solid rgba(247, 220, 134, 0.25);
+  border-top-color: var(--gold-light);
+  animation: fg-spin 0.9s linear infinite;
+}
+@keyframes fg-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.fg-mark {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 2px 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 2px solid var(--ink);
+  text-align: left;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+}
+.fg-mark-k {
+  display: block;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.fg-mark-v {
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 30px;
+}
+.fg-mark-sub {
+  grid-column: 1 / -1;
+  font-size: 12px;
+}
+.fg-label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--gold-light);
+}
+.fg-input {
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 2px solid var(--ink);
+  background: var(--cream);
+  color: var(--ink);
+  font: 700 16px var(--font-ui);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.fg-post {
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.25);
+  text-align: left;
+}
+.fg-post-k {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+.fg-preview {
+  margin: 2px 0 0;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.fg-err {
+  min-height: 16px;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  color: #ff9c80;
+}
+.fg-left {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.85;
+}
+.fg-live-title {
+  margin: 4px 0 0;
+  font-family: var(--font-display);
+  font-size: 22px;
+  color: #fff6cf;
+  overflow-wrap: anywhere;
+}
+.fg-earn {
+  margin: 4px 0;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.fg-earn svg {
+  vertical-align: -5px;
+}
+/* compact inspector / chips on narrow phones */
+.fg-insp {
+  gap: 4px;
+  font-size: 12px;
+}
+.fg-ib {
+  min-width: 32px;
+  padding: 0 6px;
+  font-size: 14px;
+}
+.fg-iname {
+  font-size: 13px;
+}
+.fg-chip.locked .fg-chip-l {
+  font-size: 9px;
+}
+.fg-select {
+  font-size: 13px;
+}
+.fg-len {
+  flex-basis: 74px;
+}

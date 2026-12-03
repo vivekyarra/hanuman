@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { BUILT_DAYS } from '../../shared/levels/index';
 import { DEFAULT_SEASON_START, dayFor } from '../../shared/story';
 import { Hono } from 'hono';
-import { World } from './fakes';
+import { World, postDayOf } from './fakes';
 import { buildInit } from './init';
 import { createDayPost, ensureSeasonStart, postTitle, setSeasonStart } from './posts';
 import { makeInternal } from '../routes/internal';
@@ -95,7 +95,7 @@ test('posts: created once per day, titled, mapped, with a stickied app comment',
   assert.match(c.text, /Post your time below/);
   // concurrent creation: one post
   const results = await Promise.allSettled([2, 2, 2].map(() => createDayPost(w.as(undefined), 2)));
-  assert.equal(w.reddit.posts.filter((x) => x.postData.day === 2).length, 1);
+  assert.equal(w.reddit.posts.filter((x) => postDayOf(x) === 2).length, 1);
   assert.ok(results.some((r) => r.status === 'fulfilled'));
   // failure releases the lock so a retry can succeed
   w.reddit.failPosts = true;
@@ -121,7 +121,7 @@ test('internal routes: install trigger, scheduler, menu and season form', async 
   w.advance(DAY_MS);
   assert.equal((await post('/internal/scheduler/daily-chapter')).status, 200);
   assert.equal(w.reddit.posts.length, 2);
-  assert.equal(w.reddit.posts[1]?.postData.day, 2);
+  assert.equal(w.reddit.posts[1] && postDayOf(w.reddit.posts[1]), 2);
 
   const menu = await post('/internal/menu/post-today');
   const mj = await menu.json();

@@ -317,6 +317,9 @@ export class HudView {
   }
 
   // ---------------------------------------------------------------- pause menu
+  /** label of the pause menu's exit action */
+  exitLabel = 'Chapters';
+
   get menuOpen() {
     return !!this.menu;
   }
@@ -338,7 +341,7 @@ export class HudView {
       h('div', { class: 'ds-rule' }),
       item('resume', 'Resume', 'play', 'primary'),
       item('restart', 'Restart', 'retry', 'secondary'),
-      item('map', 'Chapters', 'map', 'secondary'),
+      item('map', this.exitLabel, 'map', 'secondary'),
       sound,
     );
     const m = h('div', { class: 'hud-menu' }, h('div', { class: 'hud-menu-scrim' }), panelEl);

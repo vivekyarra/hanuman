@@ -49,6 +49,9 @@ export type ResultActions = {
   onReplay(): void;
   onWatchBest(): void;
   onEnemy(): void;
+  /** Trials of Lanka: "Think you can build harder? Forge a Trial" */
+  onForge(): void;
+  onTrials(): void;
   loadFalls(): Promise<FallsResponse | null>;
   /** next chapter, when it can be played */
   onNext?: () => void;
@@ -217,9 +220,17 @@ export const renderResult = (d: ResultData, a: ResultActions): { el: HTMLElement
     button('Chapters', () => a.onChoose(), { kind: 'ghost', size: 'sm', icon: 'map', aria: 'Choose a chapter' }),
     d.practice ? null : button("Today's best", () => a.onWatchBest(), { kind: 'ghost', size: 'sm', icon: 'eye', aria: "Watch today's best climb" }),
     d.practice ? null : button(`Become ${role.name}`, () => a.onEnemy(), { kind: 'ghost', size: 'sm', icon: 'swords' }),
+    button('Trials', () => a.onTrials(), { kind: 'ghost', size: 'sm', icon: 'swords', aria: 'Trials of Lanka' }),
     d.isSubscribed ? null : button(`Join r/${d.subredditName}`, (_e, b) => a.onJoin(b), { kind: 'ghost', size: 'sm', icon: 'join', cls: 'rc-join' }),
   );
-  const actions = h('div', { class: 'rs-actions' }, sombre || d.practice ? null : shareBtn, h('div', { class: 'rs-pair' }, retry, next), links);
+  const forgeCta = button(h('span', null, 'Think you can build harder? ', h('b', null, 'Forge a Trial')), () => a.onForge(), {
+    kind: 'ghost',
+    size: 'sm',
+    icon: 'bolt',
+    cls: 'rc-forge-cta',
+    aria: 'Think you can build harder? Forge a Trial',
+  });
+  const actions = h('div', { class: 'rs-actions' }, sombre || d.practice ? null : shareBtn, h('div', { class: 'rs-pair' }, retry, next), links, forgeCta);
 
   const content = h('div', { class: 'rs-content' }, titleCard, hero, army, actions);
   const el = h(

@@ -64,6 +64,18 @@ export class MemStore implements Store {
   private data = new Map<string, Entry>();
   constructor(private clock: () => number = Date.now) {}
 
+  /** Test helper (not part of Store): every live key with a stable string form of its value. */
+  snapshot(): Map<string, string> {
+    const out = new Map<string, string>();
+    for (const k of [...this.data.keys()].sort()) {
+      const e = this.live(k);
+      if (!e) continue;
+      const v = e.t === 'str' ? e.v : e.t === 'hash' ? JSON.stringify([...e.v.entries()].sort()) : JSON.stringify(e.v.sorted);
+      out.set(k, v);
+    }
+    return out;
+  }
+
   private live(key: string): Entry | undefined {
     const e = this.data.get(key);
     if (!e) return undefined;

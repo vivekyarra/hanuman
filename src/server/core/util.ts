@@ -52,6 +52,42 @@ export const K = {
   seq: (name: string) => `seq:${name}`,
 };
 
+// ---- Trials of Lanka keys: their own namespaces (`trial:`, `trials:`, `forge:`, `prasad`),
+// never the daily chapter keys above, so Trials cannot touch boards, streaks or Jai.
+export const TK = {
+  trial: (id: string) => `trial:${id}`,
+  stats: (id: string) => `trial:${id}:stats`,
+  lb: (id: string) => `trial:${id}:lb`,
+  best: (id: string, uid: string) => `trial:${id}:best:${uid}`,
+  run: (id: string, uid: string) => `trial:${id}:run:${uid}`,
+  falls: (id: string) => `trial:${id}:falls`,
+  /** unique attempters per UTC day (zset uid → ms) */
+  att: (id: string, utcDay: number) => `trial:${id}:att:${utcDay}`,
+  /** how many attempt rewards each player has earned the creator (hash uid → n) */
+  attBy: (id: string) => `trial:${id}:attby`,
+  /** everyone who ever attempted (zset uid → first ms) */
+  players: (id: string) => `trial:${id}:players`,
+  clearers: (id: string) => `trial:${id}:clearers`,
+  /** repeat-clear reward, once per player per day */
+  clearDay: (id: string, uid: string, utcDay: number) => `trial:${id}:cleared:${uid}:${utcDay}`,
+  climbs: (id: string) => `trial:${id}:climbs`,
+  held: (climbId: string) => `trial:held:${climbId}`,
+  newest: 'trials:new',
+  top: 'trials:top',
+  hot: (utcDay: number) => `trials:hot:${utcDay}`,
+  undefeated: 'trials:undefeated',
+  featured: 'trials:featured',
+  totd: (utcDay: number) => `trials:totd:${utcDay}`,
+  totdUsed: 'trials:totd:used',
+  postTrial: (postId: string) => `post:${postId}:trial`,
+  userTrials: (uid: string) => `user:${uid}:trials`,
+  rivals: (uid: string) => `user:${uid}:rivals`,
+  prasad: (uid: string) => `user:${uid}:prasad`,
+  prasadDay: (uid: string, role: string, utcDay: number) => `user:${uid}:prasad:${role}:${utcDay}`,
+  publishDay: (uid: string, utcDay: number) => `forge:${uid}:published:${utcDay}`,
+  draft: (uid: string, id: string) => `forge:${uid}:draft:${id}`,
+};
+
 // ---- identity (cached per Deps object so a request resolves the username once)
 const nameCache = new WeakMap<Deps, string>();
 

@@ -190,6 +190,11 @@ export class Hud {
     this.scene.tweens.add({ targets: c, alpha: 0, scale: s * 0.9, delay: 3000, duration: 400, onComplete: () => c.destroy() });
   }
 
+  /** label of the pause menu's 'map' action */
+  set exitLabel(v: string) {
+    this.view.exitLabel = v;
+  }
+
   /** "Watching u/name" ribbon for replays. */
   setRibbon(text: string | null) {
     this.view.setRibbon(text);

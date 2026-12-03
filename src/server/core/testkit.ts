@@ -1,6 +1,7 @@
 // Helpers for tests: reference solution + fake simulation for varied run times.
 import { readFileSync } from 'node:fs';
 import type { InputEvent } from '../../shared/types';
+import type { TrialLayout, TrialTile } from '../../shared/trial';
 import type { SimFn } from './types';
 
 export type Solution = { day: number; finishTick: number; ticks: number; falls: number; motes: number; inputs: InputEvent[] };
@@ -36,6 +37,22 @@ export const fakeReq = (day: number, f: Fake, extra: Record<string, unknown> = {
   ...extra,
 });
 
+
+/** A small valid zig-zag Trial (36 tall, one guard, a spike, a shrine) that the solver clears. */
+export const sampleLayout = (extra: TrialTile[] = []): TrialLayout => {
+  const tiles: TrialTile[] = [];
+  let left = true;
+  for (let y = 2.5; y < 32; y += 2.5) {
+    tiles.push({ k: 'plat', x: left ? 1 : 5, y, w: 3, type: 'solid' });
+    left = !left;
+  }
+  tiles.push({ k: 'enemy', x: 6.5, y: 10, type: 'guard', path: [5.5, 7.5], period: 260 });
+  tiles.push({ k: 'hazard', x: 0, y: 15.5, w: 1, h: 0.5, type: 'spike' });
+  tiles.push({ k: 'mote', x: 2.5, y: 6 });
+  tiles.push({ k: 'shrine', x: 2.5, y: 17.5 });
+  tiles.push({ k: 'goal', x: 2.5, y: 32, w: 4, h: 3 });
+  return { v: 1, theme: 'lanka', height: 36, tiles: [...tiles, ...extra] };
+};
 
 export const DAY1_NOON = Date.UTC(2026, 11, 9, 12, 0, 0);
 export const DAY_MS = 86_400_000;

@@ -26,12 +26,15 @@ export type StartOpts = {
   practice: boolean;
   onEnemy(): void;
   onInvade(c: OpenClimb): void;
+  /** Trials of Lanka hub */
+  onTrials(): void;
   onSettings(): void;
   onMute(muted: boolean): void;
-  /** optional doors: hidden / shown as "soon" when absent */
+  /** Trials of Lanka hub */
+  onTrials(): void;
+  /** optional doors: shown as "soon" when absent */
   onLeaderboard?: () => void;
   onStory?: () => void;
-  onTrials?: () => void;
 };
 
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -138,7 +141,7 @@ export const renderStart = (o: StartOpts): HTMLElement => {
     doorTile('map', 'Chapters', () => o.onChoose(), { badge: `${Object.keys(init.myBests).length}/30` }),
     doorTile('trophy', 'Ranks', o.onLeaderboard),
     doorTile('book', 'Story', o.onStory),
-    doorTile('swords', 'Trials', o.onTrials),
+    doorTile('swords', 'Trials', () => o.onTrials(), { badge: `${init.prasad} Prasad` }),
   );
 
   const invasion = init.openClimbs.find((c) => c.day === day && c.name !== init.user.name);

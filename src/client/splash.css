@@ -320,3 +320,23 @@ p {
     animation: none !important;
   }
 }
+
+/* ---- player-forged Trial posts: the same card, blood-red grade ---- */
+.sp-trial .sp-art::before {
+  background:
+    radial-gradient(130% 80% at 50% 35%, rgba(120, 18, 12, 0.18) 30%, rgba(20, 4, 3, 0.75) 100%),
+    linear-gradient(180deg, rgba(20, 6, 5, 0.5) 0%, transparent 24%, transparent 40%, rgba(8, 4, 4, 0.75) 56%, rgba(6, 4, 4, 0.96) 72%, #060404 100%);
+}
+.sp-trial .sp-day,
+.sp-trial .sp-kicker {
+  color: #ffb39e;
+}
+.sp-chapter {
+  overflow-wrap: anywhere;
+}
+.sp-live.sp-undef {
+  background: rgba(140, 20, 12, 0.75);
+  border-color: rgba(255, 150, 110, 0.7);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}

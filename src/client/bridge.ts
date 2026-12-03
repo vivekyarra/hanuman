@@ -16,6 +16,10 @@ export type ClimbStart = {
   /** sound/music enabled */
   muted: boolean;
   reducedMotion: boolean;
+  /** pause-menu label of the 'map' action (Trials: "Leave Trial") */
+  exitLabel?: string;
+  /** a small ribbon at the bottom (Trials: "⚔ Trial: <title>") */
+  ribbon?: string;
 };
 
 export type ClimbFinish = {
