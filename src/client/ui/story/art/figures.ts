@@ -845,12 +845,15 @@ const paint = (d: Defs, base: Style, o: FigOpts, hn: boolean, x: Extras) => {
     }
   }
 
-  // the shouldered gada lies behind the body, over the far shoulder
-  if (shoulderMace) {
-    const rest: Pt = [j.bs[0] - R * 1.0, j.bs[1] - R * 0.3];
-    const v = sub(rest, j.fh);
-    const ang = (Math.atan2(v[0], -v[1]) * 180) / Math.PI;
-    out += mace(j.fh, ang, R * 1.65);
+  // Veera Hanuman keeps the gada slung across his back until he fights:
+  // head up behind the far shoulder, handle toward the near hip
+  const slung = hero && !o.dull && !(o.mace && !shoulderMace);
+  if (slung) {
+    const grip: Pt = [j.fhip[0] - R * 0.5, j.fhip[1] + R * 0.2];
+    const top: Pt = [j.bs[0] - R * 0.8, j.bs[1] - R * 1.6];
+    const v = sub(top, grip);
+    const len = Math.hypot(v[0], v[1]);
+    out += mace(grip, (Math.atan2(v[0], -v[1]) * 180) / Math.PI, Math.max(R * 1.1, Math.min(R * 1.7, len / 2.75)));
   }
   // sash streaming from the back of the waist
   const sashAt = add(j.hip, unit(sub(j.neck, j.hip)), L * 0.12);
@@ -878,6 +881,14 @@ const paint = (d: Defs, base: Style, o: FigOpts, hn: boolean, x: Extras) => {
 
   // torso
   out += rotT(torso(d, st, L, tw, ow, rim, hero));
+  if (slung) {
+    // the sling: a plain leather strap from the near shoulder across the chest
+    const a = mix(j.neck, j.fs, 0.6);
+    const b2 = mix(j.bhip, j.hip, 0.3);
+    const c = add(mix(a, b2, 0.5), unit(sub(j.fs, j.bs)), R * 0.7);
+    const sp = `M${n(a[0])} ${n(a[1])}Q${n(c[0])} ${n(c[1])} ${n(b2[0])} ${n(b2[1])}`;
+    out += `<path d="${sp}" fill="none" stroke="#1E1008" stroke-width="${n(R * 0.36)}" stroke-linecap="round"/><path d="${sp}" fill="none" stroke="#5A3820" stroke-width="${n(R * 0.24)}" stroke-linecap="round"/><path d="${sp}" fill="none" stroke="#8A5E3A" stroke-width="${n(R * 0.05)}" opacity="0.7" transform="translate(${n(-R * 0.05)} ${n(-R * 0.07)})"/>`;
+  }
   if (child) out += rotT(`<ellipse cx="${n(tw * 0.1)}" cy="${n(-L * 0.42)}" rx="${n(tw * 0.5)}" ry="${n(L * 0.46)}" fill="${d.rgrad([[0, sk.rim, 0.5], [0.45, sk.base, 0], [1, sk.shade, 0.45]], 0.66, 0.32, 0.72)}"${soft(1.2)}/><path d="M${n(tw * 0.25)} ${n(-L * 0.2)}q${n(tw * 0.12)} ${n(L * 0.06)} ${n(tw * 0.2)} 0" fill="none" stroke="${sk.shade}" stroke-width="0.7" opacity="0.6"/>`);
   if (x.belly) out += rotT(`<ellipse cx="${n(tw * 0.18)}" cy="${n(-L * 0.36)}" rx="${n(tw * 0.55)}" ry="${n(L * 0.32)}" fill="${d.rgrad([[0, sk.rim], [0.45, sk.base], [1, sk.shade]], 0.62, 0.35, 0.7)}" stroke="${darker(sk.shade)}" stroke-width="1"/><circle cx="${n(tw * 0.3)}" cy="${n(-L * 0.3)}" r="0.9" fill="${sk.shade}"/>`);
   // front leg
