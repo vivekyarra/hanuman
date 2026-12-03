@@ -676,8 +676,9 @@ export class ClimbScene extends Phaser.Scene {
     // the situation: a boss overhead, the rising doom close below, a live invader
     const boss = lvl.boss;
     const inBoss = !!boss && s.y >= boss.startY - 6 && s.y <= boss.endY + 2;
+    const duel = ses.c.enemies.some((e) => e.type === 'boss' && !s.foes[e.i]?.down && Math.abs(e.y - s.y) < 10);
     const doom = s.doomY > -1e8 ? Math.max(0, Math.min(1, 1 - (s.y - s.doomY - 2) / 8)) : 0;
-    this.bd.setSituation(Math.max(inBoss ? 0.8 : 0, doom, ses.invader ? 0.7 : 0, s.strikes.length ? 0.45 : 0), s.power === 'shrink');
+    this.bd.setSituation(Math.max(inBoss || duel ? 0.8 : 0, doom, ses.invader ? 0.7 : 0, s.strikes.length ? 0.45 : 0), s.power === 'shrink');
     this.bd.update(this.st.cy, this.st.L.ppu * this.st.zoomMul, prog, dt, this.st.cy / lvl.height);
     this.lv.update(dt, s, tickF, x, y);
     this.combat?.update(dt, s, tickF, x, y);
