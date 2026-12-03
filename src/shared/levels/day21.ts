@@ -67,7 +67,7 @@ const t: Tile[] = [
   { k: 'hazard', x: 2.5, y: 67, w: 1.4, h: 1, type: 'spike', blink: { on: 70, off: 70, phase: 0 } },
   { k: 'hazard', x: 5.1, y: 67, w: 1.4, h: 1, type: 'spike', blink: { on: 70, off: 70, phase: 70 } },
   { k: 'plat', x: 2.7, y: 68.2, w: 3.6 },
-  { k: 'enemy', x: 4.5, y: 68.2, type: 'rakshasa', path: [3.6, 5.4], period: 260, hp: 1 },
+  { k: 'enemy', x: 4.5, y: 68.2, type: 'rakshasa', path: [3.6, 5.4], period: 260, hp: 1, atk: 'charge' },
   { k: 'mote', x: 7, y: 69.4 },
   { k: 'plat', x: 5.8, y: 70.2, w: 3, type: 'cloud' },
   { k: 'plat', x: 1.2, y: 72.4, w: 3.2, type: 'cloud' },

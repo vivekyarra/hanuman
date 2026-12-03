@@ -39,7 +39,7 @@ const t: Tile[] = [
   { k: 'plat', x: 0, y: 31, w: 9 },
   { k: 'shrine', x: 1.2, y: 31 },
   { k: 'hint', x: 4.5, y: 34.4, text: 'Strike when he reels' },
-  { k: 'enemy', x: 5.6, y: 31, type: 'boss', path: [3.6, 7.2], hp: 7, name: 'Kalanemi', look: 'kalanemi', duel: { walk: 60, windup: 60, strike: 18, vuln: 150 } },
+  { k: 'enemy', x: 5.6, y: 31, type: 'boss', path: [3.6, 7.2], hp: 8, name: 'Kalanemi', look: 'kalanemi', duel: { walk: 60, windup: 60, strike: 18, vuln: 150, moves: ['slam', 'sweep', 'throw'], shot: 'fire' } },
   { k: 'plat', x: 0, y: 33.4, w: 2.2 },
   { k: 'plat', x: 6.8, y: 33.4, w: 2.2 },
   { k: 'mote', x: 8, y: 34.4 },

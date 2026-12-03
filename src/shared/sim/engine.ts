@@ -54,9 +54,37 @@ export const COMBAT = {
   rakshasaHp: 1,
   bossHp: 6,
   crocHp: 2,
+  /** Hanuman's vitality: hits a foe / a boss strike / a thrown weapon take */
+  foeDmg: 1,
+  bossDmg: 2,
+  shotDmg: 1,
+  /** invulnerability after a hit (0.8 s) */
+  invTicks: 48,
+  /** rage: each landed smash fills it; full rage turns the next smash into a shockwave */
+  rageMax: 100,
+  rageGain: 20,
+  /** extra rage per chained hit (x2, x3…) */
+  comboGain: 10,
+  /** hits within this many ticks chain into a combo */
+  comboTicks: 120,
+  /** shockwave smash reach (wu) and the damage it deals to everything in reach */
+  shockR: 3,
+  shockDmg: 2,
+  /** boss charge */
+  chargeSpeed: 7,
+  chargeTicks: 40,
+  /** gravity on thrown spears and tridents (fire bolts fly straight) */
+  shotG: 16,
+  shotR: 0.24,
 } as const;
 
-export const DUEL: DuelDef = { walk: 70, windup: 60, strike: 18, vuln: 150, lane: 2.4, speed: 1.1, reach: 4.4 };
+/** Hanuman's hit points: 3 on Days 18–22, 4 from Lanka on; none before the gada. */
+export const heroMaxHp = (lvl: Level) => (lvl.gada ? (lvl.day >= 23 ? 4 : 3) : 0);
+
+export const DUEL: DuelDef = { walk: 70, windup: 60, strike: 18, vuln: 150, lane: 2.4, speed: 1.1, reach: 4.4, moves: ['slam'], shot: 'spear' };
+
+/** Ordinary foe attack timings (ticks). */
+export const FOE_ATK = { rate: 150, throwWindup: 42, chargeWindup: 32, charge: 26, chargeV: 12 } as const;
 
 // ---------------------------------------------------------------- compiled level
 
@@ -229,8 +257,9 @@ export const foePos = (e: Enemy | Extract<Tile, { k: 'enemy' }>, f: Foe | undefi
   }
   const p = enemyPos(e, tick);
   if (!f || f.kx === 0) return p;
-  const lo = Math.max(0.5, Math.min(e.path?.[0] ?? e.x, e.path?.[1] ?? e.x) - 0.8);
-  const hi = Math.min(VIEW_W - 0.5, Math.max(e.path?.[0] ?? e.x, e.path?.[1] ?? e.x) + 0.8);
+  const m = e.atk === 'charge' ? 1.2 : 0.8;
+  const lo = Math.max(0.5, Math.min(e.path?.[0] ?? e.x, e.path?.[1] ?? e.x) - m);
+  const hi = Math.min(VIEW_W - 0.5, Math.max(e.path?.[0] ?? e.x, e.path?.[1] ?? e.x) + m);
   return { ...p, x: Math.max(lo, Math.min(hi, p.x + f.kx)) };
 };
 
@@ -252,15 +281,31 @@ export type Foe = {
   kv: number;
   st: 0 | 1 | 2 | 3;
   t: number;
-  /** boss: current x on its arena floor; facing */
+  /** boss: current x on its arena floor; facing (ordinary attackers: facing while attacking) */
   x: number;
   face: -1 | 1;
+  /** boss: index into its duel moves of the current attack */
+  mv: number;
+  /** boss (enraged): the second attack of a combo is under way */
+  combo: number;
+  /** ordinary attacker: 0 idle, 1 wind-up, 2 charging */
+  ast: 0 | 1 | 2;
+  /** ordinary attacker: ticks until it may attack again */
+  at: number;
 };
+
+/** A thrown spear / trident / fire bolt. kind: 0 spear, 1 trident, 2 fire. src = enemy index. */
+export type Shot = { x: number; y: number; vx: number; vy: number; g: number; t: number; life: number; kind: 0 | 1 | 2; src: number };
+
+const SHOT_KIND = { spear: 0, trident: 1, fire: 2 } as const;
 
 export type Power = 'none' | 'grow' | 'shrink';
 
-/** src: -2 scripted boss, -1 live invader, >=0 ambush trap index */
-export type Strike = { x0: number; x1: number; start: number; telegraph: number; dur: number; human: boolean; src: number };
+/**
+ * src: -2 scripted boss, -1 live invader, >=0 ambush trap index, <= -10 duel boss (-10 - enemy).
+ * y0/y1 (optional): the blow only reaches that height band (a low sweep you can leap over).
+ */
+export type Strike = { x0: number; x1: number; start: number; telegraph: number; dur: number; human: boolean; src: number; y0?: number; y1?: number };
 
 /** Pre-sorted run inputs handed to `step`. */
 export type Feed = { inputs: readonly InputEvent[]; strikes: readonly StrikeEvent[]; ambush: readonly AmbushTrap[] };
@@ -309,6 +354,18 @@ export type SimEvent =
   | 'bossStrike'
   | 'bossTired'
   | 'gateOpen'
+  // vitality, rage and the foes' new attacks
+  | 'heroFelled'
+  | 'heal'
+  | 'combo'
+  | 'rageFull'
+  | 'rageSmash'
+  | 'throw'
+  | 'shotHit'
+  | 'foeWindup'
+  | 'foeCharge'
+  | 'bossCharge'
+  | 'bossEnraged'
   // Day 26: the Brahmastra
   | 'bindWarn'
   | 'bound'
@@ -374,6 +431,20 @@ export type SimState = {
   bound: number;
   /** Day 26: ticks since the coils last let go (counts only inside the bind zone) */
   bindT: number;
+  /** Hanuman's vitality (gada days; maxHp 0 = no vitality, every blow is lethal as before) */
+  hp: number;
+  maxHp: number;
+  /** invulnerability ticks left after a hit (render: flicker) */
+  inv: number;
+  /** the current respawn is a felling (hp ran out), not a plain fall */
+  felled: boolean;
+  /** 0..COMBAT.rageMax; full = the next smash is a shockwave */
+  rage: number;
+  /** chained smashes, and ticks left to extend the chain */
+  combo: number;
+  comboT: number;
+  /** thrown weapons in flight */
+  shots: Shot[];
 };
 
 const shaktiStart = (lvl: Level): { shakti: number; on: boolean } => {
@@ -435,7 +506,7 @@ export const initState = (c: Compiled): SimState => {
     ambushHits: [],
     ev: [],
     peakY: lvl.start.y,
-    foes: c.enemies.map((e) => ({ hp: e.maxHp, down: false, downTick: -1, hit: 0, dir: 1, kx: 0, kv: 0, st: 0, t: e.d.walk, x: e.x, face: -1 })),
+    foes: c.enemies.map((e) => ({ hp: e.maxHp, down: false, downTick: -1, hit: 0, dir: 1, kx: 0, kv: 0, st: 0, t: e.d.walk, x: e.x, face: -1, mv: 0, combo: 0, ast: 0, at: atkDelay(e) })),
     defeated: 0,
     gateOpen: !c.enemies.some((e) => e.type === 'boss'),
     bossHp: c.enemies.reduce((a, e) => a + (e.type === 'boss' ? e.maxHp : 0), 0),
@@ -443,10 +514,21 @@ export const initState = (c: Compiled): SimState => {
     bossActive: false,
     bound: 0,
     bindT: 0,
+    hp: heroMaxHp(lvl),
+    maxHp: heroMaxHp(lvl),
+    inv: 0,
+    felled: false,
+    rage: 0,
+    combo: 0,
+    comboT: 0,
+    shots: [],
   };
   if (lvl.rising) s.doomY = lvl.start.y - 8;
   return s;
 };
+
+/** First attack delay of an ordinary attacker: staggered per foe so a group never syncs. */
+const atkDelay = (e: { i: number; rate?: number }) => Math.floor((e.rate ?? FOE_ATK.rate) / 2) + ((e.i * 23) % 40);
 
 export const cloneState = (s: SimState): SimState => ({
   ...s,
@@ -463,6 +545,7 @@ export const cloneState = (s: SimState): SimState => ({
   ambushHits: s.ambushHits.slice(),
   ev: [],
   foes: s.foes.map((f) => ({ ...f })),
+  shots: s.shots.map((q) => ({ ...q })),
 });
 
 // ---------------------------------------------------------------- helpers
@@ -553,14 +636,24 @@ const respawn = (c: Compiled, s: SimState) => {
   if (lvl.boss) s.bossNext = s.tick + 90;
   s.bound = 0;
   s.bindT = 0;
+  // back at the shrine: whole again, the air clear of spears
+  s.hp = s.maxHp;
+  s.inv = 0;
+  s.felled = false;
+  s.combo = 0;
+  s.comboT = 0;
+  s.shots = [];
   // duel bosses keep their wounds but restart their cycle; foes drop their stagger
   for (const e of c.enemies) {
     const f = s.foes[e.i];
     if (!f || f.down) continue;
     f.hit = 0;
+    f.ast = 0;
+    f.at = atkDelay(e);
     if (e.type === 'boss') {
       f.st = 0;
       f.t = e.d.walk;
+      f.combo = 0;
     }
   }
   // crumbled platforms come back on respawn so the route is always open
@@ -686,24 +779,61 @@ const hurt = (s: SimState, away: number, ev: SimEvent) => {
   s.ev.push(ev);
 };
 
-const smash = (c: Compiled, s: SimState, e: Enemy, f: Foe, dir: -1 | 1, dmg: number) => {
+/** Is Hanuman inside this duel boss's arena (the fight is on)? */
+const inArena = (s: SimState, e: Enemy) => s.dead === 0 && s.y >= e.y - 0.3 && s.y <= e.y + e.d.reach;
+
+/**
+ * Hanuman's vitality runs out: he is felled. It counts as a fall (respawn at the last shrine),
+ * and every boss he was fighting recovers half of the wounds he gave it.
+ */
+const fell = (c: Compiled, s: SimState) => {
+  for (const e of c.enemies) {
+    if (e.type !== 'boss') continue;
+    const f = s.foes[e.i];
+    if (!f || f.down || !inArena(s, e)) continue;
+    const back = Math.floor((e.maxHp - f.hp + 1) / 2);
+    f.hp += back;
+    s.bossHp += back;
+  }
+  s.felled = true;
+  s.ev.push('heroFelled');
+  die(c, s);
+};
+
+/**
+ * A blow lands on Hanuman: knock-back, `n` hit points, then 0.8 s of invulnerability.
+ * Returns false when it glanced off (already invulnerable / gone).
+ */
+const damage = (c: Compiled, s: SimState, n: number, away: number) => {
+  if (s.dead > 0 || s.done || s.inv > 0) return false;
+  hurt(s, away, 'heroHit');
+  s.hp -= n;
+  s.inv = COMBAT.invTicks;
+  if (s.hp <= 0) {
+    s.hp = 0;
+    fell(c, s);
+  }
+  return true;
+};
+
+/** A foe takes `dmg` from the gada (or the shockwave). */
+const wound = (c: Compiled, s: SimState, e: Enemy, f: Foe, dir: -1 | 1, dmg: number) => {
   const boss = e.type === 'boss';
-  f.hp -= dmg;
-  if (boss) s.bossHp = Math.max(0, s.bossHp - Math.min(dmg, f.hp + dmg));
+  const wasEnraged = boss && f.hp * 2 <= e.maxHp;
+  const dealt = Math.min(dmg, f.hp);
+  f.hp -= dealt;
+  if (boss) s.bossHp = Math.max(0, s.bossHp - dealt);
   f.hit = COMBAT.staggerTicks;
   f.dir = dir;
   f.kv = dir * COMBAT.foeKnock * (boss ? 0.5 : 1);
-  s.ev.push('smash');
-  // rebound: a short hop up and back, ready for the next blow
-  s.vy = COMBAT.bounceVy;
-  s.vx = -dir * COMBAT.bounceVx;
-  s.grounded = false;
-  s.ground = -1;
-  s.coyote = 0;
-  s.wall = 0;
-  s.facing = dir;
+  if (f.ast === 1) {
+    // a blow breaks a wind-up
+    f.ast = 0;
+    f.at = Math.floor((e.rate ?? FOE_ATK.rate) / 2);
+  }
   if (f.hp > 0) {
     s.ev.push(boss ? 'bossHit' : 'enemyHit');
+    if (boss && !wasEnraged && f.hp * 2 <= e.maxHp) s.ev.push('bossEnraged');
     return;
   }
   f.hp = 0;
@@ -718,9 +848,56 @@ const smash = (c: Compiled, s: SimState, e: Enemy, f: Foe, dir: -1 | 1, dmg: num
   s.bossActive = c.enemies.some((q) => q.type === 'boss' && !s.foes[q.i]?.down);
   const src = -10 - e.i;
   s.strikes = s.strikes.filter((k) => k.src !== src);
+  s.shots = s.shots.filter((q) => q.src !== e.i);
   if (!s.gateOpen && c.enemies.every((q) => q.type !== 'boss' || s.foes[q.i]?.down)) {
     s.gateOpen = true;
     s.ev.push('gateOpen');
+  }
+};
+
+const smash = (c: Compiled, s: SimState, e: Enemy, f: Foe, dir: -1 | 1, dmg: number) => {
+  const vital = s.maxHp > 0;
+  // full rage: this blow is a shockwave smash (double damage, and it hits everything near)
+  const shock = vital && s.rage >= COMBAT.rageMax;
+  if (shock) {
+    s.rage = 0;
+    s.ev.push('rageSmash');
+  }
+  s.ev.push('smash');
+  wound(c, s, e, f, dir, shock ? dmg * 2 : dmg);
+  // rebound: a short hop up and back, ready for the next blow
+  s.vy = COMBAT.bounceVy;
+  s.vx = -dir * COMBAT.bounceVx;
+  s.grounded = false;
+  s.ground = -1;
+  s.coyote = 0;
+  s.wall = 0;
+  s.facing = dir;
+  if (!vital) return;
+  // chained blows: x2, x3… each fills rage faster
+  s.combo = s.comboT > 0 ? s.combo + 1 : 1;
+  s.comboT = COMBAT.comboTicks;
+  if (s.combo >= 2) s.ev.push('combo');
+  if (!shock) {
+    const was = s.rage;
+    s.rage = Math.min(COMBAT.rageMax, s.rage + COMBAT.rageGain + COMBAT.comboGain * (s.combo - 1));
+    if (was < COMBAT.rageMax && s.rage >= COMBAT.rageMax) s.ev.push('rageFull');
+    return;
+  }
+  const cx = s.x;
+  const cy = s.y + PHYS.h * 0.5;
+  const R2 = COMBAT.shockR * COMBAT.shockR;
+  for (const q of c.enemies) {
+    if (q === e || !isCombatant(q)) continue;
+    const g = s.foes[q.i];
+    if (!g || g.down) continue;
+    const p = foePos(q, g, s.tick);
+    if (!p.active) continue;
+    const z = foeSize(q);
+    const dx = p.x - cx;
+    const dy = p.y + z.h * 0.5 - cy;
+    if (dx * dx + dy * dy > R2) continue;
+    wound(c, s, q, g, dx < 0 ? -1 : 1, COMBAT.shockDmg);
   }
 };
 
@@ -747,13 +924,58 @@ const clash = (c: Compiled, s: SimState, e: Enemy, f: Foe, ex: number) => {
     return;
   }
   if (boss && f.st === 3) return; // dazed: harmless while you stand beside it
+  if (s.maxHp > 0 && s.inv > 0) return; // still reeling from the last blow: it passes through him
   // the foe lands a blow (or the boss parries): Hanuman is thrown back
   f.hit = COMBAT.staggerTicks;
   f.dir = dir;
-  hurt(s, -dir, air ? 'block' : 'heroHit');
+  if (s.maxHp <= 0) {
+    hurt(s, -dir, air ? 'block' : 'heroHit');
+    return;
+  }
+  if (air) s.ev.push('block');
+  const charging = boss && f.st === 2 && moveOf(e, f) === 'charge';
+  damage(c, s, charging ? COMBAT.bossDmg : COMBAT.foeDmg, -dir);
 };
 
-/** Boss duel cycle: walk → wind-up (lane telegraph aimed at Hanuman) → strike → vulnerable. */
+/** Launch a thrown weapon from (x, y) to land on (tx, ty). Fire flies straight; the rest arc. */
+const throwAt = (s: SimState, x: number, y: number, tx: number, ty: number, kind: 0 | 1 | 2, src: number) => {
+  const dist = tx > x ? tx - x : x - tx;
+  const n = Math.min(66, 30 + Math.round(dist * 4));
+  const T = n * DT;
+  const g = kind === 2 ? 0 : COMBAT.shotG;
+  s.shots.push({ x, y, vx: (tx - x) / T, vy: (ty - y + 0.5 * g * T * T) / T, g, t: 0, life: n + 40, kind, src });
+  s.ev.push('throw');
+};
+
+const moveOf = (e: Enemy, f: Foe) => e.d.moves[f.mv] ?? 'slam';
+
+/** Wind up the boss's current move (telegraphs go up now; the blow lands when it ends). */
+const windup = (s: SimState, e: Enemy, f: Foe) => {
+  const d = e.d;
+  const rage = f.hp * 2 <= e.maxHp;
+  f.st = 1;
+  f.t = rage ? Math.round(d.windup * 0.7) : d.windup;
+  f.face = s.x < f.x ? -1 : 1;
+  const mv = moveOf(e, f);
+  if (mv === 'slam') {
+    const hw = d.lane / 2;
+    const cx = Math.max(hw, Math.min(VIEW_W - hw, s.x));
+    s.strikes.push({ x0: cx - hw, x1: cx + hw, start: s.tick, telegraph: f.t, dur: d.strike, human: false, src: -10 - e.i });
+  } else if (mv === 'sweep') {
+    // a low sweep from the boss across two lanes toward Hanuman: leap over it
+    const x0 = f.face > 0 ? Math.max(0, f.x - 0.6) : Math.max(0, f.x - 5);
+    const x1 = f.face > 0 ? Math.min(VIEW_W, f.x + 5) : Math.min(VIEW_W, f.x + 0.6);
+    s.strikes.push({ x0, x1, start: s.tick, telegraph: f.t, dur: d.strike, human: false, src: -10 - e.i, y0: e.y - 0.3, y1: e.y + 1.15 });
+  }
+  s.ev.push('bossWindup');
+};
+
+const pickMove = (s: SimState, e: Enemy, f: Foe) => {
+  const n = e.d.moves.length;
+  f.mv = n > 1 ? nextInt(s.rng, n) : 0;
+};
+
+/** Boss duel cycle: walk → wind-up (telegraph) → attack → vulnerable (enraged: a 2-attack combo first). */
 const duelStep = (s: SimState, e: Enemy, f: Foe) => {
   const d = e.d;
   const x1 = Math.max(0.9, Math.min(e.path?.[0] ?? e.x, e.path?.[1] ?? e.x));
@@ -765,7 +987,7 @@ const duelStep = (s: SimState, e: Enemy, f: Foe) => {
   }
   if (f.x < x1 - 0.6) f.x = x1 - 0.6;
   if (f.x > x2 + 0.6) f.x = x2 + 0.6;
-  const live = s.dead === 0 && s.y >= e.y - 0.3 && s.y <= e.y + d.reach;
+  const live = inArena(s, e);
   const walk = () => {
     f.x += f.face * d.speed * DT;
     if (f.x <= x1) f.face = 1;
@@ -774,6 +996,7 @@ const duelStep = (s: SimState, e: Enemy, f: Foe) => {
   if (!live) {
     f.st = 0;
     f.t = d.walk;
+    f.combo = 0;
     walk();
     return;
   }
@@ -782,26 +1005,43 @@ const duelStep = (s: SimState, e: Enemy, f: Foe) => {
     case 0:
       walk();
       if (f.t <= 0) {
-        f.st = 1;
-        f.t = d.windup;
-        f.face = s.x < f.x ? -1 : 1;
-        const hw = d.lane / 2;
-        const cx = Math.max(hw, Math.min(VIEW_W - hw, s.x));
-        s.strikes.push({ x0: cx - hw, x1: cx + hw, start: s.tick, telegraph: d.windup, dur: d.strike, human: false, src: -10 - e.i });
-        s.ev.push('bossWindup');
+        pickMove(s, e, f);
+        windup(s, e, f);
       }
       break;
     case 1:
       if (f.t <= 0) {
+        const mv = moveOf(e, f);
         f.st = 2;
-        f.t = d.strike;
+        f.t = mv === 'charge' ? COMBAT.chargeTicks : d.strike;
+        if (mv === 'throw') {
+          const kind = SHOT_KIND[d.shot];
+          const hx = f.x + f.face * 0.5;
+          throwAt(s, hx, e.y + 2, s.x, s.y + 0.45, kind, e.i);
+          // spears come in a pair: the second one leads him
+          if (kind === 0) throwAt(s, hx, e.y + 1.7, Math.max(0.4, Math.min(VIEW_W - 0.4, s.x - f.face * 1.3)), s.y + 0.45, kind, e.i);
+        }
+        if (mv === 'charge') s.ev.push('bossCharge');
         s.ev.push('bossStrike');
       }
       break;
     case 2:
+      if (moveOf(e, f) === 'charge') {
+        f.x += f.face * COMBAT.chargeSpeed * DT;
+        if (f.x < x1 - 0.6) f.x = x1 - 0.6;
+        if (f.x > x2 + 0.6) f.x = x2 + 0.6;
+      }
       if (f.t <= 0) {
+        if (f.hp * 2 <= e.maxHp && f.combo === 0) {
+          // enraged: straight into a second attack
+          f.combo = 1;
+          pickMove(s, e, f);
+          windup(s, e, f);
+          break;
+        }
+        f.combo = 0;
         f.st = 3;
-        f.t = d.vuln;
+        f.t = f.hp * 2 <= e.maxHp ? Math.round(d.vuln * 0.75) : d.vuln;
         s.ev.push('bossTired');
       }
       break;
@@ -814,6 +1054,45 @@ const duelStep = (s: SimState, e: Enemy, f: Foe) => {
   }
 };
 
+/** Ordinary rakshasas and guards: some hurl spears from range, some charge along their ledge. */
+const foeAttack = (s: SimState, e: Enemy, f: Foe) => {
+  const rate = e.rate ?? FOE_ATK.rate;
+  if (f.hit > 0) return;
+  const p = foePos(e, f, s.tick);
+  const dx = s.x - p.x;
+  const dy = s.y - e.y;
+  if (f.ast === 0) {
+    if (f.at > 0) {
+      f.at -= 1;
+      return;
+    }
+    if (s.dead > 0) return;
+    const adx = dx < 0 ? -dx : dx;
+    const ok = e.atk === 'throw' ? dy > -1.5 && dy < 5 && adx > 1.4 && adx < 7.5 : dy > -0.4 && dy < 1.6 && adx < 4;
+    if (!ok) return;
+    f.ast = 1;
+    f.t = e.atk === 'throw' ? FOE_ATK.throwWindup : FOE_ATK.chargeWindup;
+    f.face = dx < 0 ? -1 : 1;
+    s.ev.push('foeWindup');
+    return;
+  }
+  f.t -= 1;
+  if (f.t > 0) return;
+  if (f.ast === 1 && e.atk === 'throw') {
+    if (s.dead === 0) throwAt(s, p.x + f.face * 0.3, e.y + 1.1, s.x, s.y + 0.45, 0, e.i);
+    f.ast = 0;
+    f.at = rate;
+  } else if (f.ast === 1) {
+    f.ast = 2;
+    f.t = FOE_ATK.charge;
+    f.kv = f.face * FOE_ATK.chargeV;
+    s.ev.push('foeCharge');
+  } else {
+    f.ast = 0;
+    f.at = rate;
+  }
+};
+
 const foesStep = (c: Compiled, s: SimState) => {
   let bossHp = 0;
   let active = false;
@@ -822,9 +1101,10 @@ const foesStep = (c: Compiled, s: SimState) => {
     const f = s.foes[e.i];
     if (!f || f.down) continue;
     bossHp += f.hp;
-    if (s.dead === 0 && s.y >= e.y - 0.3 && s.y <= e.y + e.d.reach) active = true;
+    if (inArena(s, e)) active = true;
   }
   s.bossActive = active;
+  const gada = c.level.gada === true;
   for (const e of c.enemies) {
     const f = s.foes[e.i];
     if (!f || f.down) continue;
@@ -833,16 +1113,39 @@ const foesStep = (c: Compiled, s: SimState) => {
       duelStep(s, e, f);
       continue;
     }
+    if (gada && e.atk && (e.type === 'rakshasa' || e.type === 'guard')) foeAttack(s, e, f);
     if (f.kv !== 0 || f.kx !== 0) {
       f.kx += f.kv * DT;
       f.kv *= 0.86;
       if (f.kv < 0.05 && f.kv > -0.05) f.kv = 0;
-      if (f.hit === 0) {
+      if (f.hit === 0 && f.ast !== 2) {
         f.kx *= 0.97;
         if (f.kx < 0.01 && f.kx > -0.01) f.kx = 0;
       }
     }
   }
+};
+
+/** Thrown weapons fly; one that meets Hanuman wounds him. */
+const shotsStep = (c: Compiled, s: SimState) => {
+  if (!s.shots.length) return;
+  const hb = hitbox(s);
+  const r = COMBAT.shotR;
+  const keep: Shot[] = [];
+  for (const q of s.shots) {
+    q.t += 1;
+    q.vy -= q.g * DT;
+    q.x += q.vx * DT;
+    q.y += q.vy * DT;
+    if (q.t > q.life || q.x < -1 || q.x > VIEW_W + 1) continue;
+    if (s.dead === 0 && s.inv === 0 && overlap(hb.x0 + 0.08, hb.x1 - 0.08, hb.y0 + 0.08, hb.y1 - 0.05, q.x - r, q.x + r, q.y - r, q.y + r)) {
+      s.ev.push('shotHit');
+      damage(c, s, COMBAT.shotDmg, q.vx < 0 ? -1 : 1);
+      continue;
+    }
+    keep.push(q);
+  }
+  s.shots = keep;
 };
 
 /** Day 26: the Brahmastra's coils. */
@@ -974,6 +1277,11 @@ export const step = (c: Compiled, s: SimState, feed: Feed = NO_FEED) => {
   if (s.buffer > 0 && s.bound === 0) s.buffer -= 1;
   if (s.coyote > 0) s.coyote -= 1;
   if (s.knock > 0) s.knock -= 1;
+  if (s.inv > 0) s.inv -= 1;
+  if (s.comboT > 0) {
+    s.comboT -= 1;
+    if (s.comboT === 0) s.combo = 0;
+  }
 
   // --- forces
   const gScale = s.power === 'grow' ? 1.2 : 1;
@@ -1166,6 +1474,11 @@ export const step = (c: Compiled, s: SimState, feed: Feed = NO_FEED) => {
       s.shrine = i;
       s.checkpoint = { x: sh.x, y: sh.y };
       s.ev.push('shrine');
+      // a shrine restores him whole
+      if (s.hp < s.maxHp) {
+        s.hp = s.maxHp;
+        s.ev.push('heal');
+      }
     }
   }
   for (const seal of c.seals) {
@@ -1207,6 +1520,8 @@ export const step = (c: Compiled, s: SimState, feed: Feed = NO_FEED) => {
     }
   }
   foesStep(c, s);
+  shotsStep(c, s);
+  hb = hitbox(s);
   const gada = lvl.gada === true;
   for (const e of c.enemies) {
     if (s.dead) break;
@@ -1245,11 +1560,17 @@ export const step = (c: Compiled, s: SimState, feed: Feed = NO_FEED) => {
     for (const k of s.strikes) {
       const t0 = k.start + k.telegraph;
       if (s.tick < t0 || s.tick >= t0 + k.dur) continue;
-      if (hb.x1 - 0.1 > k.x0 && hb.x0 + 0.1 < k.x1) {
-        if (k.src >= 0) s.ambushHits.push(k.src);
-        die(c, s);
+      if (!(hb.x1 - 0.1 > k.x0 && hb.x0 + 0.1 < k.x1)) continue;
+      if (k.y1 !== undefined && (hb.y0 >= k.y1 || hb.y1 <= (k.y0 ?? -1e9))) continue;
+      if (s.maxHp > 0 && !k.human) {
+        // a boss's blow: it wounds rather than kills (and glances off while he reels)
+        if (s.inv > 0) continue;
+        damage(c, s, COMBAT.bossDmg, s.x < (k.x0 + k.x1) / 2 ? -1 : 1);
         break;
       }
+      if (k.src >= 0) s.ambushHits.push(k.src);
+      die(c, s);
+      break;
     }
   }
 

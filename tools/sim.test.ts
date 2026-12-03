@@ -12,6 +12,7 @@ import {
   step,
   blockSolid,
   COMBAT,
+  heroMaxHp,
   VIEW_W,
   type SimState,
 } from '../src/shared/sim/engine.ts';
@@ -176,7 +177,22 @@ test('day unlock math (UTC boundaries)', () => {
 // ---------------------------------------------------------------- gada combat
 
 const combatHash = (s: SimState) =>
-  [hashState(s), s.defeated, s.gateOpen, s.bossHp, s.bossActive, s.bound, s.bindT, s.foes.map((f) => [f.hp, f.down, f.hit, f.kx, f.kv, f.st, f.t, f.x, f.face].join(':')).join(';')].join('|');
+  [
+    hashState(s),
+    s.defeated,
+    s.gateOpen,
+    s.bossHp,
+    s.bossActive,
+    s.bound,
+    s.bindT,
+    s.hp,
+    s.inv,
+    s.rage,
+    s.combo,
+    s.comboT,
+    s.shots.map((q) => [q.x, q.y, q.vx, q.vy, q.t, q.kind, q.src].join(':')).join(';'),
+    s.foes.map((f) => [f.hp, f.down, f.hit, f.kx, f.kv, f.st, f.t, f.x, f.face, f.mv, f.combo, f.ast, f.at].join(':')).join(';'),
+  ].join('|');
 
 /** A tiny flat arena: Hanuman starts at x=1 on the world floor. */
 const arena = (tiles: Tile[], extra: Partial<Level> = {}): Level => ({
@@ -261,6 +277,8 @@ test('combat: a foe that walks into a grounded Hanuman knocks him back (no smash
   assert.ok(!evs.some(([, e]) => e === 'smash'));
   assert.equal(s.foes[0]?.hp, 1);
   assert.equal(s.falls, 0, 'a blow knocks back, it does not kill');
+  assert.equal(s.maxHp, 4, 'a Lanka-days arena: 4 hit points');
+  assert.ok(s.hp < s.maxHp, 'it costs a hit point');
 });
 
 test('combat: the goal stays shut until the boss falls; its defeat opens the gate', () => {
@@ -308,6 +326,7 @@ test('combat: a boss parries outside its vulnerable window', () => {
   const { s, evs } = runEvents(lvl, [[5, 1]], 40);
   assert.ok(evs.some(([, e]) => e === 'block'), JSON.stringify(evs));
   assert.equal(s.foes[0]?.hp, 3);
+  assert.equal(s.hp, s.maxHp - COMBAT.foeDmg, 'the parry stings');
 });
 
 test('combat determinism: boss days replay identically 1000 times and clone mid-fight', () => {
@@ -349,4 +368,185 @@ test('the Brahmastra binds Hanuman on Day 26, and a tap made while bound fires w
   assert.ok(bound && unbound && leap, JSON.stringify(r.evs));
   assert.ok(bound[0] < 40 && unbound[0] > 40, 'tap lands inside the bind');
   assert.equal(leap[0], unbound[0], 'the buffered tap fires the moment the coils loosen');
+});
+
+test('vitality: 3 hit points on Days 18–22, 4 from Day 23, none before the gada', () => {
+  for (const day of Object.keys(LEVELS).map(Number)) {
+    const lvl = levelOf(day);
+    const want = day < 18 ? 0 : day <= 22 ? 3 : 4;
+    assert.equal(heroMaxHp(lvl), want, `day ${day}`);
+    const s = initState(compile(lvl));
+    assert.equal(s.hp, want);
+    assert.equal(s.maxHp, want);
+  }
+});
+
+test('vitality: three blows fell Hanuman; it counts as a fall and he rises whole at the shrine', () => {
+  // a rakshasa pacing over the start keeps walking into him
+  const lvl = arena([{ k: 'enemy', x: 0.6, y: 0, type: 'rakshasa', path: [0.6, 3], period: 90, hp: 9 }], { gada: true, day: 20 });
+  const { s, evs } = runEvents(lvl, [], 900);
+  const hits = evs.filter(([, e]) => e === 'heroHit');
+  const felled = evs.find(([, e]) => e === 'heroFelled');
+  assert.ok(felled, JSON.stringify(evs.filter(([, e]) => e !== 'land')));
+  assert.ok(hits.length >= 3);
+  // invulnerability: never two blows within 0.8 s
+  for (let i = 1; i < hits.length; i++) assert.ok((hits[i]?.[0] ?? 0) - (hits[i - 1]?.[0] ?? 0) >= COMBAT.invTicks, 'i-frames between blows');
+  const respawn = evs.find(([t, e]) => e === 'respawn' && t > felled[0]);
+  assert.ok(respawn, 'he rises again');
+  assert.ok(s.falls >= 1);
+  // replay to the respawn and look at him there
+  const c = compile(lvl);
+  const st = initState(c);
+  while (st.tick <= respawn[0]) step(c, st);
+  assert.equal(st.hp, st.maxHp, 'whole again');
+  assert.equal(st.felled, false);
+});
+
+test('vitality: a felled Hanuman gives the boss back half its wounds', () => {
+  const lvl = arena([{ k: 'enemy', x: 4, y: 0, type: 'boss', path: [3, 5], hp: 8, duel: { walk: 20, windup: 30 } }], { gada: true });
+  const c = compile(lvl);
+  const s = initState(c);
+  const f = s.foes[0]!;
+  f.hp = 2; // wounded: 6 lost
+  s.bossHp = 2;
+  s.hp = 1;
+  let felledAt = -1;
+  for (let i = 0; i < 400 && felledAt < 0; i++) {
+    step(c, s);
+    if (s.ev.includes('heroFelled')) felledAt = s.tick;
+  }
+  assert.ok(felledAt > 0, 'the slam fells him');
+  assert.equal(f.hp, 5, 'regains half of the 6 lost');
+  assert.equal(s.bossHp, 5);
+  assert.equal(s.falls, 1);
+});
+
+test('vitality: a shrine restores him', () => {
+  const lvl = arena([{ k: 'shrine', x: 1, y: 0 }], { gada: true });
+  const c = compile(lvl);
+  const s = initState(c);
+  s.hp = 1;
+  let healed = false;
+  for (let i = 0; i < 10; i++) {
+    step(c, s);
+    if (s.ev.includes('heal')) healed = true;
+  }
+  assert.ok(healed);
+  assert.equal(s.hp, s.maxHp);
+});
+
+test('foes: a spear-thrower telegraphs, throws, and the spear wounds Hanuman', () => {
+  const lvl = arena([{ k: 'enemy', x: 5.5, y: 0, type: 'rakshasa', hp: 1, atk: 'throw', rate: 100 }], { gada: true });
+  const { s, evs } = runEvents(lvl, [], 300);
+  const wind = evs.find(([, e]) => e === 'foeWindup');
+  const thr = evs.find(([, e]) => e === 'throw');
+  const hit = evs.find(([, e]) => e === 'shotHit');
+  assert.ok(wind && thr && hit, JSON.stringify(evs));
+  assert.ok(thr[0] - wind[0] >= 30, 'a readable wind-up before the throw');
+  assert.ok(hit[0] > thr[0]);
+  assert.ok(s.hp < s.maxHp);
+  // a leap at the throw dodges it
+  const dodge = runEvents(lvl, [[thr[0] + 1, 1]], thr[0] + 50);
+  assert.ok(!dodge.evs.some(([t, e]) => e === 'shotHit' && t < thr[0] + 50), 'leaping clears the spear');
+});
+
+test('foes: a charger winds up and lunges along its ledge', () => {
+  const lvl = arena([{ k: 'enemy', x: 2.8, y: 0, type: 'rakshasa', hp: 1, atk: 'charge' }], { gada: true });
+  const { evs } = runEvents(lvl, [], 200);
+  const wind = evs.find(([, e]) => e === 'foeWindup');
+  const ch = evs.find(([, e]) => e === 'foeCharge');
+  assert.ok(wind && ch && ch[0] > wind[0]);
+  assert.ok(evs.some(([t, e]) => e === 'heroHit' && t >= ch[0]), 'the lunge reaches him');
+});
+
+test('rage: smashes chain into combos, fill the meter, and a full meter makes a shockwave smash', () => {
+  // combo: a blow landed while the last one's chain is still warm counts x2 and fills rage faster
+  {
+    const c0 = compile(arena([{ k: 'enemy', x: 1.9, y: 0, type: 'rakshasa', hp: 3 }], { gada: true }));
+    const s0 = initState(c0);
+    const feed0 = makeFeed({ inputs: [[5, 1]] });
+    s0.combo = 1;
+    s0.comboT = COMBAT.comboTicks;
+    s0.rage = 10;
+    let combo = false;
+    for (let i = 0; i < 60 && !combo; i++) {
+      step(c0, s0, feed0);
+      if (s0.ev.includes('combo')) combo = true;
+    }
+    assert.ok(combo, 'x2');
+    assert.equal(s0.combo, 2);
+    assert.equal(s0.rage, 10 + COMBAT.rageGain + COMBAT.comboGain);
+    // the chain cools after 2 s
+    for (let i = 0; i <= COMBAT.comboTicks; i++) step(c0, s0, feed0);
+    assert.equal(s0.combo, 0);
+  }
+  // shockwave: a full meter doubles the blow and hits every foe within reach
+  const tiles: Tile[] = [
+    { k: 'enemy', x: 1.9, y: 0, type: 'rakshasa', hp: 4 },
+    { k: 'enemy', x: 3.6, y: 0, type: 'rakshasa', hp: 4 },
+    { k: 'enemy', x: 8, y: 0, type: 'rakshasa', hp: 4 },
+  ];
+  const c = compile(arena(tiles, { gada: true }));
+  const s = initState(c);
+  s.rage = COMBAT.rageMax;
+  const feed = makeFeed({ inputs: [[5, 1]] });
+  let shock = false;
+  for (let i = 0; i < 60 && !shock; i++) {
+    step(c, s, feed);
+    if (s.ev.includes('rageSmash')) shock = true;
+  }
+  assert.ok(shock);
+  assert.equal(s.foes[0]?.hp, 2, 'double damage');
+  assert.equal(s.foes[1]?.hp, 4 - COMBAT.shockDmg, 'the shockwave reaches the neighbour');
+  assert.equal(s.foes[2]?.hp, 4, 'but not the far one');
+  assert.equal(s.rage, 0, 'the meter is spent');
+});
+
+test('bosses: every attack pattern telegraphs; enraged bosses wind up faster and combo', () => {
+  const tiles: Tile[] = [{ k: 'enemy', x: 6, y: 0, type: 'boss', path: [4.5, 7.5], hp: 10, duel: { walk: 30, windup: 40, vuln: 60, moves: ['slam', 'sweep', 'throw', 'charge'], shot: 'trident' } }];
+  const c = compile(arena(tiles, { gada: true }));
+  const s = initState(c);
+  s.inv = 1e9; // a spectator: watch the patterns without being felled
+  const seen = new Set<string>();
+  let sweep = false;
+  for (let i = 0; i < 6000; i++) {
+    step(c, s);
+    if (s.ev.includes('bossWindup')) seen.add(c.level.tiles[0]?.k === 'enemy' ? (c.enemies[0]!.d.moves[s.foes[0]!.mv] ?? '') : '');
+    if (s.strikes.some((k) => k.y1 !== undefined)) sweep = true;
+  }
+  assert.deepEqual([...seen].sort(), ['charge', 'slam', 'sweep', 'throw']);
+  assert.ok(sweep, 'the sweep is a low band');
+  // enraged (below half): wind-ups are 30% shorter and two attacks come before it tires
+  const s2 = initState(c);
+  s2.inv = 1e9;
+  s2.foes[0]!.hp = 4;
+  const ev: [number, string][] = [];
+  for (let i = 0; i < 800; i++) {
+    step(c, s2);
+    for (const e of s2.ev) ev.push([s2.tick, e]);
+  }
+  const w = ev.filter(([, e]) => e === 'bossWindup');
+  const tired = ev.find(([, e]) => e === 'bossTired');
+  assert.ok(tired && w.length >= 2 && (w[1]?.[0] ?? 1e9) < tired[0], 'a second attack before it tires');
+  const st = ev.find(([t, e]) => e === 'bossStrike' && t > (w[0]?.[0] ?? 0));
+  assert.equal((st?.[0] ?? 0) - (w[0]?.[0] ?? 0), Math.round(40 * 0.7), 'faster wind-up');
+});
+
+test('combat determinism: hp, rage and thrown weapons survive a clone mid-flight', () => {
+  for (const day of [23, 24, 25, 27, 29]) {
+    const sol = solutions.find((q) => q.day === day);
+    assert.ok(sol);
+    const lvl = levelOf(day);
+    const c = compile(lvl);
+    const feed = makeFeed({ inputs: sol.inputs });
+    const a = initState(c);
+    while (!a.done && !a.shots.length) step(c, a, feed);
+    assert.ok(!a.done && a.shots.length, `day ${day}: something is thrown`);
+    const b = cloneState(a);
+    assert.notEqual(a.shots, b.shots);
+    assert.notEqual(a.shots[0], b.shots[0]);
+    while (!a.done && a.tick < 100000) step(c, a, feed);
+    while (!b.done && b.tick < 100000) step(c, b, feed);
+    assert.equal(combatHash(a), combatHash(b), `day ${day} clone`);
+  }
 });

@@ -12,7 +12,7 @@ const t: Tile[] = [
   { k: 'enemy', x: 6.8, y: 7, type: 'rakshasa', path: [5.6, 8], period: 280, hp: 1 },
   { k: 'mote', x: 7, y: 8 },
   { k: 'plat', x: 0.4, y: 9.4, w: 4.2, type: 'branch' },
-  { k: 'enemy', x: 2.4, y: 9.4, type: 'rakshasa', path: [1.2, 3.8], period: 300, phase: 90, hp: 2 },
+  { k: 'enemy', x: 2.4, y: 9.4, type: 'rakshasa', path: [1.2, 3.8], period: 300, phase: 90, hp: 2, atk: 'throw' },
   { k: 'plat', x: 4.8, y: 11.8, w: 4, type: 'branch' },
   { k: 'shrine', x: 6.8, y: 11.8 },
 

@@ -38,6 +38,8 @@ export interface AudioApi {
   setMuted(m: boolean): void;
   isMuted(): boolean;
   setIntensity(x: number): void;
+  /** a short low-pass "ringing ears" on the whole mix (Hanuman is struck) */
+  muffle(sec: number): void;
 }
 
 export type Ctx = AudioContext | OfflineAudioContext;
@@ -268,6 +270,7 @@ interface Bus {
 
 interface Graph {
   master: GainNode;
+  duck: BiquadFilterNode;
   sfx: GainNode;
   music: GainNode;
   noise: AudioBuffer;
@@ -439,6 +442,22 @@ export class AudioEngine {
     }
   }
 
+  muffle(sec: number): void {
+    try {
+      const c = this.ctx;
+      const g = this.g;
+      if (!c || !g || !this.unlocked) return;
+      const now = c.currentTime;
+      const f = g.duck.frequency;
+      f.cancelScheduledValues(now);
+      f.setValueAtTime(650, now);
+      f.setValueAtTime(650, now + Math.max(0.02, sec * 0.35));
+      f.exponentialRampToValueAtTime(20000, now + Math.max(0.05, sec));
+    } catch {
+      /* never throw */
+    }
+  }
+
   // ------------------------------------------------------------ graph
   private build(c: Ctx): Graph {
     const master = c.createGain();
@@ -455,7 +474,13 @@ export class AudioEngine {
     limit.ratio.value = 20;
     limit.attack.value = 0.001;
     limit.release.value = 0.1;
-    master.connect(comp);
+    // the whole mix runs through a wide-open low-pass that muffle() closes for a moment
+    const duck = c.createBiquadFilter();
+    duck.type = 'lowpass';
+    duck.frequency.value = 20000;
+    duck.Q.value = 0.7;
+    master.connect(duck);
+    duck.connect(comp);
     comp.connect(limit);
     limit.connect(c.destination);
 
@@ -501,7 +526,7 @@ export class AudioEngine {
       0, 1, 0.75, 0.55, 0.4, 0.3, 0.2, 0.14, 0.1, 0.07,
     ]);
     const tanpura = c.createPeriodicWave(new Float32Array(imag.length), imag);
-    return { master, sfx, music, noise, tanpura };
+    return { master, duck, sfx, music, noise, tanpura };
   }
 
   private applyMaster(): void {

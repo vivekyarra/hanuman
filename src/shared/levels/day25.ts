@@ -101,9 +101,9 @@ const t: Tile[] = [
   // ---- 5. The grove in ruins (100-112): Ravana's warriors come; Jambumali leads them
   { k: 'bubble', y: 101.4, who: 'Hanuman', text: 'Now Lanka will know Rama.' },
   { k: 'plat', x: 4.6, y: 102.6, w: 4, type: 'branch' },
-  { k: 'enemy', x: 6.6, y: 102.6, type: 'rakshasa', path: [5.4, 7.8], period: 260, hp: 1 },
+  { k: 'enemy', x: 6.6, y: 102.6, type: 'rakshasa', path: [5.4, 7.8], period: 260, hp: 1, atk: 'charge' },
   { k: 'plat', x: 0.4, y: 105, w: 4.4, type: 'branch' },
-  { k: 'enemy', x: 2.4, y: 105, type: 'rakshasa', path: [1.2, 3.8], period: 300, hp: 3, name: 'Jambumali', look: 'jambumali' },
+  { k: 'enemy', x: 2.4, y: 105, type: 'rakshasa', path: [1.2, 3.8], period: 300, hp: 3, name: 'Jambumali', look: 'jambumali', atk: 'throw', rate: 130 },
   { k: 'plat', x: 4.6, y: 107.4, w: 4, type: 'branch' },
   { k: 'plat', x: 0.6, y: 109.8, w: 4, type: 'branch' },
 
@@ -111,7 +111,7 @@ const t: Tile[] = [
   { k: 'plat', x: 0, y: 112.2, w: 9 },
   { k: 'shrine', x: 1.2, y: 112.2 },
   { k: 'hint', x: 4.5, y: 115.6, text: 'Strike when he reels' },
-  { k: 'enemy', x: 5.6, y: 112.2, type: 'boss', path: [3.6, 7.2], hp: 6, name: 'Akshaya Kumara', look: 'akshaya', duel: { walk: 55, windup: 60, strike: 18, vuln: 150, speed: 1.4 } },
+  { k: 'enemy', x: 5.6, y: 112.2, type: 'boss', path: [3.6, 7.2], hp: 7, name: 'Akshaya Kumara', look: 'akshaya', duel: { walk: 55, windup: 60, strike: 18, vuln: 150, speed: 1.4, moves: ['slam', 'charge', 'throw'], shot: 'spear' } },
   { k: 'plat', x: 0, y: 114.6, w: 2.2 },
   { k: 'plat', x: 6.8, y: 114.6, w: 2.2 },
   { k: 'mote', x: 8, y: 115.6 },

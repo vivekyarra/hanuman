@@ -43,6 +43,10 @@ export type Tile =
       look?: FoeLook;
       /** boss duel timings (ticks) — see DUEL defaults in the engine */
       duel?: Partial<DuelDef>;
+      /** rakshasa/guard on gada days: hurls spears from range, or charges along its ledge */
+      atk?: 'throw' | 'charge';
+      /** ticks between that foe's attacks (default 150) */
+      rate?: number;
     }
   | { k: 'gap'; x: number; y: number; w: number; h: number }
   | { k: 'seal'; x: number; y: number; power: 'grow' | 'shrink'; always?: boolean }
@@ -62,7 +66,16 @@ export type EnemyType = 'bird' | 'guard' | 'boulder' | 'rakshasa' | 'boss' | 'cr
 
 export type FoeLook = 'guard' | 'rakshasa' | 'jambumali' | 'lankini' | 'akshaya' | 'kalanemi' | 'croc';
 
-/** Boss duel cycle: walk → wind-up (lane telegraph) → strike → vulnerable → walk. */
+/** A boss attack: lane slam, low sweep across two lanes (leap over it), thrown weapon, charge. */
+export type DuelMove = 'slam' | 'sweep' | 'throw' | 'charge';
+
+/** What a thrown attack looks like (the sim treats them alike; fire flies straight). */
+export type ShotKind = 'spear' | 'trident' | 'fire';
+
+/**
+ * Boss duel cycle: walk → wind-up (telegraph) → attack → vulnerable → walk. Below half hp the
+ * boss is enraged: faster wind-ups and a two-attack combo before it tires.
+ */
 export type DuelDef = {
   walk: number;
   windup: number;
@@ -74,6 +87,10 @@ export type DuelDef = {
   speed: number;
   /** the duel is live while Hanuman is within [y - 0.3, y + reach] */
   reach: number;
+  /** attack patterns, picked at random each cycle */
+  moves: DuelMove[];
+  /** the thrown weapon */
+  shot: ShotKind;
 };
 
 export type TriggerEvent = 'drainShakti' | 'flicker' | 'thunder' | 'elephant' | 'boon' | 'fillShakti';

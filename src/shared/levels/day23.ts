@@ -83,7 +83,7 @@ const t: Tile[] = [
   { k: 'shrine', x: 1.2, y: 95.8 },
   { k: 'bubble', y: 95.8, who: 'Lankini', text: 'None passes my gate!' },
   { k: 'hint', x: 4.5, y: 99.2, text: 'Smash her when she reels' },
-  { k: 'enemy', x: 5.6, y: 95.8, type: 'boss', path: [3.6, 7.2], hp: 6, name: 'Lankini', look: 'lankini', duel: { walk: 60, windup: 60, strike: 18, vuln: 150 } },
+  { k: 'enemy', x: 5.6, y: 95.8, type: 'boss', path: [3.6, 7.2], hp: 7, name: 'Lankini', look: 'lankini', duel: { walk: 60, windup: 60, strike: 18, vuln: 150, moves: ['slam', 'sweep', 'throw'], shot: 'trident' } },
   { k: 'plat', x: 0, y: 98.2, w: 2.2 },
   { k: 'mote', x: 1, y: 99.2 },
   { k: 'plat', x: 6.8, y: 98.2, w: 2.2 },

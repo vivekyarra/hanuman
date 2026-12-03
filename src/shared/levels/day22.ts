@@ -30,7 +30,7 @@ const t: Tile[] = [
   { k: 'plat', x: 0.5, y: 31, w: 4.2, type: 'cloud' },
   { k: 'mote', x: 1.4, y: 32 },
   { k: 'plat', x: 4.2, y: 33.4, w: 4.2, type: 'cloud' },
-  { k: 'enemy', x: 6.3, y: 33.4, type: 'rakshasa', path: [5.2, 7.4], period: 300, hp: 2 },
+  { k: 'enemy', x: 6.3, y: 33.4, type: 'rakshasa', path: [5.2, 7.4], period: 300, hp: 2, atk: 'charge' },
   { k: 'plat', x: 0.5, y: 35.8, w: 4.2, type: 'cloud' },
   { k: 'mote', x: 1.4, y: 36.8 },
   { k: 'plat', x: 4.2, y: 38.2, w: 4.2, type: 'dissolve' },

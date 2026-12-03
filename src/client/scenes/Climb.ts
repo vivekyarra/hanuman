@@ -104,6 +104,8 @@ export class ClimbScene extends Phaser.Scene {
   private hitstop = 0;
   private shake = 0;
   private lastTap = -1e9;
+  /** felled: real seconds Hanuman stays on screen collapsing before he dissolves */
+  private felledHold = 0;
   private leaps = 0;
   private finishT = -1;
   private bubbles: { y: number; who: string; text: string; done: boolean }[] = [];
@@ -133,6 +135,7 @@ export class ClimbScene extends Phaser.Scene {
     this.paused = false;
     this.hitstop = 0;
     this.shake = 0;
+    this.felledHold = 0;
     this.leaps = 0;
     this.finishT = -1;
     this.landed = new Set();
@@ -166,9 +169,21 @@ export class ClimbScene extends Phaser.Scene {
           },
           sfx: (n, pan) => this.play(n, pan),
           flash: (color, a, dur) => this.hud.flashScreen(color, a, dur),
+          muffle: (sec) => {
+            try {
+              audio.muffle(sec);
+            } catch {
+              /* audio is optional */
+            }
+          },
           hero: {
             playSmash: (dir) => this.hero.playSmash(dir),
             playHurt: () => this.hero.playHurt(),
+            playStagger: () => this.hero.playStagger(),
+            // TODO(hero): HeroView has no felled collapse yet; when render/hero.ts gains
+            // playFelled(), call it here. Until then he staggers and the scene holds him
+            // on screen (felledHold) before he dissolves into motes.
+            playFelled: () => this.hero.playStagger(),
             playBound: (on) => {
               if (on) this.hero.playStagger();
             },
@@ -410,10 +425,16 @@ export class ClimbScene extends Phaser.Scene {
         case 'fall':
           this.play('fall');
           this.hitstop = 0.12;
+          if (ev.includes('heroFelled')) {
+            // felled: he crumples where he stood (slow-motion, colour drains), then dissolves
+            this.felledHold = 0.8;
+            break;
+          }
           this.hero.dissolve();
           this.hud.showGather(true);
           break;
         case 'respawn':
+          this.felledHold = 0;
           this.play('respawn');
           this.hero.reform(s.x, s.y);
           this.hud.showGather(false);
@@ -682,6 +703,15 @@ export class ClimbScene extends Phaser.Scene {
     this.bd.update(this.st.cy, this.st.L.ppu * this.st.zoomMul, prog, dt, this.st.cy / lvl.height);
     this.lv.update(dt, s, tickF, x, y);
     this.combat?.update(dt, s, tickF, x, y);
+    if (this.felledHold > 0) {
+      this.felledHold -= dt;
+      if (this.felledHold <= 0) {
+        this.hero.dissolve();
+        this.hud.showGather(true);
+      }
+    }
+    // after a blow: 0.8 s of invulnerability, shown as a flicker
+    const flicker = s.inv > 0 && s.dead === 0 && !ses.opts.reducedMotion && Math.floor(s.inv / 4) % 2 === 1;
     this.hero.update(dt, {
       x,
       y,
@@ -691,7 +721,7 @@ export class ClimbScene extends Phaser.Scene {
       wall: s.wall,
       vy: s.vy,
       power: s.power,
-      hidden: s.dead > 0,
+      hidden: (s.dead > 0 && this.felledHold <= 0) || flicker,
       prog: lvl.dir === 'down' ? 0 : Math.min(1, y / Math.max(1, ses.c.goal.y)),
       done: s.done,
     });
