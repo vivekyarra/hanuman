@@ -104,6 +104,8 @@ export class ClimbScene extends Phaser.Scene {
   private prev: Prev = { x: 0, y: 0, camY: 0, scale: 1 };
   private paused = false;
   private hitstop = 0;
+  /** smash camera punch (a quick push-in, decaying) */
+  private punch = 0;
   private shake = 0;
   private lastTap = -1e9;
   private leaps = 0;
@@ -187,6 +189,14 @@ export class ClimbScene extends Phaser.Scene {
       : null;
     this.hero = new HeroView(this, this.st.world, this.st.U, heroFormFor(lvl), ses.opts.goldenTail, this.parts, lvl);
     this.hero.reducedMotion = rm;
+    this.punch = 0;
+    // the smash lands: a short camera punch and a held frame (visual only; none with reduced motion)
+    this.hero.onImpact = () => {
+      if (rm) return;
+      this.punch = 1;
+      this.hitstop = Math.max(this.hitstop, 0.05);
+      this.shake = Math.max(this.shake, 3);
+    };
     this.parts.toTop(this.st.world);
     this.combat?.raiseFx();
     if (lvl.dark) {
@@ -689,8 +699,9 @@ export class ClimbScene extends Phaser.Scene {
     if (this.finishT < 0) {
       // lift the frame slightly so Hanuman's feet never kiss the bottom edge
       this.st.cy = camY + VIEW_H / 2 - 0.8;
-      this.st.zoomMul = 1;
+      this.st.zoomMul = 1 + 0.045 * this.punch;
     }
+    this.punch = this.punch > 0.01 ? this.punch * Math.pow(0.0004, dt) : 0;
     this.updateFinish(dt);
     // shake (decays fast; none with reduced motion)
     if (this.shake > 0.2 && !ses.opts.reducedMotion) {
