@@ -52,59 +52,79 @@ type LankaOpts = { night?: boolean; burning?: boolean; scale?: number; tone?: 'g
 export const lanka = (d: Defs, seed: number, baseY: number, o: LankaOpts = {}) => {
   const r = rng(seed);
   const s = o.scale ?? 1;
-  const gold = d.lgrad([
-    [0, '#F2C85A'],
-    [1, '#B8862A'],
-  ]);
-  const wall = o.night ? '#7A5A2E' : '#E3B45A';
-  const wallPat = d.dots(wall, o.night ? '#5A3E1E' : '#C8922E', 7, 1, 0.8);
+  const night = !!o.night;
+  const dark = o.tone === 'dark';
+  const gold = d.lgrad([[0, '#FFE69A'], [0.35, '#E8B444'], [0.75, '#A8741E'], [1, '#5A3A10']], 0, 0, 1, 0.3);
+  // stone walls lit from the left, darker toward the street
+  const [w0, w1, w2] = night ? (dark ? ['#1E1410', '#4A3424', '#2A1C14'] : ['#2E2016', '#7A5A36', '#3E2C1C']) : ['#8A6232', '#E8C07A', '#A8783E'];
+  const wall = d.lgrad([[0, w1], [0.55, w2], [1, w0]], 0, 0, 1, 0);
+  const shadeUp = d.vgrad([[0, '#000000', 0], [1, '#000000', night ? 0.45 : 0.25]], baseY - 140 * s, baseY);
   let out = '';
+  let lit = '';
   let x = -20;
+  let minTop = baseY;
   while (x < 420) {
     const w = (34 + r() * 30) * s;
     const h = (50 + r() * 90) * s;
     const top = baseY - h;
-    out += `<path d="M${n(x)} ${n(baseY)}V${n(top)}H${n(x + w)}V${n(baseY)}Z" fill="${wallPat}" ${ink(2.2)}/>`;
-    out += `<path d="M${n(x - 3)} ${n(top)}H${n(x + w + 3)}V${n(top + 6 * s)}H${n(x - 3)}Z" fill="${C.verm}" ${ink(1.8)}/>`;
-    // arched windows
+    minTop = Math.min(minTop, top - w);
+    out += `<path d="M${n(x)} ${n(baseY)}V${n(top)}H${n(x + w)}V${n(baseY)}Z" fill="${wall}" stroke="#140C08" stroke-width="${n(0.8 * s + 0.3)}" stroke-opacity="0.6"/>`;
+    // storey ledges and a carved cornice
+    for (let ly = top + 26 * s; ly < baseY - 6 * s; ly += 26 * s) out += `<path d="M${n(x)} ${n(ly - 2 * s)}H${n(x + w)}" stroke="${night ? '#1A100A' : '#7A5426'}" stroke-width="${n(1.2 * s)}" opacity="0.6"/><path d="M${n(x)} ${n(ly - 3.2 * s)}H${n(x + w * 0.55)}" stroke="${night ? '#9A7A4A' : '#FFE6B0'}" stroke-width="${n(0.6 * s)}" opacity="0.5"/>`;
+    out += `<path d="M${n(x - 3 * s)} ${n(top)}H${n(x + w + 3 * s)}V${n(top + 6 * s)}H${n(x - 3 * s)}Z" fill="${d.lgrad([[0, '#E8503A'], [1, '#6A140E']], 0, 0, 0, 1)}"/>`;
+    out += `<path d="M${n(x)} ${n(top)}V${n(baseY)}" stroke="${night ? '#C8A060' : '#FFF0C8'}" stroke-width="${n(1.2 * s)}" opacity="0.35"/>`;
+    // arched windows, warm-lit from within at night
     const cols = Math.max(1, Math.floor(w / (12 * s)));
     for (let row = 0; row < Math.floor(h / (26 * s)); row++) {
       for (let c = 0; c < cols; c++) {
         const wx = x + (w / cols) * (c + 0.5);
-        const wy = top + 16 * s + row * 26 * s;
-        const lit = o.night && r() < 0.55;
-        out += `<path d="M${n(wx - 3.5 * s)} ${n(wy + 10 * s)}V${n(wy + 3 * s)}Q${n(wx)} ${n(wy - 3 * s)} ${n(wx + 3.5 * s)} ${n(wy + 3 * s)}V${n(wy + 10 * s)}Z" fill="${lit ? '#FFC45A' : o.night ? '#1A1426' : C.indigo}" ${ink(1.2)}${lit ? ` ${anim('hl-breathe', 2 + r() * 3, r() * 3)}` : ''}/>`;
+        const wy = top + 14 * s + row * 26 * s;
+        const on = night && r() < 0.6;
+        const win = `M${n(wx - 3.2 * s)} ${n(wy + 10 * s)}V${n(wy + 3 * s)}Q${n(wx)} ${n(wy - 3 * s)} ${n(wx + 3.2 * s)} ${n(wy + 3 * s)}V${n(wy + 10 * s)}Z`;
+        if (on) {
+          out += `<path d="${win}" fill="${d.vgrad([[0, '#FFE6A0'], [1, '#E8841E']], wy - 3 * s, wy + 10 * s)}" ${anim('hl-breathe', 2 + r() * 3, r() * 3)}/>`;
+          lit += `<path d="${win}" fill="#FFB040"/>`;
+        } else out += `<path d="${win}" fill="${night ? '#120C14' : '#3A4A6A'}"/><path d="M${n(wx - 3.2 * s)} ${n(wy + 3 * s)}Q${n(wx)} ${n(wy - 3 * s)} ${n(wx + 3.2 * s)} ${n(wy + 3 * s)}" fill="none" stroke="${night ? '#7A5A36' : '#FFF0C8'}" stroke-width="${n(0.6 * s)}" opacity="0.6"/>`;
       }
     }
-    // domes
+    out += `<path d="M${n(x)} ${n(baseY)}V${n(top + 6 * s)}H${n(x + w)}V${n(baseY)}Z" fill="${shadeUp}"/>`;
+    // golden domes
     const dc = w > 50 * s ? 3 : 1;
-    if (dc === 3) {
-      out += dome(x + w * 0.2, top, w * 0.26, gold) + dome(x + w * 0.8, top, w * 0.26, gold) + dome(x + w / 2, top, w * 0.48, gold);
-    } else out += dome(x + w / 2, top, w * 0.7, gold);
+    if (dc === 3) out += dome(x + w * 0.2, top, w * 0.26, gold) + dome(x + w * 0.8, top, w * 0.26, gold) + dome(x + w / 2, top, w * 0.48, gold);
+    else out += dome(x + w / 2, top, w * 0.7, gold);
     if (r() < 0.5) out += flag(x + w / 2, top - w * 0.9, s, C.verm);
     if (o.burning && r() < 0.75) out += flame(d, x + w * (0.3 + r() * 0.4), top + 4, (0.9 + r() * 0.8) * s, { seed: Math.round(x) });
     x += w + (4 + r() * 10) * s;
   }
-  // crenellated outer wall
+  // the light spilling from lit windows
+  if (lit) out += `<g opacity="0.75" filter="${d.blur(3 * s + 1)}">${lit}</g>`;
+  // the outer wall: dressed stone, crenellated, a vermilion string course
   let cren = `M-30 ${n(baseY)}`;
   for (let cx = -30; cx < 440; cx += 14) cren += `V${n(baseY - 10)}H${n(cx + 7)}V${n(baseY - 4)}H${n(cx + 14)}`;
   cren += `V${n(baseY + 900)}H-30Z`;
-  out += `<path d="${cren}" fill="${o.night ? '#5A3E22' : '#C8922E'}" ${ink(2.2)}/>`;
-  out += `<path d="M-30 ${n(baseY + 8)}H440" stroke="${C.verm}" stroke-width="4"/>`;
-  out += beads([[-30, baseY + 16], [440, baseY + 16]], 12, 1.6, C.gold);
+  out += `<path d="${cren}" fill="${d.vgrad([[0, night ? '#6A4A2A' : '#D8A85A'], [0.04, night ? '#3E2A18' : '#A8783E'], [0.2, night ? '#24180E' : '#7A5426']], baseY - 10, baseY + 200)}" stroke="#140C08" stroke-width="0.8" stroke-opacity="0.6"/>`;
+  out += `<path d="M-30 ${n(baseY + 8)}H440" stroke="#9A2A1A" stroke-width="3"/>`;
+  out += beads([[-30, baseY + 15], [440, baseY + 15]], 12, 1.4, night ? '#C8962E' : C.gold);
+  // atmospheric perspective: a smaller (farther) city sinks into blue haze
+  const far = Math.max(0, Math.min(0.6, (1.05 - s) * 1.1));
+  if (far > 0.02) {
+    const hz = night ? (dark ? '#3A1E2A' : '#2A3A6A') : '#B8C8E0';
+    out += `<rect x="-40" y="${n(minTop - 10)}" width="480" height="${n(baseY - minTop + 40)}" fill="${d.vgrad([[0, hz, far * 0.6], [1, hz, far]], minTop - 10, baseY + 30)}"/>`;
+  }
   return out;
 };
 
 /** the great gate of Lanka (torana) — (x, y) = ground centre */
 export const gate = (d: Defs, x: number, y: number, s: number, open = false) =>
   `<g transform="translate(${n(x)} ${n(y)}) scale(${n(s)})">` +
-  `<path d="M-90 0V-120H-60V-150H60V-120H90V0Z" fill="${d.dots('#D9A93B', '#A8741E', 8, 1.2)}" ${ink(3)}/>` +
+  `<path d="M-90 0V-120H-60V-150H60V-120H90V0Z" fill="${d.lgrad([[0, '#6A4A1E'], [0.3, '#D9A93B'], [0.55, '#F0CC70'], [0.8, '#B8862A'], [1, '#4A3010']], 0, 0, 1, 0)}" ${ink(2)}/>` +
+  `<path d="M-90 -20H90M-90 -60H90M-90 -100H90M-60 -138H60" stroke="#4A3010" stroke-width="1.2" opacity="0.5"/><path d="M-90 0V-120H-60V-150H60V-120H90V0Z" fill="${d.vgrad([[0, '#000000', 0], [1, '#000000', 0.45]], -150, 0)}"/>` +
   `<path d="M-50 0V-80Q-50 -126 0 -132Q50 -126 50 -80V0Z" fill="${open ? '#FFD27A' : '#3A1E12'}" ${ink(3)}/>` +
   (open ? glow(d, 0, -60, 90, '#FFE0A0', 0.6) : `<path d="M0 -132V0" ${ink(2)}/>${beads([[-36, -90], [-36, -10]], 12, 2.4, C.gold)}${beads([[36, -90], [36, -10]], 12, 2.4, C.gold)}`) +
   `<path d="M-96 -120H96" ${ink(6)}/><path d="M-96 -120H96" stroke="${C.verm}" stroke-width="3"/>` +
   `<path d="M-60 -150Q0 -196 60 -150Z" fill="${C.gold}" ${ink(2.6)}/>` +
   `<circle cy="-162" r="10" fill="${C.verm}" ${ink(2)}/><circle cy="-162" r="4" fill="${C.turm}"/>` +
-  `<path d="M-90 -40H-50M50 -40H90M-90 -80H-56M56 -80H90" stroke="${C.ink}" stroke-width="1.6" opacity="0.6"/>` +
+  `<path d="M-90 -40H-50M50 -40H90M-90 -80H-56M56 -80H90" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="1.03" opacity="0.6"/>` +
   flag(-75, -150, 1.4, C.verm) +
   flag(75, -150, 1.4, C.verm) +
   `</g>`;
@@ -123,7 +143,7 @@ export const fort = (d: Defs, seed: number, baseY: number, h: number) => {
     m += `M-30 ${n(y)}H440`;
     for (let x = -30 + (((y / 12) | 0) % 2) * 14; x < 440; x += 28) m += `M${n(x)} ${n(y)}v-12`;
   }
-  out += `<path d="${m}" stroke="${C.ink}" stroke-width="1.2" opacity="0.45"/>`;
+  out += `<path d="${m}" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="0.81" opacity="0.45"/>`;
   // towers
   for (const tx of [40, 200, 360]) {
     const th = h + 40 + r() * 20;

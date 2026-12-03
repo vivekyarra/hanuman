@@ -1,6 +1,6 @@
 // Painted-art core: palette, seeded randomness, path helpers and a <defs>
-// collector. Everything in ui/story/art draws Pattachitra-style folk
-// painting as plain SVG strings (no image files, no fetches).
+// collector. Everything in ui/story/art is painted as plain SVG strings (no
+// image files, no fetches): soft gradients, blurred form shadows, rim light.
 import './anim.css';
 
 /** Palette (spec §9.1) plus a few mixed tones a painter would grind. */
@@ -91,9 +91,10 @@ export const blob = (r: RNG, cx: number, cy: number, rx: number, ry: number, cou
   return smooth(pts, true);
 };
 
-/** ink stroke attributes */
+/** contour stroke attributes: a fine, slightly translucent painter's line
+ *  (the art is rendered as digital painting, not heavy folk-art outlines) */
 export const ink = (w = 3, color: string = C.ink) =>
-  `stroke="${color}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"`;
+  `stroke="${color}" stroke-width="${n(w * 0.55 + 0.15)}" stroke-opacity="0.72" stroke-linejoin="round" stroke-linecap="round"`;
 
 export const g = (inner: string, attrs = '') => (inner ? `<g${attrs ? ' ' + attrs : ''}>${inner}</g>` : '');
 

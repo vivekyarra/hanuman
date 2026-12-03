@@ -2,7 +2,8 @@
 import { altar, hut, lamp } from './arch';
 import { airavata, seal, vajra } from './beasts';
 import { anim, C, glow, n, rng } from './core';
-import { noble, vanara } from './figures';
+import { haze, impact, speedLines } from './atmos';
+import { noble, POSES, vanara, type Pose } from './figures';
 import { cliff, grass, ground, hills, lotus, mountains, tree } from './land';
 import { birds, bolt, cloud, lightRays, mist, motes, sky, sun, windCurl, stars } from './sky';
 import { upperClouds, upperStars, type Kit, type SceneFn } from './stage';
@@ -25,7 +26,7 @@ const cloudBank = (k: Kit, y: number, fill: string = C.cream, shade = '#E4CFA4',
 
 // ---- Day 1 ----------------------------------------------------------------
 const d1wake: SceneFn = (k) => ({
-  sky: sky(k.d, 'dawn', k.top, k.bot, 200) + upperStars(k) + stars(k.seed, 18, 0, 0, 400, 90) + sun(k.d, 292, 168, 30, { halo: 1.4 }),
+  sky: sky(k.d, 'dawn', k.top, k.bot, 200) + upperStars(k) + stars(k.seed, 18, 0, 0, 400, 90) + upperClouds(k, '#C88A8A', '#6A3A5A', '#3A1A2A') + sun(k.d, 292, 168, 30, { halo: 1.4 }),
   far: dawnPeaks(k) + mist(200, 192, 520, 26, '#F2B24A', 0.35, 30),
   mid:
     mountains(k.d, 4, 214, [{ x: 330, h: 40, w: 220 }], { fill: '#3A2440', stripe: '#6A3A5A', w: 2 }) +
@@ -33,13 +34,14 @@ const d1wake: SceneFn = (k) => ({
     tree(k.d, 3, 46, 142, 0.72, 'mango'),
   near: vanara(k.d, 'child', { x: 128, y: 138, s: 1.2, pose: 'raise' }) + grass(4, 70, 160, 140, C.deepLeaf, 8),
   fx: birds(5, 5, 250, 120, 60) + glow(k.d, 292, 168, 120, '#FFB040', 0.25),
+  focus: [30, 70, 250, 214],
 });
 
 const d1see: SceneFn = (k) => ({
   sky: sky(k.d, 'sunrise', k.top, k.bot, 210) + upperClouds(k, '#FCE2C0', '#F0B070') + lightRays(k.d, 262, 92, 330, 14, 0, Math.PI * 2, '#FFE38A', 0.22) + sun(k.d, 262, 92, 54, { mango: true }),
   far: cloud(k.d, rng(2), 300, 196, 140, 40, { fill: '#FCE2C0', shade: '#F0B070', drift: 22 }) + cloud(k.d, rng(3), 150, 210, 120, 34, { fill: '#FCE2C0', shade: '#F0B070', drift: 26 }),
   mid: cliff(k.d, 9, [[-30, 196], [40, 186], [110, 188], [150, 202], [168, 250]], k.bot + 20, { fill: '#7A5A4A', lump: '#94705A' }),
-  near: vanara(k.d, 'child', { x: 96, y: 189, s: 1.45, pose: 'gaze' }),
+  near: vanara(k.d, 'child', { x: 96, y: 189, s: 1.45, pose: 'gaze', face: 'wonder' }),
   fx: motes(k.d, 4, 10, 160, 40, 360, 200),
 });
 
@@ -55,17 +57,25 @@ const d1leap: SceneFn = (k) => ({
   fx: motes(k.d, 8, 12, 150, 40, 380, 220),
 });
 
+/** Day 1 post0: the bite — a close-up lunge, cheeks puffed, jaws wide; Surya alarmed */
+const lunge: Pose = { torso: 64, head: -34, fa: [-30, -60], ba: [-60, -90], fl: [-60, -96], bl: [-84, -120], tail: [-150, -30], root: 'hip' };
 const d1reach: SceneFn = (k) => ({
-  sky: sky(k.d, 'heaven', k.top, k.bot, 240) + upperStars(k) + lightRays(k.d, 290, 64, 400, 18, 0, Math.PI * 2, '#FFE9A0', 0.3) + sun(k.d, 290, 64, 76, { mango: true }),
-  far: cloudBank(k, 228, '#F8E0A6', '#E9B65C'),
-  near: vanara(k.d, 'child', { x: 168, y: 168, s: 1.45, pose: 'soar', rot: 28, glow: '#FFE38A' }),
-  fx: motes(k.d, 9, 16, 120, 20, 400, 230) + glow(k.d, 230, 110, 160, '#FFF2C0', 0.28),
+  sky: sky(k.d, 'heaven', k.top, k.bot, 240) + upperStars(k) + `<g filter="${k.d.blur(3)}">${lightRays(k.d, 312, 30, 560, 40, 0, Math.PI * 2, '#FFF4D0', 0.16)}</g>` + glow(k.d, 312, 30, 380, '#FFF6DC', 0.55),
+  far: cloudBank(k, 238, '#F8E0A6', '#E9B65C') + haze(k.d, 230, 60, '#FFE9B0', 0.7),
+  mid: glow(k.d, 312, 30, 210, '#FFF2C0', 0.7) + sun(k.d, 312, 26, 70, { mango: true, alarm: true }),
+  near:
+    speedLines(13, 120, 190, -1, 0.75, 110, 90, 12, '#FFF6D8') +
+    glow(k.d, 200, 110, 90, '#FFF2C0', 0.45) +
+    vanara(k.d, 'child', { x: 128, y: 178, s: 3.1, pose: lunge, rot: -22, face: 'bite', rim: '#FFF2B0' }),
+  fx: motes(k.d, 9, 16, 60, 20, 400, 230),
+  focus: [50, -50, 390, 210],
 });
 
 const d1tremble: SceneFn = (k) => ({
   sky:
     sky(k.d, 'dusk', k.top, k.bot, 240) +
     upperStars(k) +
+    upperClouds(k, '#3A4E78', '#25365E', '#0E1A33') +
     sun(k.d, 316, 82, 40) +
     `<g opacity="0.32">${airavata(k.d, 110, 120, 0.9, { vajraUp: false })}</g>`,
   far:
@@ -73,8 +83,9 @@ const d1tremble: SceneFn = (k) => ({
     cloud(k.d, rng(22), 40, 168, 190, 56, { fill: '#3A4E78', shade: '#25365E', line: '#0E1A33', drift: 18 }) +
     bolt(k.d, 70, 20, 130, 150, 3, 3, 4),
   mid: cloudBank(k, 236, '#C9A0A0', '#8C5A6A', '#2B1A2A'),
-  near: vanara(k.d, 'child', { x: 262, y: 118, s: 0.95, pose: 'soar', rot: 30 }),
+  near: vanara(k.d, 'child', { x: 262, y: 118, s: 0.95, pose: 'reach', rot: 10, face: 'bite' }),
   fx: birds(8, 6, 220, 60, 80, '#2B1A2A'),
+  focus: [60, 20, 390, 200],
 });
 
 // ---- Day 2 ----------------------------------------------------------------
@@ -107,7 +118,7 @@ const d2raise: SceneFn = (k) => ({
   sky: sky(k.d, 'storm', k.top, k.bot, 240) + upperClouds(k, '#3A4E78', '#1F2E50', C.night) + sun(k.d, 336, 58, 30, { tone: 'red' }),
   far: stormClouds(k, 130),
   mid: airavata(k.d, 120, 214, 0.95, { vajraUp: false }) + vajra(k.d, 132, 60, 1.5, 24),
-  near: stormClouds(k, 246) + vanara(k.d, 'child', { x: 300, y: 104, s: 0.85, pose: 'soar', rot: 30 }),
+  near: stormClouds(k, 246) + vanara(k.d, 'child', { x: 300, y: 104, s: 0.85, pose: 'reach', rot: 20, face: 'bite' }),
   fx: rain(k, 0.25),
 });
 
@@ -115,16 +126,20 @@ const d2climb: SceneFn = (k) => ({
   sky: sky(k.d, 'storm', k.top, k.bot, 240) + upperClouds(k, '#3A4E78', '#1F2E50', C.night) + sun(k.d, 300, 30, 40, { tone: 'red' }) + bolt(k.d, 40, -10, 80, 110, 4, 2.6, 6),
   far: stormClouds(k, 120),
   mid: stormClouds(k, 200),
-  near: vanara(k.d, 'child', { x: 196, y: 132, s: 1.35, pose: 'leap', rot: -18, glow: '#FFD36A' }) + stormClouds(k, 256),
+  near: vanara(k.d, 'child', { x: 196, y: 132, s: 1.35, pose: 'leap', rot: -18, glow: '#FFD36A', face: 'joy' }) + stormClouds(k, 256),
   fx: rain(k, 0.3),
 });
 
 const d2strike: SceneFn = (k) => ({
   sky: sky(k.d, 'storm', k.top, k.bot, 240) + upperClouds(k, '#3A4E78', '#1F2E50', C.night) + sun(k.d, 330, 50, 30, { tone: 'red' }),
   far: stormClouds(k, 160),
-  mid: glow(k.d, 250, 110, 140, '#FFF6D0', 0.55, anim('hl-pulse', 0.9)) + bolt(k.d, 40, -60, 244, 104, 12, 7),
-  near: vanara(k.d, 'child', { x: 262, y: 112, s: 1.1, pose: 'fall', rot: -40 }) + stormClouds(k, 250),
-  fx: `<rect x="-40" y="${n(k.top - 40)}" width="480" height="${n(k.bot - k.top + 80)}" fill="#FFF6D0" ${anim('hl-flash', 3)}/>`,
+  mid: glow(k.d, 230, 110, 170, '#FFF6D0', 0.6, anim('hl-pulse', 0.9)) + bolt(k.d, 30, -120, 232, 88, 12, 8),
+  near:
+    vanara(k.d, 'child', { x: 250, y: 150, s: 2.0, pose: 'struck', face: 'hurt', jaw: 'bruise', rim: '#E8F2FF' }) +
+    impact(k.d, 232, 88, 13, '#FFF6D0') +
+    speedLines(22, 250, 140, 1, 1.4, 60, 90, 10, '#E8F2FF') +
+    stormClouds(k, 262),
+  fx: `<rect x="-40" y="${n(k.top - 40)}" width="480" height="${n(k.bot - k.top + 80)}" fill="#FFF6D0" opacity="0" ${anim('hl-flash', 3)}/>`,
 });
 
 const d2fall: SceneFn = (k) => ({
@@ -133,14 +148,14 @@ const d2fall: SceneFn = (k) => ({
   mid: cloud(k.d, rng(2), 20, 90, 120, 34, { fill: '#D8C3A0', shade: '#9C8C8A', drift: 12 }) + cloud(k.d, rng(3), 260, 150, 130, 34, { fill: '#D8C3A0', shade: '#9C8C8A', drift: 14 }),
   near:
     `<path d="M220 10L206 80M240 4L228 74M200 20L190 70" stroke="${C.cream}" stroke-width="2" stroke-linecap="round" opacity="0.6"/>` +
-    vanara(k.d, 'child', { x: 198, y: 120, s: 1.3, pose: 'fall', rot: 10 }),
+    vanara(k.d, 'child', { x: 198, y: 120, s: 1.5, pose: 'fall', rot: 10, face: 'closed', jaw: 'bruise' }),
   fx: '',
 });
 
 // ---- Day 3 ----------------------------------------------------------------
 const caveArch = (k: Kit) =>
   `<path d="M-40 ${n(k.top - 40)}H440V${n(k.bot + 40)}H-40Z M40 250 C30 120 110 40 200 36 C300 40 372 120 360 250Z" fill="${k.d.vgrad([[0, '#3A2A2A'], [1, '#1A1214']], k.top, 240)}" fill-rule="evenodd"/>` +
-  `<path d="M40 250 C30 120 110 40 200 36 C300 40 372 120 360 250" fill="none" stroke="${C.ink}" stroke-width="4"/>` +
+  `<path d="M40 250 C30 120 110 40 200 36 C300 40 372 120 360 250" fill="none" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="2.35"/>` +
   `<path d="M52 250 C44 130 118 54 200 50 C290 54 358 130 348 250" fill="none" stroke="#8A6A4A" stroke-width="2.4" opacity="0.6"/>`;
 
 const d3grieve: SceneFn = (k) => ({
@@ -149,13 +164,14 @@ const d3grieve: SceneFn = (k) => ({
   mid: ground(200, '#4A3A34', 3) + caveArch(k),
   near:
     noble(k.d, 'vayu', { x: 206, y: 226, s: 1.32, pose: 'cradle' }) +
-    vanara(k.d, 'child', { x: 214, y: 168, s: 0.95, pose: 'lie', rot: -14 }) +
+    vanara(k.d, 'child', { x: 214, y: 166, s: 0.9, pose: 'lie', rot: -14, face: 'closed', jaw: 'bruise' }) +
     lamp(k.d, 110, 232, 1.2),
   fx: glow(k.d, 214, 168, 50, '#FFE38A', 0.3),
+  focus: [90, 96, 320, 236],
 });
 
 const d3still: SceneFn = (k) => {
-  const limp = (x: number) => `<path d="M${x} 210V120" stroke="${C.ink}" stroke-width="3"/><path d="M${x} 122q4 18 0 40q-6 -4 -10 2q2 -22 10 -42z" fill="${C.verm}" stroke="${C.ink}" stroke-width="1.8"/>`;
+  const limp = (x: number) => `<path d="M${x} 210V120" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="1.8"/><path d="M${x} 122q4 18 0 40q-6 -4 -10 2q2 -22 10 -42z" fill="${C.verm}" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="1.14"/>`;
   return {
     sky: sky(k.d, 'still', k.top, k.bot, 210) + upperClouds(k, '#B8A8A0', '#8C7C7A') + sun(k.d, 300, 70, 24, { tone: 'pale', face: false, halo: 0.5 }),
     far: hills(k.d, 8, 196, 30, '#8A8060', { w: 2 }),
@@ -180,27 +196,45 @@ const d3gods: SceneFn = (k) => ({
     noble(k.d, 'sage', { x: 120, y: 70, s: 0.55, pose: 'meditate' }) +
     noble(k.d, 'god', { x: 280, y: 70, s: 0.55, pose: 'meditate', facing: -1 }),
   mid: cloudBank(k, 250, '#F8E0A6', '#E9B65C'),
-  near: noble(k.d, 'vayu', { x: 200, y: 236, s: 1.0, pose: 'cradle' }) + vanara(k.d, 'child', { x: 206, y: 194, s: 0.72, pose: 'lie', rot: -14 }),
+  near: noble(k.d, 'vayu', { x: 200, y: 236, s: 1.0, pose: 'cradle' }) + vanara(k.d, 'child', { x: 204, y: 186, s: 0.7, pose: 'lie', rot: -14, face: 'closed', jaw: 'bruise' }),
   fx: glow(k.d, 206, 190, 60, '#FFF2C0', 0.6, anim('hl-pulse', 3)) + motes(k.d, 3, 10, 120, 80, 280, 220),
+  focus: [60, 40, 340, 240],
 });
 
+const treasurePot = (k: Kit, x: number, y: number, s: number) =>
+  `<g transform="translate(${x} ${y}) scale(${s})">` +
+  glow(k.d, 0, -14, 30, '#FFE38A', 0.7) +
+  `<path d="M-14 0Q-20 -14 -10 -22H10Q20 -14 14 0Z" fill="${C.gold}" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="1.25"/><path d="M-11 -22h22v-4h-22z" fill="${C.verm}" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="1.03"/>` +
+  `<circle cx="-5" cy="-30" r="4" fill="${C.gold}" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="0.81"/><circle cx="4" cy="-31" r="3.4" fill="#E8F0FF" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="0.81"/><circle cx="0" cy="-36" r="3" fill="${C.verm}" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="0.81"/></g>`;
+
 const d3boons: SceneFn = (k) => ({
-  sky: sky(k.d, 'heaven', k.top, k.bot, 240) + upperStars(k) + lightRays(k.d, 200, 130, 340, 16, 0, Math.PI * 2, '#FFF2C0', 0.25),
-  far: cloudBank(k, 250, '#F8E0A6', '#E9B65C'),
-  mid: seal(k.d, 110, 86, 26, 'sun') + seal(k.d, 290, 86, 26, 'lotus') + seal(k.d, 70, 170, 16, 'wind') + seal(k.d, 330, 170, 16, 'water') + seal(k.d, 200, 40, 16, 'fire'),
-  near: vanara(k.d, 'child', { x: 200, y: 196, s: 1.35, pose: 'raise', glow: '#FFE38A' }),
-  fx: motes(k.d, 5, 14, 80, 40, 320, 220),
+  sky: sky(k.d, 'heaven', k.top, k.bot, 240) + upperStars(k) + lightRays(k.d, 190, 120, 380, 20, 0, Math.PI * 2, '#FFF2C0', 0.3),
+  far: seal(k.d, 80, 60, 18, 'sun') + seal(k.d, 330, 50, 18, 'lotus') + seal(k.d, 200, 18, 14, 'fire') + cloudBank(k, 250, '#F8E0A6', '#E9B65C') + haze(k.d, 240, 50, '#FFF0C8', 0.6),
+  mid:
+    noble(k.d, 'indra', { x: 330, y: 196, s: 0.78, pose: 'bless', facing: -1 }) +
+    `<path d="M310 110Q270 120 250 140" fill="none" stroke="#FFF2C0" stroke-width="3" stroke-dasharray="2 7" stroke-linecap="round"/>`,
+  near:
+    // Kubera, lord of treasure, looms large in front, bestowing the mace
+    glow(k.d, 120, 120, 110, '#FFE9A0', 0.55) +
+    noble(k.d, 'kubera', { x: 118, y: 250, s: 1.85, pose: { ...POSES.archer, fa: [78, 96], ba: [-20, 10] }, rim: '#FFF2C0' }) +
+    treasurePot(k, 52, 248, 1.6) +
+    `<path d="M180 140Q214 128 236 150" fill="none" stroke="#FFF2C0" stroke-width="3.4" stroke-dasharray="2 7" stroke-linecap="round"/>` +
+    vanara(k.d, 'child', { x: 236, y: 236, s: 1.5, pose: { ...POSES.raise, fa: [120, 160] }, face: 'joy', jaw: 'marked', glow: '#FFE38A', mace: true, maceAngle: 30 }) +
+    glow(k.d, 300, 120, 40, '#FFF6D0', 0.8, anim('hl-pulse', 2)),
+  fx: motes(k.d, 5, 18, 60, 40, 340, 220),
+  focus: [20, 60, 320, 250],
 });
 
 const d3vast: SceneFn = (k) => ({
-  sky: sky(k.d, 'heaven', k.top, k.bot, 240) + upperStars(k),
+  sky: sky(k.d, 'heaven', k.top, k.bot, 240) + upperStars(k) + upperClouds(k, '#F8E0A6', '#E9B65C'),
   far: mountains(k.d, 51, 226, [{ x: 70, h: 120, w: 200 }, { x: 340, h: 70, w: 160 }], { fill: '#4A5A8A', stripe: '#7A8AB8', snow: C.cream }),
   mid:
-    `<g opacity="0.88">${vanara(k.d, 'child', { x: 118, y: 232, s: 2.45, pose: 'raise', glow: '#FFE38A' })}</g>` +
+    `<g opacity="0.88">${vanara(k.d, 'child', { x: 118, y: 232, s: 2.1, pose: 'raise', glow: '#FFE38A', jaw: 'marked' })}</g>` +
     seal(k.d, 230, 70, 18, 'sun') +
     seal(k.d, 300, 120, 14, 'lotus'),
-  near: ground(226, '#3E5A3A', 9) + lotus(310, 222, 1.6, '#E7837A') + vanara(k.d, 'child', { x: 312, y: 206, s: 0.26, pose: 'stand' }) + glow(k.d, 312, 200, 20, '#FFF2C0', 0.8),
+  near: ground(226, '#3E5A3A', 9) + lotus(310, 222, 1.6, '#E7837A') + vanara(k.d, 'child', { x: 312, y: 206, s: 0.24, pose: 'stand', jaw: 'marked' }) + glow(k.d, 312, 200, 20, '#FFF2C0', 0.8),
   fx: motes(k.d, 6, 10, 200, 40, 400, 220),
+  focus: [20, 40, 300, 236],
 });
 
 // ---- Day 4 ----------------------------------------------------------------
@@ -211,7 +245,7 @@ const d4play: SceneFn = (k) => ({
   sky: sky(k.d, 'forest', k.top, k.bot, 220) + upperClouds(k) + sun(k.d, 330, 44, 20, { face: false, halo: 0.8 }),
   far: hills(k.d, 41, 176, 26, '#5E8F3E', { w: 2 }) + hut(k.d, 300, 196, 0.9) + `<path d="M300 120q-8 -20 4 -36q-10 -16 2 -30" fill="none" stroke="${C.cream}" stroke-width="3" opacity="0.5" stroke-linecap="round"/>`,
   mid: ashramGround(k) + tree(k.d, 42, 70, 210, 1.05, 'mango') + tree(k.d, 43, 200, 212, 0.95, 'mango'),
-  near: vanara(k.d, 'child', { x: 140, y: 78, s: 1.15, pose: 'leap', rot: -4 }) + `<path d="M64 120q-4 14 4 30M98 104q-2 12 6 28" fill="none" stroke="${C.cream}" stroke-width="1.6" stroke-dasharray="3 4"/>`,
+  near: vanara(k.d, 'child', { jaw: 'marked', x: 140, y: 78, s: 1.15, pose: 'leap', rot: -4 }) + `<path d="M64 120q-4 14 4 30M98 104q-2 12 6 28" fill="none" stroke="${C.cream}" stroke-width="1.6" stroke-dasharray="3 4"/>`,
   fx: motes(k.d, 4, 6, 40, 60, 260, 200, '#FFE38A'),
 });
 
@@ -221,8 +255,8 @@ const fallingFruit = (_k: Kit, x: number, y: number) => {
   for (let i = 0; i < 6; i++) {
     const fx = x + (r() - 0.5) * 80;
     const fy = y + r() * 70;
-    out += `<path d="M${n(fx)} ${n(fy)}q5 1 4 7q-1 4 -5 2q-3 -3 1 -9z" fill="${C.turm}" stroke="${C.ink}" stroke-width="1.3" ${anim('hl-bob', 0.8 + r(), r())}/>`;
-    out += `<path d="M${n(fx + 20)} ${n(fy - 6)}q6 -4 10 2q-6 3 -10 -2z" fill="${C.leaf}" stroke="${C.ink}" stroke-width="1" transform="rotate(${n(r() * 90)} ${n(fx + 20)} ${n(fy - 6)})"/>`;
+    out += `<path d="M${n(fx)} ${n(fy)}q5 1 4 7q-1 4 -5 2q-3 -3 1 -9z" fill="${C.turm}" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="0.87" ${anim('hl-bob', 0.8 + r(), r())}/>`;
+    out += `<path d="M${n(fx + 20)} ${n(fy - 6)}q6 -4 10 2q-6 3 -10 -2z" fill="${C.leaf}" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="0.7" transform="rotate(${n(r() * 90)} ${n(fx + 20)} ${n(fy - 6)})"/>`;
   }
   return out;
 };
@@ -232,10 +266,10 @@ const d4shake: SceneFn = (k) => ({
   far: hills(k.d, 44, 180, 24, '#5E8F3E', { w: 2 }) + tree(k.d, 45, 340, 186, 0.6, 'kadamba'),
   mid: ashramGround(k) + `<g transform="rotate(-2 170 210)">${tree(k.d, 46, 170, 212, 1.45, 'mango', { sway: false })}</g>`,
   near:
-    vanara(k.d, 'child', { x: 190, y: 92, s: 1.0, pose: 'climb' }) +
+    vanara(k.d, 'child', { jaw: 'marked', x: 190, y: 92, s: 1.0, pose: 'climb' }) +
     fallingFruit(k, 170, 120) +
     noble(k.d, 'sage', { x: 300, y: 222, s: 0.9, pose: 'meditate', facing: -1 }) +
-    `<path d="M300 140q6 -6 12 0M318 132q6 -6 12 0" fill="none" stroke="${C.ink}" stroke-width="1.6"/>`,
+    `<path d="M300 140q6 -6 12 0M318 132q6 -6 12 0" fill="none" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="1.03"/>`,
   fx: '',
 });
 
@@ -244,8 +278,8 @@ const d4tumble: SceneFn = (k) => ({
   far: hills(k.d, 47, 186, 22, '#5E8F3E', { w: 2 }) + hut(k.d, 70, 200, 0.75),
   mid: ashramGround(k) + tree(k.d, 48, 330, 212, 1.1, 'ashoka') + tree(k.d, 49, 30, 212, 0.9, 'mango'),
   near:
-    vanara(k.d, 'child', { x: 200, y: 130, s: 1.2, pose: 'fall', rot: 160 }) +
-    `<g transform="translate(150 206) rotate(-30)"><path d="M-10 0q0 -16 10 -18q10 2 10 18q-10 6 -20 0z" fill="#A0522D" stroke="${C.ink}" stroke-width="2"/><path d="M0 -18v-6" stroke="${C.ink}" stroke-width="2"/></g>` +
+    vanara(k.d, 'child', { jaw: 'marked', x: 200, y: 130, s: 1.2, pose: 'fall', rot: 160 }) +
+    `<g transform="translate(150 206) rotate(-30)"><path d="M-10 0q0 -16 10 -18q10 2 10 18q-10 6 -20 0z" fill="#A0522D" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="1.25"/><path d="M0 -18v-6" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="1.25"/></g>` +
     `<path d="M164 196q16 -2 30 6q12 6 26 2" fill="none" stroke="#6FA3D0" stroke-width="3" stroke-linecap="round"/>` +
     fallingFruit(k, 230, 70),
   fx: '',
@@ -259,7 +293,7 @@ const d4curse: SceneFn = (k) => ({
     noble(k.d, 'sage', { x: 74, y: 230, s: 1.15, pose: 'raise' }) +
     noble(k.d, 'sage', { x: 122, y: 234, s: 1.0, pose: 'raise' }) +
     `<path d="M90 80Q190 70 278 160" fill="none" stroke="#FFF2C0" stroke-width="3" stroke-dasharray="2 8" opacity="0.8" stroke-linecap="round"/>` +
-    vanara(k.d, 'child', { x: 290, y: 228, s: 1.05, pose: 'sit', facing: -1 }),
+    vanara(k.d, 'child', { jaw: 'marked', x: 290, y: 228, s: 1.05, pose: 'sit', facing: -1 }),
   fx: glow(k.d, 280, 200, 30, '#FFB040', 0.5, anim('hl-breathe', 1.5)),
 });
 
@@ -268,10 +302,10 @@ const d4forget: SceneFn = (k) => {
   let flies = '';
   for (let i = 0; i < 12; i++) flies += `<g ${anim('hl-twinkle', 1.5 + r() * 2, r() * 3)}>${glow(k.d, 60 + r() * 280, 120 + r() * 100, 6, '#E8FF9A', 0.9)}</g>`;
   return {
-    sky: sky(k.d, 'night', k.top, k.bot, 240) + upperStars(k) + stars(k.seed, 40, 0, 0, 400, 170) + `<path d="M120 40a24 24 0 1 0 22 30a19 19 0 1 1 -22 -30z" fill="${C.cream}" stroke="${C.ink}" stroke-width="2"/>`,
+    sky: sky(k.d, 'night', k.top, k.bot, 240) + upperStars(k) + stars(k.seed, 40, 0, 0, 400, 170) + `<path d="M120 40a24 24 0 1 0 22 30a19 19 0 1 1 -22 -30z" fill="${C.cream}" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="1.25"/>`,
     far: hills(k.d, 61, 186, 28, '#1F3A3A', { w: 2 }),
     mid: ground(212, '#1E3326', 16) + tree(k.d, 62, 220, 214, 1.3, 'banyan', { dark: true, sway: false }),
-    near: vanara(k.d, 'child', { x: 238, y: 214, s: 1.0, pose: 'lie', facing: -1, rot: 0 }) + glow(k.d, 236, 202, 14, '#FFB040', 0.6, anim('hl-breathe', 3)),
+    near: vanara(k.d, 'child', { jaw: 'marked', x: 238, y: 214, s: 1.0, pose: 'lie', facing: -1, rot: 0 }) + glow(k.d, 236, 202, 14, '#FFB040', 0.6, anim('hl-breathe', 3)),
     fx: flies,
   };
 };
@@ -282,14 +316,14 @@ export const ACT1: Record<string, SceneFn> = {
   '1pre2': d1leap,
   '1post0': d1reach,
   '1post1': d1tremble,
-  '2pre0': d2ride,
-  '2pre1': d2raise,
-  '2pre2': d2climb,
+  '2pre0': d2climb,
+  '2pre1': d2ride,
+  '2pre2': d2raise,
   '2post0': d2strike,
   '2post1': d2fall,
   '3pre0': d3grieve,
-  '3pre1': d3still,
-  '3pre2': d3gods,
+  '3pre1': d3gods,
+  '3pre2': d3still,
   '3post0': d3boons,
   '3post1': d3vast,
   '4pre0': d4play,

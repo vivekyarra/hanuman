@@ -54,6 +54,6 @@ export const frame = (_d: Defs, w: number, h: number, o: { size?: number; color?
 /** CSS data-URI of a horizontal lotus border strip (for HTML chrome) */
 export const borderStripUri = (h = 14, color: string = C.verm, petal: string = C.turm) => {
   const w = h * 2;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="${color}"/>${band(0, w, h / 2, h, petal)}<path d="M0 0.75H${w}M0 ${h - 0.75}H${w}" stroke="${C.ink}" stroke-width="1.5"/></svg>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="${color}"/>${band(0, w, h / 2, h, petal)}<path d="M0 0.75H${w}M0 ${h - 0.75}H${w}" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="0.98"/></svg>`;
   return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 };

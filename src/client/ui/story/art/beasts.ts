@@ -24,61 +24,50 @@ export const vajra = (d: Defs, x: number, y: number, s: number, rot = 0, glowOn 
   );
 };
 
-/** Airavata, the white elephant of Indra; (x, y) = ground under its feet */
+/** Airavata, the white elephant of Indra; (x, y) = ground under its feet.
+ *  Painted: pale hide lit from above, folds and wrinkles, a velvet caparison */
 export const airavata = (d: Defs, x: number, y: number, s: number, o: { rider?: boolean; facing?: 1 | -1; vajraUp?: boolean } = {}) => {
-  const hide = d.lgrad([
-    [0, '#FBF5E8'],
-    [1, '#D8CCB6'],
-  ]);
-  const shade = '#C9BCA4';
+  const hide = d.rgrad([[0, '#FFFDF6'], [0.45, '#EDE4D2'], [0.85, '#B8AA92'], [1, '#8A7C66']], 0.4, 0.25, 0.8);
+  const hideBack = d.lgrad([[0, '#C8BCA6'], [1, '#8A7C66']], 0, 0, 0, 1);
+  const edge = `stroke="#5A4E3E" stroke-width="1.1" stroke-opacity="0.7"`;
+  const wr = (dd: string, op = 0.55) => `<path d="${dd}" fill="none" stroke="#7A6C58" stroke-width="0.9" stroke-linecap="round" opacity="${op}"/>`;
+  const legShade = d.lgrad([[0, '#FFFBF0'], [0.4, '#DCD2BE'], [1, '#9A8C76']], 0, 0, 1, 0);
   let e = '';
-  // back legs
-  e += `<path d="M-48 -34L-50 -2Q-42 2 -34 -2L-34 -34Z" fill="${shade}" ${ink(2.4)}/><path d="M8 -34L8 -2Q16 2 24 -2L24 -34Z" fill="${shade}" ${ink(2.4)}/>`;
+  // back legs, in shadow
+  e += `<path d="M-48 -34L-50 -2Q-42 2 -34 -2L-34 -34Z" fill="${hideBack}" ${edge}/><path d="M8 -34L8 -2Q16 2 24 -2L24 -34Z" fill="${hideBack}" ${edge}/>`;
   // tail
-  e += `<path d="M-58 -58q-10 12 -6 30" fill="none" ${ink(2.4)}/><path d="M-66 -30l2 8l4 -7z" fill="${C.ink}"/>`;
+  e += `<path d="M-58 -58q-10 12 -6 30" fill="none" stroke="#8A7C66" stroke-width="2.2" stroke-linecap="round"/><path d="M-66 -30l2 8l4 -7z" fill="#3A2E22"/>`;
   // body
-  e += `<path d="${smooth(
-    [
-      [-58, -36],
-      [-62, -62],
-      [-40, -86],
-      [0, -90],
-      [34, -84],
-      [50, -66],
-      [44, -36],
-      [0, -30],
-    ],
-    true,
-  )}" fill="${hide}" ${ink(2.8)}/>`;
-  // caparison (jhool) — vermilion with gold flowers, scalloped edge and tassels
-  e += `<path d="M-46 -82Q-6 -96 34 -84L38 -48Q30 -42 22 -48Q14 -40 6 -48Q-2 -40 -10 -48Q-18 -40 -26 -48Q-34 -40 -42 -48Q-48 -44 -50 -50Z" fill="${d.flowers(C.verm, C.gold, C.cream, 11)}" ${ink(2.4)}/>`;
-  e += `<path d="M-48 -54Q-6 -60 37 -54" fill="none" stroke="${C.gold}" stroke-width="3.4"/><path d="M-48 -54Q-6 -60 37 -54" fill="none" stroke="${C.ink}" stroke-width="0.8" stroke-dasharray="2 2"/>`;
-  e += beads([[-42, -45], [-26, -45], [-10, -45], [6, -45], [22, -45]], 16, 2.2, C.gold);
-  // front legs
-  e += `<path d="M-30 -36L-30 -2Q-22 3 -14 -2L-14 -36Z" fill="${hide}" ${ink(2.4)}/><path d="M26 -40L28 -2Q36 3 44 -2L42 -44Z" fill="${hide}" ${ink(2.4)}/>`;
-  e += `<path d="M-28 -4q3 -3 6 0M-22 -4q3 -3 6 0M30 -4q3 -3 6 0M36 -4q3 -3 6 0" fill="none" ${ink(1.2)}/>`;
-  e += `<path d="M-30 -14h16M28 -14h16" stroke="${C.gold}" stroke-width="3"/>`;
-  // head + ear + trunk + tusks
-  e += `<path d="${smooth(
-    [
-      [36, -80],
-      [56, -94],
-      [76, -86],
-      [82, -64],
-      [76, -46],
-      [58, -40],
-      [42, -48],
-    ],
-    true,
-  )}" fill="${hide}" ${ink(2.8)}/>`;
-  e += thick('M76 -52C88 -36 90 -14 84 2C82 8 74 8 76 0', 10, '#EFE6D4');
-  e += `<path d="M80 -40q4 1 6 -1M84 -28q4 0 5 -2M86 -16q3 0 5 -2" fill="none" ${ink(1.2)}/>`;
-  e += `<path d="M66 -46q16 4 26 -10q-10 16 -26 16z" fill="${C.cream}" ${ink(2)}/><path d="M60 -44q12 8 22 2q-10 10 -22 4z" fill="${C.cream}" ${ink(1.8)}/>`;
-  e += `<path d="M44 -82Q24 -84 26 -62Q28 -44 46 -48Q40 -64 44 -82Z" fill="#EBDCC4" ${ink(2.4)}/><path d="M40 -76Q30 -74 32 -62Q34 -54 42 -54" fill="none" stroke="#E2A08C" stroke-width="3"/>`;
+  const bodyPath = smooth([[-58, -36], [-62, -62], [-40, -86], [0, -90], [34, -84], [50, -66], [44, -36], [0, -30]], true);
+  e += `<path d="${bodyPath}" fill="${hide}" ${edge}/>`;
+  e += `<ellipse cx="-4" cy="-38" rx="50" ry="10" fill="#6A5C48" opacity="0.45" filter="${d.blur(4)}"/>`;
+  e += wr('M-54 -50q4 8 2 14M-44 -40q8 4 16 2M38 -44q4 -4 4 -12');
+  // caparison: crimson velvet with a gold embroidered border and tassels
+  const velvet = d.lgrad([[0, '#E8463A'], [0.45, '#A8161E'], [1, '#5A0A10']], 0, 0, 0.3, 1);
+  e += `<path d="M-46 -82Q-6 -96 34 -84L38 -48Q30 -42 22 -48Q14 -40 6 -48Q-2 -40 -10 -48Q-18 -40 -26 -48Q-34 -40 -42 -48Q-48 -44 -50 -50Z" fill="${velvet}" stroke="#3A0A0A" stroke-width="1" stroke-opacity="0.7"/>`;
+  e += `<path d="M-30 -80Q-10 -64 -16 -52M6 -86Q14 -70 4 -52M24 -84Q32 -70 28 -54" fill="none" stroke="#3A060A" stroke-width="2" opacity="0.45" filter="${d.blur(1)}"/>`;
+  e += `<path d="M-48 -54Q-6 -60 37 -54" fill="none" stroke="${d.lgrad([[0, '#FFE69A'], [0.5, '#C8922E'], [1, '#7A5018']], 0, 0, 1, 0)}" stroke-width="3.4"/><path d="M-48 -54Q-6 -60 37 -54" fill="none" stroke="#FFF4C8" stroke-width="0.6" stroke-dasharray="1.5 2.5" opacity="0.8"/>`;
+  e += `<path d="M-20 -78q4 -6 8 0q-4 6 -8 0zM10 -80q4 -6 8 0q-4 6 -8 0z" fill="#E8B444" opacity="0.8"/>`;
+  e += beads([[-42, -45], [-26, -45], [-10, -45], [6, -45], [22, -45]], 16, 2, '#E8B444');
+  // front legs: columns with knee folds
+  e += `<path d="M-30 -36L-30 -2Q-22 3 -14 -2L-14 -36Z" fill="${legShade}" ${edge}/><path d="M26 -40L28 -2Q36 3 44 -2L42 -44Z" fill="${legShade}" ${edge}/>`;
+  e += wr('M-29 -22q7 2 14 0M-29 -18q7 2 14 0M27 -22q8 2 16 0M27 -18q8 2 16 0');
+  e += `<path d="M-28 -4q3 -2 6 0M-22 -4q3 -2 6 0M30 -4q3 -2 6 0M36 -4q3 -2 6 0" fill="none" stroke="#7A6C58" stroke-width="0.9"/>`;
+  e += `<path d="M-30 -12h16M28 -12h16" stroke="#C8922E" stroke-width="2.4"/>`;
+  // head, ear, trunk, tusks
+  e += `<path d="${smooth([[36, -80], [56, -94], [76, -86], [82, -64], [76, -46], [58, -40], [42, -48]], true)}" fill="${hide}" ${edge}/>`;
+  const trunk = 'M76 -52C88 -36 90 -14 84 2C82 8 74 8 76 0';
+  e += `<path d="${trunk}" fill="none" stroke="#6A5C48" stroke-width="11.4" stroke-linecap="round" opacity="0.7"/><path d="${trunk}" fill="none" stroke="${legShade}" stroke-width="10" stroke-linecap="round"/>`;
+  e += wr('M78 -44q5 1 8 -1M81 -36q5 1 7 -1M84 -28q4 0 6 -2M86 -20q3 0 5 -2M86 -12q3 0 5 -2M85 -4q3 0 4 -2', 0.7);
+  const tusk = d.lgrad([[0, '#FFFFFF'], [1, '#D8CCB0']], 0, 0, 0, 1);
+  e += `<path d="M66 -46q16 4 26 -10q-10 16 -26 16z" fill="${tusk}" stroke="#7A6C58" stroke-width="0.8"/><path d="M60 -44q12 8 22 2q-10 10 -22 4z" fill="${tusk}" stroke="#7A6C58" stroke-width="0.8"/>`;
+  e += `<path d="M44 -82Q24 -84 26 -62Q28 -44 46 -48Q40 -64 44 -82Z" fill="${d.rgrad([[0, '#F4ECDC'], [0.7, '#D8CCB4'], [1, '#A89A82']], 0.6, 0.4, 0.7)}" ${edge}/><path d="M40 -76Q30 -74 32 -62Q34 -54 42 -54" fill="none" stroke="#E2A08C" stroke-width="2.4" opacity="0.6"/>`;
+  e += wr('M30 -70q4 2 6 8M33 -58q4 0 6 -4');
   // forehead jewel plate
-  e += `<path d="M58 -92Q70 -90 76 -78L68 -70Q62 -80 54 -82Z" fill="${C.gold}" ${ink(1.8)}/><circle cx="66" cy="-80" r="2.6" fill="${C.verm}"/>`;
-  e += `<path d="M64 -66q5 -4 10 0q-5 3 -10 0z" fill="${C.cream}" ${ink(1.3)}/><circle cx="70" cy="-66" r="1.4" fill="${C.ink}"/>`;
-  e += `<path d="M62 -70q6 -5 12 -2" fill="none" ${ink(1.2)}/>`;
+  e += `<path d="M58 -92Q70 -90 76 -78L68 -70Q62 -80 54 -82Z" fill="${d.lgrad([[0, '#FFE69A'], [0.5, '#D8A040'], [1, '#7A5018']], 0, 0, 1, 1)}" stroke="#5A3A10" stroke-width="0.8"/><circle cx="66" cy="-80" r="2.4" fill="#C81E1E"/>`;
+  // eye: small, wise, in a fold of skin
+  e += `<path d="M63 -66q5 -4 10 0q-5 3 -10 0z" fill="#3A2A1E"/><circle cx="69" cy="-66.4" r="0.6" fill="#FFFFFF"/>`;
+  e += wr('M61 -70q6 -5 13 -2M62 -62q5 2 10 0', 0.7);
   let rider = '';
   if (o.rider !== false) {
     rider += `<path d="M-30 -88Q-10 -98 14 -90L12 -84Q-10 -90 -28 -82Z" fill="${C.gold}" ${ink(2)}/>`; // howdah seat
@@ -130,7 +119,7 @@ export const surasa = (d: Defs, x: number, y: number, s: number) => {
   const scale = d.scales('#3E7D3A', '#24502A', 9, 1.2);
   const body = 'M-80 40C-60 -10 -10 0 -10 -40C-10 -80 30 -90 30 -130';
   let v = '';
-  v += `<path d="${body}" fill="none" stroke="${C.ink}" stroke-width="40" stroke-linecap="round"/><path d="${body}" fill="none" stroke="${scale}" stroke-width="34" stroke-linecap="round"/>`;
+  v += `<path d="${body}" fill="none" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="22.15" stroke-linecap="round"/><path d="${body}" fill="none" stroke="${scale}" stroke-width="34" stroke-linecap="round"/>`;
   v += `<path d="${body}" fill="none" stroke="${C.turm}" stroke-width="10" stroke-dasharray="4 6" opacity="0.85" transform="translate(6 0)"/>`;
   // hood
   v += `<path d="M30 -128C-30 -140 -40 -210 30 -232C100 -210 90 -140 30 -128Z" fill="${d.scales('#4E8E46', '#24502A', 10, 1.3)}" ${ink(3)}/>`;
