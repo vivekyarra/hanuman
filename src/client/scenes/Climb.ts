@@ -8,6 +8,7 @@ import { Backdrop } from '../render/backdrop';
 import { Chrome } from '../render/chrome';
 import { CombatView, duelStrikeOnly } from '../render/combat';
 import { Particles } from '../render/fx';
+import { queueWorld, type HeroLighting } from '../render/photo';
 import { HeroView, SunMango } from '../render/hero';
 import type { HeroForm } from '../render/heroArt';
 import { Hud, type MenuAction } from '../render/hud';
@@ -92,6 +93,7 @@ export class ClimbScene extends Phaser.Scene {
   session!: ClimbSession;
   private st!: Stage;
   private bd!: Backdrop;
+  private lit: HeroLighting | null = null;
   private lv!: LevelView;
   private hero!: HeroView;
   private hud!: Hud;
@@ -126,6 +128,12 @@ export class ClimbScene extends Phaser.Scene {
     this.session = data.session;
   }
 
+  /** Only the current day's cinematic world (plus the shared platform textures) is fetched. */
+  preload() {
+    const lvl = this.session?.c.level;
+    if (lvl) queueWorld(this, lvl.theme, lvl.day);
+  }
+
   create() {
     const ses = this.session;
     ses.scene = this;
@@ -144,6 +152,7 @@ export class ClimbScene extends Phaser.Scene {
     this.foe = null;
     this.combat = null;
     this.cleanups = [];
+    this.lit = null;
     this.time0 = 0;
     this.st = new Stage(this);
     this.bd = new Backdrop(this, this.st.bg, lvl.theme, this.st.L, { day: lvl.day, reducedMotion: rm });
@@ -701,7 +710,13 @@ export class ClimbScene extends Phaser.Scene {
     const duel = ses.c.enemies.some((e) => e.type === 'boss' && !s.foes[e.i]?.down && Math.abs(e.y - s.y) < 10);
     const doom = s.doomY > -1e8 ? Math.max(0, Math.min(1, 1 - (s.y - s.doomY - 2) / 8)) : 0;
     this.bd.setSituation(Math.max(inBoss || duel ? 0.8 : 0, doom, ses.invader ? 0.7 : 0, s.strikes.length ? 0.45 : 0), s.power === 'shrink');
-    this.bd.update(this.st.cy, this.st.L.ppu * this.st.zoomMul, prog, dt, this.st.cy / lvl.height);
+    this.bd.update(this.st.cy, this.st.L.ppu * this.st.zoomMul, prog, dt, this.st.cy / lvl.height, this.st.cx);
+    // light the hero like the world's photo plate (only when it changes; no-op until HeroView has setLighting)
+    const lit = this.bd.lighting;
+    if (lit && lit !== this.lit) {
+      this.lit = lit;
+      (this.hero as HeroView & { setLighting?: (l: HeroLighting) => void }).setLighting?.(lit);
+    }
     this.lv.update(dt, s, tickF, x, y);
     this.combat?.update(dt, s, tickF, x, y);
     // the gada leaves his back when a foe is in reach (visual only)
