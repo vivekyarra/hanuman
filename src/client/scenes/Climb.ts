@@ -712,9 +712,12 @@ export class ClimbScene extends Phaser.Scene {
     }
     // after a blow: 0.8 s of invulnerability, shown as a flicker
     const flicker = s.inv > 0 && s.dead === 0 && !ses.opts.reducedMotion && Math.floor(s.inv / 4) % 2 === 1;
+    // walking out of a won arena: a trotting bob (the sim keeps him on the floor)
+    // TODO(hero): a real walk cycle (hero.playWalk) and a victory pose for the beat before it
+    const bob = this.combat?.walkBob() ?? 0;
     this.hero.update(dt, {
       x,
-      y,
+      y: y + bob,
       scale: lerp(p.scale, s.scale),
       facing: s.facing,
       grounded: s.grounded,

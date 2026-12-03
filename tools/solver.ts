@@ -6,7 +6,8 @@ import type { InputEvent, Level } from '../src/shared/types';
 
 type Node = { s: SimState; inputs: InputEvent[]; waits: number; score: number };
 
-const decision = (s: SimState) => !s.dead && !s.done && (s.grounded || s.wall !== 0);
+// walking out of a won arena is automatic: no decisions until he reaches the right edge
+const decision = (s: SimState) => !s.dead && !s.done && s.exit < 0 && (s.grounded || s.wall !== 0);
 
 export type SolveOpts = { maxExpand?: number; waitTicks?: number[]; allowFalls?: boolean; seedInputs?: InputEvent[] };
 
@@ -48,11 +49,11 @@ export const solve = (level: Level, opts: SolveOpts = {}) => {
   };
   // combat: every blow landed on a boss is worth 4 wu of height (the gate above stays shut until it falls);
   // each hit point Hanuman loses costs 2.5 wu, a full rage meter is worth a little
-  const bossDmg = (s: SimState) => c.enemies.reduce((a, e) => a + (e.type === 'boss' ? e.maxHp - (s.foes[e.i]?.hp ?? 0) : 0), 0);
+  const bossDmg = (s: SimState) => c.enemies.reduce((a, e) => a + (e.type === 'boss' || e.ar >= 0 ? e.maxHp - (s.foes[e.i]?.hp ?? 0) : 0), 0);
   const scoreOf = (s: SimState) => (down ? -s.y : s.y) * 10 - s.tick * 0.02 + s.moteCount * 0.5 + bossDmg(s) * 40 - (s.maxHp - s.hp) * 25 + s.rage * 0.05;
   const seen = new Set<string>();
   const keyOf = (s: SimState) =>
-    `${Math.round(s.x * 6)},${Math.round(s.y * 6)},${s.wall},${s.power},${Math.floor(s.tick / 30)},${s.ground},${s.bound > 0 ? 1 : 0},${s.foes.map((f) => f.hp).join('.')},${s.hp},${Math.floor(s.rage / 25)}`;
+    `${Math.round(s.x * 6)},${Math.round(s.y * 6)},${s.wall},${s.power},${Math.floor(s.tick / 30)},${s.ground},${s.bound > 0 ? 1 : 0},${s.foes.map((f, i) => (c.enemies[i]!.ar >= 0 && !f.down ? `${f.hp}@${Math.round(f.x)}` : f.hp)).join('.')},${s.hp},${Math.floor(s.rage / 25)}`;
 
   // advance until next decision point (or failure)
   const advance = (s: SimState, inputs: InputEvent[]): boolean => {

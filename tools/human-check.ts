@@ -14,7 +14,8 @@ const SLACK = Number(process.env.SLACK ?? 6);
 const MAX_EXPAND = Number(process.env.MAX_EXPAND ?? 60000);
 
 type Node = { s: SimState; inputs: InputEvent[]; waits: number; score: number };
-const decision = (s: SimState) => !s.dead && !s.done && (s.grounded || s.wall !== 0);
+// walking out of a won arena is automatic: no decisions until he reaches the right edge
+const decision = (s: SimState) => !s.dead && !s.done && s.exit < 0 && (s.grounded || s.wall !== 0);
 
 const check = (level: Level) => {
   const c = compile(level);
@@ -24,10 +25,10 @@ const check = (level: Level) => {
     heap.push(n);
     heap.sort((a, b) => b.score - a.score);
   };
-  const bossDmg = (s: SimState) => c.enemies.reduce((a, e) => a + (e.type === 'boss' ? e.maxHp - (s.foes[e.i]?.hp ?? 0) : 0), 0);
+  const bossDmg = (s: SimState) => c.enemies.reduce((a, e) => a + (e.type === 'boss' || e.ar >= 0 ? e.maxHp - (s.foes[e.i]?.hp ?? 0) : 0), 0);
   const scoreOf = (s: SimState) => (down ? -s.y : s.y) * 10 - s.tick * 0.02 + bossDmg(s) * 40 - (s.maxHp - s.hp) * 25 + s.rage * 0.05;
   const seen = new Set<string>();
-  const keyOf = (s: SimState) => `${Math.round(s.x * 4)},${Math.round(s.y * 4)},${s.wall},${s.power},${Math.floor(s.tick / 30)},${s.ground},${s.bound > 0 ? 1 : 0},${s.foes.map((f) => f.hp).join('.')},${s.hp},${Math.floor(s.rage / 25)}`;
+  const keyOf = (s: SimState) => `${Math.round(s.x * 4)},${Math.round(s.y * 4)},${s.wall},${s.power},${Math.floor(s.tick / 30)},${s.ground},${s.bound > 0 ? 1 : 0},${s.foes.map((f, i) => (c.enemies[i]!.ar >= 0 && !f.down ? `${f.hp}@${Math.round(f.x)}` : f.hp)).join('.')},${s.hp},${Math.floor(s.rage / 25)}`;
 
   // run until the next decision point; false on a fall or a stall
   const advance = (s: SimState, inputs: InputEvent[], from: number): boolean => {

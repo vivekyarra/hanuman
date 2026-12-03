@@ -1,4 +1,5 @@
 import type { Level, Tile } from '../types';
+import { withArenas } from './arena';
 
 // DAY 27 — Lanka Burns. Comeback: rooftop to rooftop, roofs ignite as you touch them; a rising fire chases from below;
 // rakshasa guards stand on the burning roofs.
@@ -21,8 +22,6 @@ const t: Tile[] = [
   { k: 'plat', x: 0.8, y: 14.2, w: 3.6 },
   { k: 'mote', x: 2.4, y: 15.2 },
   { k: 'plat', x: 4.2, y: 16.6, w: 4.6 },
-  { k: 'enemy', x: 5.6, y: 16.6, type: 'rakshasa', hp: 1 },
-  { k: 'hint', x: 4.5, y: 18.8, text: 'Smash the guards!' },
   { k: 'hazard', x: 7.2, y: 16.6, w: 1.2, h: 1.1, type: 'fire', blink: { on: 70, off: 60, phase: 0 } },
   { k: 'plat', x: 0.6, y: 19, w: 3.6, type: 'crumble' },
   { k: 'mote', x: 2.2, y: 20 },
@@ -50,7 +49,6 @@ const t: Tile[] = [
   { k: 'plat', x: 4.8, y: 40.6, w: 3.6 },
   { k: 'mote', x: 6.4, y: 41.6 },
   { k: 'plat', x: 0.2, y: 43, w: 4.6 },
-  { k: 'enemy', x: 1.6, y: 43, type: 'rakshasa', path: [0.9, 2.6], period: 240, hp: 1, atk: 'charge' },
   { k: 'hazard', x: 3.8, y: 43, w: 1.2, h: 1.1, type: 'fire', blink: { on: 70, off: 60, phase: 10 } },
   { k: 'plat', x: 4.8, y: 45.4, w: 3.6, type: 'crumble' },
   { k: 'mote', x: 6.8, y: 46.4 },
@@ -81,7 +79,6 @@ const t: Tile[] = [
   { k: 'plat', x: 5.2, y: 76.8, w: 3.6, type: 'dissolve' },
   { k: 'mote', x: 6.6, y: 77.8 },
   { k: 'plat', x: 0.4, y: 79.2, w: 4.6 },
-  { k: 'enemy', x: 1.6, y: 79.2, type: 'rakshasa', path: [1, 2.6], period: 220, hp: 2, atk: 'throw' },
   { k: 'hazard', x: 3.2, y: 79.2, w: 1.2, h: 1.1, type: 'fire', blink: { on: 60, off: 60, phase: 30 } },
   { k: 'plat', x: 4.8, y: 81.6, w: 3.6 },
   { k: 'mote', x: 6.4, y: 82.6 },
@@ -97,7 +94,6 @@ const t: Tile[] = [
   { k: 'mote', x: 6.4, y: 92.2 },
   { k: 'plat', x: 1, y: 93.6, w: 3.4, type: 'crumble' },
   { k: 'plat', x: 4.6, y: 96, w: 4.4 },
-  { k: 'enemy', x: 5.8, y: 96, type: 'rakshasa', hp: 1, atk: 'throw' },
   { k: 'hazard', x: 7.2, y: 96, w: 1.2, h: 1.1, type: 'fire', blink: { on: 55, off: 60, phase: 60 } },
   { k: 'mote', x: 5.4, y: 97 },
   { k: 'plat', x: 0.8, y: 98.4, w: 3.6 },
@@ -109,7 +105,7 @@ const t: Tile[] = [
   { k: 'goal', x: 1.5, y: 104.6, w: 6, h: 3 },
 ];
 
-export const day27: Level = {
+const base: Level = {
   day: 27,
   title: 'Lanka Burns',
   width: 9,
@@ -127,3 +123,19 @@ export const day27: Level = {
   pre: ['They set his tail alight, to shame him before all Lanka.', 'But the fire does not burn the Son of the Wind. Sita has prayed for him.'],
   post: ['From roof to roof he leaps, and the golden city burns behind him.', 'Only Sita\'s grove is untouched. He bows to the sea, and flies home.'],
 };
+
+// every fight is on open ground: climb, fight, walk out to the right, climb on
+export const day27 = withArenas(base, [
+  { ledge: 16.6, foes: [
+    { k: 'enemy', x: 5.6, y: 0, type: 'rakshasa', hp: 2 },
+    { k: 'enemy', x: 2, y: 0, type: 'rakshasa', hp: 2, atk: 'charge' },
+  ] },
+  { ledge: 43, foes: [
+    { k: 'enemy', x: 6, y: 0, type: 'rakshasa', hp: 2, atk: 'charge' },
+    { k: 'enemy', x: 2, y: 0, type: 'rakshasa', hp: 2 },
+  ] },
+  { ledge: 79.2, foes: [
+    { k: 'enemy', x: 6.8, y: 0, type: 'rakshasa', hp: 3, atk: 'throw' },
+    { k: 'enemy', x: 2.2, y: 0, type: 'rakshasa', hp: 2, atk: 'throw' },
+  ] },
+]);

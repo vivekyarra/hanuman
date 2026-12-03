@@ -1,4 +1,5 @@
 import type { Level, Tile } from '../types';
+import { withArenas } from './arena';
 
 // DAY 25 — Ashoka Grove. Gentle, emotional climb to Sita; then Hanuman wrecks the grove: Jambumali, then a duel with Akshaya Kumara.
 
@@ -100,28 +101,17 @@ const t: Tile[] = [
 
   // ---- 5. The grove in ruins (100-112): Ravana's warriors come; Jambumali leads them
   { k: 'bubble', y: 101.4, who: 'Hanuman', text: 'Now Lanka will know Rama.' },
-  { k: 'plat', x: 4.6, y: 102.6, w: 4, type: 'branch' },
-  { k: 'enemy', x: 6.6, y: 102.6, type: 'rakshasa', path: [5.4, 7.8], period: 260, hp: 1, atk: 'charge' },
-  { k: 'plat', x: 0.4, y: 105, w: 4.4, type: 'branch' },
-  { k: 'enemy', x: 2.4, y: 105, type: 'rakshasa', path: [1.2, 3.8], period: 300, hp: 3, name: 'Jambumali', look: 'jambumali', atk: 'throw', rate: 130 },
   { k: 'plat', x: 4.6, y: 107.4, w: 4, type: 'branch' },
   { k: 'plat', x: 0.6, y: 109.8, w: 4, type: 'branch' },
+  { k: 'shrine', x: 2.6, y: 109.8 },
 
   // ---- 6. Akshaya Kumara (112-120): Ravana's young son. Dodge his blow, strike when he reels.
-  { k: 'plat', x: 0, y: 112.2, w: 9 },
-  { k: 'shrine', x: 1.2, y: 112.2 },
-  { k: 'hint', x: 4.5, y: 115.6, text: 'Strike when he reels' },
-  { k: 'enemy', x: 5.6, y: 112.2, type: 'boss', path: [3.6, 7.2], hp: 7, name: 'Akshaya Kumara', look: 'akshaya', duel: { walk: 55, windup: 60, strike: 18, vuln: 150, speed: 1.4, moves: ['slam', 'charge', 'throw'], shot: 'spear' } },
-  { k: 'plat', x: 0, y: 114.6, w: 2.2 },
-  { k: 'plat', x: 6.8, y: 114.6, w: 2.2 },
-  { k: 'mote', x: 8, y: 115.6 },
-  { k: 'block', x: 0, y: 116.6, w: 9, h: 0.4, type: 'gate' },
   { k: 'plat', x: 3, y: 117, w: 3, type: 'branch' },
   { k: 'plat', x: 1.4, y: 119.4, w: 4.2, type: 'branch' },
   { k: 'goal', x: 1.5, y: 120.8, w: 6, h: 3 },
 ];
 
-export const day25: Level = {
+const base: Level = {
   day: 25,
   title: 'Ashoka Grove',
   width: 9,
@@ -138,3 +128,16 @@ export const day25: Level = {
   pre: ['In a grove of Ashoka trees, a lone woman sits in sorrow.', 'Hanuman watches from the branches. Could this be Sita?', 'Then Lanka will learn the strength of Rama\'s messenger.'],
   post: ['She took Rama\'s ring, and sent back her jewel with a blessing.', 'Then the grove lay wrecked, and Akshaya Kumara, Ravana\'s son, fell to the gada.'],
 };
+
+// Jambumali's band on the wrecked grove floor, then Akshaya Kumara
+export const day25 = withArenas(base, [
+  { ledge: 100.2, foes: [
+    { k: 'enemy', x: 6.6, y: 0, type: 'rakshasa', hp: 2, atk: 'charge' },
+    { k: 'enemy', x: 2.2, y: 0, type: 'rakshasa', hp: 3, name: 'Jambumali', look: 'jambumali', atk: 'throw', rate: 130 },
+  ] },
+  { ledge: 109.8, h: 6.5, foes: [
+    { k: 'enemy', x: 6, y: 0, type: 'boss', path: [1.6, 7.4], hp: 7, name: 'Akshaya Kumara', look: 'akshaya', duel: { walk: 55, windup: 60, strike: 18, vuln: 150, speed: 1.4, moves: ['slam', 'charge', 'throw'], shot: 'spear' } },
+  ], extra: [
+    { k: 'hint', x: 4.5, y: 3.4, text: 'Strike when he reels' },
+  ] },
+]);

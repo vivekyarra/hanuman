@@ -1,4 +1,5 @@
 import type { Level, Tile } from '../types';
+import { withArenas } from './arena';
 
 // DAY 20 — Mainaka. Golden mountain: tempting rest ledges full of motes vs the faster direct route.
 
@@ -33,7 +34,6 @@ const t: Tile[] = [
   { k: 'plat', x: 5.8, y: 23.8, w: 3, type: 'crumble' },
   { k: 'enemy', x: 4.5, y: 31, type: 'bird', path: [1, 8], period: 280 },
   { k: 'plat', x: 3, y: 26.2, w: 3 },
-  { k: 'enemy', x: 4.5, y: 26.2, type: 'rakshasa', hp: 1, atk: 'throw' },
   { k: 'mote', x: 7, y: 28.6 },
   { k: 'plat', x: 5.8, y: 28.6, w: 3, type: 'crumble' },
   { k: 'plat', x: 3, y: 31, w: 3, type: 'crumble' },
@@ -57,7 +57,6 @@ const t: Tile[] = [
   { k: 'plat', x: 6, y: 45.4, w: 3 },
   { k: 'mote', x: 7.4, y: 46.4 },
   { k: 'plat', x: 3, y: 47.8, w: 3 },
-  { k: 'enemy', x: 4.5, y: 47.8, type: 'rakshasa', path: [3.8, 5.2], period: 280, hp: 1, atk: 'charge' },
   { k: 'plat', x: 6, y: 50.2, w: 3, type: 'dissolve' },
   { k: 'plat', x: 3, y: 52.6, w: 3, type: 'dissolve' },
   { k: 'shrine', x: 4.4, y: 52.6 },
@@ -94,7 +93,6 @@ const t: Tile[] = [
   { k: 'mote', x: 2.1, y: 89.6 },
   { k: 'plat', x: 2.8, y: 90, w: 3, type: 'dissolve' },
   { k: 'plat', x: 6, y: 92.4, w: 3 },
-  { k: 'enemy', x: 7.5, y: 92.4, type: 'rakshasa', hp: 2, atk: 'throw' },
   { k: 'plat', x: 2.8, y: 94.8, w: 3, type: 'moving', move: { dx: 2.6, dy: 0, period: 190, phase: 50 } },
   { k: 'plat', x: 6, y: 97.2, w: 3, type: 'dissolve' },
   { k: 'mote', x: 7.4, y: 98.2 },
@@ -114,7 +112,7 @@ const t: Tile[] = [
   { k: 'goal', x: 1.5, y: 115.4, w: 6, h: 3 },
 ];
 
-export const day20: Level = {
+const base: Level = {
   day: 20,
   title: 'Mainaka',
   width: 9,
@@ -130,3 +128,19 @@ export const day20: Level = {
   pre: ['From the waves a golden mountain rises, and a gentle voice calls.', 'Mainaka offers rest, honouring the Wind God who was his friend.', 'Hanuman bows. He has a promise to keep.'],
   post: ['He touches the peak in thanks, and flies on.', 'Duty first. The sea is wide, and the day is long.'],
 };
+
+// every fight is on open ground: climb, fight, walk out to the right, climb on
+export const day20 = withArenas(base, [
+  { ledge: 26.2, foes: [
+    { k: 'enemy', x: 6.8, y: 0, type: 'rakshasa', hp: 2, atk: 'throw' },
+    { k: 'enemy', x: 2, y: 0, type: 'rakshasa', hp: 2 },
+  ] },
+  { ledge: 47.8, foes: [
+    { k: 'enemy', x: 6.5, y: 0, type: 'rakshasa', hp: 2, atk: 'charge' },
+    { k: 'enemy', x: 2, y: 0, type: 'rakshasa', hp: 2 },
+  ] },
+  { ledge: 92.4, foes: [
+    { k: 'enemy', x: 7, y: 0, type: 'rakshasa', hp: 3, atk: 'throw' },
+    { k: 'enemy', x: 2, y: 0, type: 'rakshasa', hp: 2, atk: 'charge' },
+  ] },
+]);

@@ -1,4 +1,5 @@
 import type { Level, Tile } from '../types';
+import { withArenas } from './arena';
 
 // DAY 22 — Simhika. Shadow-grasp boss + slow dark doom; sun-seal grow to smash brittle walls and break free.
 
@@ -8,7 +9,6 @@ const t: Tile[] = [
   { k: 'mote', x: 5, y: 3.2 },
   { k: 'plat', x: 0.6, y: 4.6, w: 3.6, type: 'cloud' },
   { k: 'plat', x: 4.8, y: 7, w: 3.6, type: 'cloud' },
-  { k: 'enemy', x: 6.6, y: 7, type: 'rakshasa', hp: 1 },
   { k: 'mote', x: 6.4, y: 8 },
   { k: 'plat', x: 0.6, y: 9.4, w: 3.6, type: 'cloud' },
   { k: 'plat', x: 4.8, y: 11.8, w: 3.6, type: 'cloud' },
@@ -30,7 +30,7 @@ const t: Tile[] = [
   { k: 'plat', x: 0.5, y: 31, w: 4.2, type: 'cloud' },
   { k: 'mote', x: 1.4, y: 32 },
   { k: 'plat', x: 4.2, y: 33.4, w: 4.2, type: 'cloud' },
-  { k: 'enemy', x: 6.3, y: 33.4, type: 'rakshasa', path: [5.2, 7.4], period: 300, hp: 2, atk: 'charge' },
+  { k: 'shrine', x: 6.3, y: 33.4 },
   { k: 'plat', x: 0.5, y: 35.8, w: 4.2, type: 'cloud' },
   { k: 'mote', x: 1.4, y: 36.8 },
   { k: 'plat', x: 4.2, y: 38.2, w: 4.2, type: 'dissolve' },
@@ -98,7 +98,7 @@ const t: Tile[] = [
   { k: 'goal', x: 1.5, y: 109.2, w: 6, h: 3 },
 ];
 
-export const day22: Level = {
+const base: Level = {
   day: 22,
   title: 'Simhika',
   width: 9,
@@ -116,3 +116,15 @@ export const day22: Level = {
   pre: ['Beneath the waves, the demoness Simhika seizes his shadow.', 'Something unseen drags at him, and the dark begins to rise.'],
   post: ['Hanuman swells, and tears her grasp apart.', 'The shadow is his own again, and the ocean shines.'],
 };
+
+// every fight is on open ground: climb, fight, walk out to the right, climb on
+export const day22 = withArenas(base, [
+  { ledge: 7, foes: [
+    { k: 'enemy', x: 6.6, y: 0, type: 'rakshasa', hp: 2 },
+    { k: 'enemy', x: 2.4, y: 0, type: 'rakshasa', hp: 2 },
+  ] },
+  { ledge: 33.4, foes: [
+    { k: 'enemy', x: 6.3, y: 0, type: 'rakshasa', hp: 3, atk: 'charge' },
+    { k: 'enemy', x: 2, y: 0, type: 'rakshasa', hp: 2, atk: 'throw' },
+  ] },
+]);

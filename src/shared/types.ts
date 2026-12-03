@@ -48,6 +48,12 @@ export type Tile =
       /** ticks between that foe's attacks (default 150) */
       rate?: number;
     }
+  /**
+   * Gada days: a flat fighting ground across the whole width. Floor at y, a ceiling h above it.
+   * Every combatant standing on y fights here; when the last one falls the gate on the right
+   * opens, Hanuman walks out to the right and a stair takes the climb on upward.
+   */
+  | { k: 'arena'; y: number; h: number }
   | { k: 'gap'; x: number; y: number; w: number; h: number }
   | { k: 'seal'; x: number; y: number; power: 'grow' | 'shrink'; always?: boolean }
   | { k: 'trigger'; y: number; event: TriggerEvent }

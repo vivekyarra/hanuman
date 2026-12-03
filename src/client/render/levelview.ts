@@ -199,7 +199,7 @@ export class LevelView {
     }
     // blocks + hedges
     for (const b of c.blocks) {
-      if (b.gate) continue; // boss gates are painted by render/combat.ts
+      if (b.gate || b.part) continue; // boss gates and arena walls are painted by render/combat.ts
       const type = b.gap ? 'gap' : b.brittle ? (b.storm ? 'storm' : 'brittle') : 'stone';
       const ti = blockTex(this.scene, T, this.theme, type, b.w, b.h);
       const o = this.img(b.x * U, -(b.y + b.h) * U, ti.key).setOrigin(ti.ox, ti.oy);
@@ -208,6 +208,7 @@ export class LevelView {
     }
     // platforms
     for (const p of c.plats) {
+      if (p.part) continue; // arena floors and stairs: render/combat.ts
       const type = p.type ?? 'solid';
       const ti = platTex(this.scene, T, this.theme, type, p.w);
       const o = this.img(p.x * U, -p.y * U, ti.key).setOrigin(ti.ox, ti.oy);
@@ -407,7 +408,7 @@ export class LevelView {
   }
 
   private burn(i: number) {
-    const pv = this.plats[i];
+    const pv = this.plats.find((q) => q.i === i);
     if (!pv) return;
     this.burned.add(i);
     const n = Math.max(2, Math.round(pv.w / 0.6));

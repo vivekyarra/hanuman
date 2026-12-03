@@ -17,6 +17,7 @@ import { addTex, circle, ellipse, FONT_DISPLAY, ink, INK, makeCanvas, ornamentBa
 import { crackDecal, croc, dims, FIG_H, LOOKS, POSES, SS, ssOf, warrior, type LookDef, type Pose } from './foeArt';
 import { Bits } from './bits';
 import { VitalityHud } from './vitality';
+import { ArenaView } from './arenaView';
 import { RES } from './res';
 import type { Stage } from './stage';
 
@@ -479,6 +480,7 @@ export class CombatView {
   private barShake = 0;
   private u = 1;
   private top: Phaser.GameObjects.GameObject[] = [];
+  private arena: ArenaView | null = null;
 
   /** Whether a level needs the combat layer at all. */
   static wanted(c: Compiled) {
@@ -513,7 +515,7 @@ export class CombatView {
       const look = lookOf(e);
       const L = look === 'croc' ? null : (LOOKS[look === 'kalanemi' ? 'kalanemiSage' : look] ?? null);
       let water: Phaser.GameObjects.Image | null = null;
-      if (e.type === 'croc') {
+      if (e.type === 'croc' && e.ar < 0) {
         const x1 = Math.min(e.path?.[0] ?? e.x, e.path?.[1] ?? e.x) - 1.1;
         const x2 = Math.max(e.path?.[0] ?? e.x, e.path?.[1] ?? e.x) + 1.1;
         water = scene.add.image(x1 * U, -(e.y + 0.15) * U, 'cb_water').setOrigin(0, 0).setDisplaySize((x2 - x1) * U, 0.7 * U);
@@ -579,11 +581,17 @@ export class CombatView {
       st.world.add(o);
       this.rageAura.push(o);
     }
+    if (c.arenas.length) this.arena = new ArenaView(scene, st, c, this.bits, { shake: (px) => hooks.shake(px), sfx: (n) => hooks.sfx(n), reducedMotion: hooks.reducedMotion });
     this.top = [...this.rageAura, ...this.shotImgs, ...this.bits.objects(), ...this.shock, ...this.impacts, ...this.coils];
     const maxHp = heroMaxHp(c.level);
     if (maxHp > 0) this.vit = new VitalityHud(scene, st, maxHp, hooks.reducedMotion);
     this.buildBar();
     st.onLayout(() => this.layoutBar());
+  }
+
+  /** Visual bob (wu) for Hanuman's trot out of a won arena. */
+  walkBob() {
+    return this.arena?.walkBob() ?? 0;
   }
 
   /** Bring the effect layer (particles, glyphs, coils) above the hero — call after the hero exists. */
@@ -678,6 +686,7 @@ export class CombatView {
     const U = this.U;
     const rm = this.hooks.reducedMotion;
     const pan = Math.max(-1, Math.min(1, (s.x - 4.5) / 4.5));
+    this.arena?.onEvents(s, ev);
     for (const v of this.foes) {
       const f = s.foes[v.e.i];
       if (!f) continue;
@@ -1075,6 +1084,7 @@ export class CombatView {
     this.timeScale = ts;
     this.enrageMsg = Math.max(0, this.enrageMsg - dt);
     this.vit?.update(dt, s);
+    this.arena?.update(dt, s, hx, hy);
     this.updateShots(s, tickF, dt);
     this.updateRageAura(s, dt, hx, hy);
     const cy = this.st.cy;
@@ -1269,7 +1279,8 @@ export class CombatView {
     let rot = tilt;
     let faceDir = (p.dirX ?? 1) < 0 ? -1 : 1;
     if (croc) {
-      const up = crocLift(v.e, tickF);
+      // a crocodile on an arena floor has crawled out of its lake
+      const up = v.e.ar >= 0 ? 1 : crocLift(v.e, tickF);
       y += (1 - up) * 0.75 * U;
       key = up > 0.6 && Math.floor(this.t * 4) % 2 ? 'cb_croc_1' : 'cb_croc_0';
       v.body.setVisible(true).setFlipX(faceDir < 0);

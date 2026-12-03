@@ -32,6 +32,11 @@ export const fallMapSvg = (
       body += `<path d='M${r1(sx(x0))} ${r1(sy(y0))}H${r1(sx(x0 + t.w))}' stroke='${col}' stroke-width='2.6' stroke-linecap='round'${dash}/>`;
     } else if (t.k === 'block') {
       body += `<rect x='${r1(sx(t.x))}' y='${r1(sy(t.y + t.h))}' width='${r1((t.w / 9) * (w - padX * 2))}' height='${r1(Math.max(2, (t.h / H) * (hgt - padY * 2)))}' fill='${C.creamDeep}' opacity='.65'/>`;
+    } else if (t.k === 'arena') {
+      // a fighting ground: a full-width floor and its ceiling
+      plats.push({ k: 'plat', x: 0, y: t.y, w: 9 });
+      body += `<path d='M${r1(sx(0))} ${r1(sy(t.y))}H${r1(sx(9))}' stroke='${C.vermilion}' stroke-width='3' stroke-linecap='round'/>`;
+      body += `<path d='M${r1(sx(0))} ${r1(sy(t.y + t.h))}H${r1(sx(9 - 2.2))}' stroke='${C.creamDeep}' stroke-width='2' opacity='.65'/>`;
     } else if (t.k === 'shrine') {
       const x = r1(sx(t.x));
       const y = r1(sy(t.y));

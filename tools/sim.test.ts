@@ -11,8 +11,11 @@ import {
   simulate,
   step,
   blockSolid,
+  ARENA,
   COMBAT,
   heroMaxHp,
+  platActive,
+  type Feed,
   VIEW_W,
   type SimState,
 } from '../src/shared/sim/engine.ts';
@@ -191,6 +194,10 @@ const combatHash = (s: SimState) =>
     s.combo,
     s.comboT,
     s.shots.map((q) => [q.x, q.y, q.vx, q.vy, q.t, q.kind, q.src].join(':')).join(';'),
+    s.arena,
+    s.arenaClear.join(','),
+    s.exit,
+    s.exitT,
     s.foes.map((f) => [f.hp, f.down, f.hit, f.kx, f.kv, f.st, f.t, f.x, f.face, f.mv, f.combo, f.ast, f.at].join(':')).join(';'),
   ].join('|');
 
@@ -533,7 +540,7 @@ test('bosses: every attack pattern telegraphs; enraged bosses wind up faster and
 });
 
 test('combat determinism: hp, rage and thrown weapons survive a clone mid-flight', () => {
-  for (const day of [23, 24, 25, 27, 29]) {
+  for (const day of [20, 23, 24, 27, 29]) {
     const sol = solutions.find((q) => q.day === day);
     assert.ok(sol);
     const lvl = levelOf(day);
@@ -548,5 +555,147 @@ test('combat determinism: hp, rage and thrown weapons survive a clone mid-flight
     while (!a.done && a.tick < 100000) step(c, a, feed);
     while (!b.done && b.tick < 100000) step(c, b, feed);
     assert.equal(combatHash(a), combatHash(b), `day ${day} clone`);
+  }
+});
+
+// ---------------------------------------------------------------- arenas
+
+/** One arena on the world floor's first step: floor 2.4, foes on it. */
+const arenaLevel = (foes: Tile[], h = 4.5) => arena([{ k: 'arena', y: 2.4, h }, ...foes.map((f) => ({ ...f, y: 2.4 }) as Tile)], { gada: true });
+
+/** Drive Hanuman with a policy: before each tick it may tap (0 left / 1 right). */
+const drive = (lvl: Level, ticks: number, policy: (s: SimState) => 0 | 1 | null) => {
+  const c = compile(lvl);
+  const s = initState(c);
+  const inputs: InputEvent[] = [];
+  const feed: Feed = { inputs, strikes: [], ambush: [] };
+  const evs: [number, string][] = [];
+  for (let i = 0; i < ticks && !s.done; i++) {
+    const d = policy(s);
+    if (d !== null) inputs.push([s.tick, d]);
+    step(c, s, feed);
+    for (const e of s.ev) evs.push([s.tick - 1, e]);
+  }
+  return { c, s, evs, inputs };
+};
+
+test('arenas: a flat floor, a shut gate on the right, the stair down until the fight is won', () => {
+  const c = compile(arenaLevel([{ k: 'enemy', x: 6, y: 0, type: 'rakshasa', hp: 1 }]));
+  const a = c.arenas[0];
+  assert.ok(a);
+  assert.deepEqual(a.foes, [0]);
+  const floor = c.plats.find((p) => p.part === 'floor');
+  assert.ok(floor && floor.x === 0 && floor.w === VIEW_W && floor.y === 2.4);
+  const s = initState(c);
+  const gate = c.blocks[a.gate]!;
+  assert.ok(gate.x + gate.w === VIEW_W && gate.y === 2.4 + 4.5);
+  assert.equal(blockSolid(s, gate), true);
+  assert.ok(a.stairs.length >= 1);
+  for (const i of a.stairs) assert.equal(platActive(s, i), false, 'no stair while the fight is on');
+  // a boss ground is taller and has more steps
+  const cb = compile(arenaLevel([{ k: 'enemy', x: 6, y: 0, type: 'boss', hp: 2 }], 6.5));
+  assert.ok(cb.arenas[0]!.boss && cb.arenas[0]!.stairs.length > a.stairs.length);
+});
+
+test('arenas: enter, fight on the ground with lunges, the gate opens, he walks out right, the climb resumes', () => {
+  const lvl = arenaLevel([
+    { k: 'enemy', x: 6.5, y: 0, type: 'rakshasa', hp: 2 },
+    { k: 'enemy', x: 3.5, y: 0, type: 'rakshasa', hp: 1 },
+  ]);
+  const foes = compile(lvl).enemies;
+  let tapped = false;
+  let walkTaps = 0;
+  const run = drive(lvl, 1500, (s) => {
+    if (s.tick === 5) return 1; // leap up through the floor
+    if (s.exit >= 0 && s.tick % 7 === 0) {
+      walkTaps++;
+      return 0; // taps while walking out are ignored
+    }
+    if (s.arena < 0 || !s.grounded || s.tick % 4 !== 0) return null;
+    const live = foes.filter((e) => !s.foes[e.i]!.down);
+    if (!live.length) return null;
+    const near = live.reduce((b, e) => (Math.abs(s.foes[e.i]!.x - s.x) < Math.abs(s.foes[b.i]!.x - s.x) ? e : b));
+    tapped = true;
+    return s.foes[near.i]!.x < s.x ? 0 : 1;
+  });
+  const t = (e: string) => run.evs.find(([, x]) => x === e)?.[0] ?? -1;
+  assert.ok(tapped);
+  assert.ok(t('arenaEnter') > 0, 'stepped onto the fighting ground');
+  assert.ok(t('lunge') > t('arenaEnter'), 'taps on the ground are lunges');
+  assert.ok(t('arenaClear') > t('lunge'), 'both foes fall');
+  assert.ok(run.evs.filter(([, e]) => e === 'enemyDown').length === 2);
+  assert.ok(t('walkStart') - t('arenaClear') >= ARENA.beat - 1, 'a victory beat before the walk');
+  assert.ok(t('walkEnd') > t('walkStart'));
+  assert.ok(walkTaps > 0);
+  const c = run.c;
+  const s2 = initState(c);
+  const feed = makeFeed({ inputs: run.inputs });
+  let atEnd: SimState | null = null;
+  let lungeApex = 0;
+  let inLunge = false;
+  for (let i = 0; i < 1500 && !s2.done; i++) {
+    step(c, s2, feed);
+    if (s2.ev.includes('lunge')) inLunge = true;
+    if (inLunge && s2.y - 2.4 > lungeApex) lungeApex = s2.y - 2.4;
+    if (s2.ev.includes('land') || s2.ev.includes('smash')) inLunge = false;
+    if (s2.ev.includes('walkEnd')) atEnd = cloneState(s2);
+  }
+  assert.ok(lungeApex < 1.6, `a lunge stays low (apex ${lungeApex.toFixed(2)})`);
+  assert.ok(atEnd);
+  assert.ok(Math.abs(atEnd.y - 2.4) < 1e-6 && atEnd.x > VIEW_W - 0.5, 'walked to the right edge');
+  assert.equal(blockSolid(atEnd, c.blocks[c.arenas[0]!.gate]!), false, 'the gate is open');
+  for (const i of c.arenas[0]!.stairs) assert.equal(platActive(atEnd, i), true, 'the stair is up');
+  // and after the walk a plain leap carries him up the stair (a full leap, not a lunge)
+  const s3 = cloneState(atEnd);
+  s3.inputIdx = 0;
+  const f3: Feed = { inputs: [[s3.tick, 1]], strikes: [], ambush: [] };
+  let top = 0;
+  for (let i = 0; i < 90; i++) {
+    step(c, s3, f3);
+    top = Math.max(top, s3.y);
+  }
+  assert.ok(s3.grounded && s3.y > 2.4 + 2, `climbed onto the stair (y ${s3.y.toFixed(2)}, peak ${top.toFixed(2)})`);
+});
+
+test('arenas: the view is locked on the fighting ground; foes only meet him there', () => {
+  const lvl = arenaLevel([{ k: 'enemy', x: 1.2, y: 0, type: 'rakshasa', hp: 1 }]);
+  const c = compile(lvl);
+  const s = initState(c);
+  // leap straight up through the foe's floor: passing through it does not smash it
+  const feed = makeFeed({ inputs: [[5, 0]] });
+  let entered = -1;
+  for (let i = 0; i < 60; i++) {
+    step(c, s, feed);
+    if (s.ev.includes('arenaEnter')) entered = s.tick;
+    if (entered < 0) assert.equal(s.foes[0]!.hp, 1, 'untouched while he passes up through the floor');
+  }
+  assert.ok(entered > 0);
+  for (let i = 0; i < 120; i++) step(c, s);
+  assert.ok(Math.abs(s.camY - (2.4 - 16 * 0.28)) < 0.05, `camera settles on the arena (camY ${s.camY.toFixed(2)})`);
+});
+
+test('arena determinism: cloning at arena entry, mid-fight and mid-walk continues identically', () => {
+  for (const day of [18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 29]) {
+    const sol = solutions.find((q) => q.day === day);
+    assert.ok(sol);
+    const lvl = levelOf(day);
+    const c = compile(lvl);
+    assert.ok(c.arenas.length >= 2, `day ${day}: arenas`);
+    const feed = makeFeed({ inputs: sol.inputs });
+    const a = initState(c);
+    const clones: SimState[] = [];
+    const want = ['arenaEnter', 'enemyHit', 'walkStart', 'bossHit'];
+    while (!a.done && a.tick < 100000) {
+      step(c, a, feed);
+      const hit = want.find((e) => a.ev.includes(e as never));
+      if (hit) clones.push(cloneState(a));
+    }
+    assert.ok(a.done && a.arenaClear.every(Boolean), `day ${day}: every arena won`);
+    assert.ok(clones.length >= 3);
+    const want0 = combatHash(a);
+    for (const b of clones.filter((_, i) => i % 3 === 0)) {
+      while (!b.done && b.tick < 100000) step(c, b, feed);
+      assert.equal(combatHash(b), want0, `day ${day}: clone at tick`);
+    }
   }
 });

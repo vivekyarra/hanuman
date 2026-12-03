@@ -83,15 +83,25 @@ export const heroMaxHp = (lvl: Level) => (lvl.gada ? (lvl.day >= 23 ? 4 : 3) : 0
 
 export const DUEL: DuelDef = { walk: 70, windup: 60, strike: 18, vuln: 150, lane: 2.4, speed: 1.1, reach: 4.4, moves: ['slam'], shot: 'spear' };
 
+/**
+ * Arena fights (gada days): a tap is a short lunge along the floor, not a leap; after the last foe
+ * falls Hanuman stands for a victory beat, then walks out to the right.
+ */
+export const ARENA = { lungeVx: 5, lungeVy: 10, beat: 36, walkV: 4.5, foeV: 1.25, chargeV: 7, crocV: 0.9, gateW: 2.2, stairW: 2 } as const;
+
 /** Ordinary foe attack timings (ticks). */
 export const FOE_ATK = { rate: 150, throwWindup: 42, chargeWindup: 32, charge: 26, chargeV: 12 } as const;
 
 // ---------------------------------------------------------------- compiled level
 
-type Plat = Extract<Tile, { k: 'plat' }> & { i: number };
-type Block = { i: number; x: number; y: number; w: number; h: number; brittle: boolean; gap: boolean; storm: boolean; gate: boolean };
+/** Arena geometry made by `compile` (render paints these itself). */
+export type ArenaPart = 'floor' | 'ceil' | 'gate' | 'stair' | 'top';
+type Plat = Extract<Tile, { k: 'plat' }> & { i: number; ar?: number; part?: ArenaPart };
+type Block = { i: number; x: number; y: number; w: number; h: number; brittle: boolean; gap: boolean; storm: boolean; gate: boolean; ar: number; part?: ArenaPart };
 type Hazard = Extract<Tile, { k: 'hazard' }> & { i: number };
-type Enemy = Extract<Tile, { k: 'enemy' }> & { i: number; maxHp: number; d: DuelDef };
+type Enemy = Extract<Tile, { k: 'enemy' }> & { i: number; maxHp: number; d: DuelDef; ar: number };
+/** A fighting ground: floor y, ceiling y + h; its foes, the stair plats and the gate block on the right. */
+export type Arena = { i: number; y: number; h: number; foes: number[]; stairs: number[]; gate: number; boss: boolean };
 type Seal = Extract<Tile, { k: 'seal' }> & { i: number };
 type Trigger = Extract<Tile, { k: 'trigger' }> & { i: number };
 type Wind = Extract<Tile, { k: 'wind' }>;
@@ -107,6 +117,7 @@ export type Compiled = {
   seals: Seal[];
   winds: Wind[];
   triggers: Trigger[];
+  arenas: Arena[];
   goal: { x: number; y: number; w: number; h: number };
   seed: number;
 };
@@ -123,6 +134,7 @@ export const compile = (level: Level): Compiled => {
     seals: [],
     winds: [],
     triggers: [],
+    arenas: [],
     goal: { x: 0, y: level.height, w: 9, h: 2 },
     seed: (level.day * 2654435761) >>> 0,
   };
@@ -142,17 +154,18 @@ export const compile = (level: Level): Compiled => {
           gap: false,
           storm: t.type === 'storm',
           gate: t.type === 'gate',
+          ar: -1,
         });
         break;
       case 'gap':
-        c.blocks.push({ i: c.blocks.length, x: t.x, y: t.y, w: t.w, h: t.h, brittle: false, gap: true, storm: false, gate: false });
+        c.blocks.push({ i: c.blocks.length, x: t.x, y: t.y, w: t.w, h: t.h, brittle: false, gap: true, storm: false, gate: false, ar: -1 });
         break;
       case 'hazard':
         c.hazards.push({ ...t, i: c.hazards.length });
         break;
       case 'enemy': {
         const maxHp = t.hp ?? (t.type === 'boss' ? COMBAT.bossHp : t.type === 'croc' ? COMBAT.crocHp : COMBAT.rakshasaHp);
-        c.enemies.push({ ...t, i: c.enemies.length, maxHp, d: { ...DUEL, ...(t.duel ?? {}) } });
+        c.enemies.push({ ...t, i: c.enemies.length, maxHp, d: { ...DUEL, ...(t.duel ?? {}) }, ar: -1 });
         break;
       }
       case 'mote':
@@ -173,12 +186,49 @@ export const compile = (level: Level): Compiled => {
       case 'goal':
         c.goal = { x: t.x, y: t.y, w: t.w, h: t.h };
         break;
+      case 'arena':
+        addArena(c, t.y, t.h);
+        break;
       default:
         break;
     }
   });
+  for (const a of c.arenas) {
+    for (const e of c.enemies) {
+      if (!isCombatant(e) || e.ar >= 0 || e.y < a.y - 0.06 || e.y > a.y + 0.06) continue;
+      e.ar = a.i;
+      a.foes.push(e.i);
+      if (e.type === 'boss') a.boss = true;
+    }
+  }
   c.shrines.sort((a, b) => (level.dir === 'down' ? b.y - a.y : a.y - b.y));
   return c;
+};
+
+/**
+ * Build an arena: a full-width floor, a stone ceiling with a gate on the right (open once the
+ * fight is won), the stair up the right-hand shaft (raised once the fight is won) and a landing
+ * on top of the gate.
+ */
+const addArena = (c: Compiled, y: number, h: number) => {
+  const i = c.arenas.length;
+  const gx = VIEW_W - ARENA.gateW;
+  const plat = (x: number, py: number, w: number, part: ArenaPart) => {
+    c.plats.push({ k: 'plat', x, y: py, w, i: c.plats.length, ar: i, part });
+    return c.plats.length - 1;
+  };
+  const block = (x: number, by: number, w: number, bh: number, part: ArenaPart) => {
+    c.blocks.push({ i: c.blocks.length, x, y: by, w, h: bh, brittle: false, gap: false, storm: false, gate: false, ar: part === 'gate' ? i : -1, part });
+    return c.blocks.length - 1;
+  };
+  plat(0, y, VIEW_W, 'floor');
+  block(0, y + h, gx, 0.5, 'ceil');
+  const gate = block(gx, y + h, ARENA.gateW, 0.5, 'gate');
+  const stairs: number[] = [];
+  // each stair is a comfortable leap above the last, until the landing on top is in reach
+  for (let reach = 0; reach + 3 < h + 0.5; reach += 2.6) stairs.push(plat(VIEW_W - ARENA.stairW, y + reach + 2.6, ARENA.stairW, 'stair'));
+  plat(gx, y + h + 0.5, ARENA.gateW, 'top');
+  c.arenas.push({ i, y, h, foes: [], stairs, gate, boss: false });
 };
 
 // ---------------------------------------------------------------- periodic motion
@@ -249,6 +299,8 @@ export const foeSize = (e: { type: string }) => {
  */
 export const foePos = (e: Enemy | Extract<Tile, { k: 'enemy' }>, f: Foe | undefined, tick: number) => {
   if (e.type === 'boss' && f) return { x: f.x + f.kx, y: e.y, active: true, dirX: f.face };
+  // arena foes walk the floor on their own
+  if (f && 'ar' in e && e.ar >= 0) return { x: f.x, y: e.y, active: true, dirX: f.face };
   if (e.type === 'croc') {
     const x1 = e.path?.[0] ?? e.x;
     const x2 = e.path?.[1] ?? e.x;
@@ -366,6 +418,12 @@ export type SimEvent =
   | 'foeCharge'
   | 'bossCharge'
   | 'bossEnraged'
+  // arenas
+  | 'arenaEnter'
+  | 'arenaClear'
+  | 'lunge'
+  | 'walkStart'
+  | 'walkEnd'
   // Day 26: the Brahmastra
   | 'bindWarn'
   | 'bound'
@@ -445,6 +503,12 @@ export type SimState = {
   comboT: number;
   /** thrown weapons in flight */
   shots: Shot[];
+  /** the arena Hanuman is fighting in (-1: none) */
+  arena: number;
+  arenaClear: boolean[];
+  /** the arena he is walking out of (-1: none); exitT: victory-beat ticks left before the walk */
+  exit: number;
+  exitT: number;
 };
 
 const shaktiStart = (lvl: Level): { shakti: number; on: boolean } => {
@@ -522,10 +586,18 @@ export const initState = (c: Compiled): SimState => {
     combo: 0,
     comboT: 0,
     shots: [],
+    arena: -1,
+    arenaClear: c.arenas.map(() => false),
+    exit: -1,
+    exitT: 0,
   };
+  for (const a of c.arenas) for (const i of a.stairs) s.platT[i] = STAIR_DOWN;
   if (lvl.rising) s.doomY = lvl.start.y - 8;
   return s;
 };
+
+/** A stair of an unwon arena is "broken" (inactive) until the fight is won. */
+const STAIR_DOWN = -1e8;
 
 /** First attack delay of an ordinary attacker: staggered per foe so a group never syncs. */
 const atkDelay = (e: { i: number; rate?: number }) => Math.floor((e.rate ?? FOE_ATK.rate) / 2) + ((e.i * 23) % 40);
@@ -546,6 +618,7 @@ export const cloneState = (s: SimState): SimState => ({
   ev: [],
   foes: s.foes.map((f) => ({ ...f })),
   shots: s.shots.map((q) => ({ ...q })),
+  arenaClear: s.arenaClear.slice(),
 });
 
 // ---------------------------------------------------------------- helpers
@@ -564,6 +637,7 @@ export const platActive = (s: SimState, i: number) => (s.platT[i] ?? 0) >= 0;
 export const blockSolid = (s: SimState, b: Block) => {
   if (b.gap) return s.power !== 'shrink';
   if (b.gate) return !s.gateOpen;
+  if (b.ar >= 0) return !s.arenaClear[b.ar];
   return !s.broken[b.i];
 };
 
@@ -650,6 +724,11 @@ const respawn = (c: Compiled, s: SimState) => {
     f.hit = 0;
     f.ast = 0;
     f.at = atkDelay(e);
+    if (e.ar >= 0 && e.type !== 'boss') {
+      f.x = e.x;
+      f.kv = 0;
+      f.face = -1;
+    }
     if (e.type === 'boss') {
       f.st = 0;
       f.t = e.d.walk;
@@ -658,6 +737,10 @@ const respawn = (c: Compiled, s: SimState) => {
   }
   // crumbled platforms come back on respawn so the route is always open
   for (let i = 0; i < s.platT.length; i++) s.platT[i] = 0;
+  for (const a of c.arenas) if (!s.arenaClear[a.i]) for (const i of a.stairs) s.platT[i] = STAIR_DOWN;
+  s.arena = -1;
+  s.exit = -1;
+  s.exitT = 0;
   s.ev.push('respawn');
 };
 
@@ -665,8 +748,14 @@ const leap = (c: Compiled, s: SimState, dir: 0 | 1, fromWall: boolean) => {
   const lvl = c.level;
   let sx: number = dir === 0 ? -1 : 1;
   if (fromWall && !s.grounded && s.coyote <= 0) sx = -s.wall;
-  let vy = PHYS.leapVy * (lvl.leapScale ?? 1);
-  let vx = PHYS.leapVx;
+  let vy: number = PHYS.leapVy * (lvl.leapScale ?? 1);
+  let vx: number = PHYS.leapVx;
+  if (s.arena >= 0) {
+    // on the fighting ground a tap is a low lunge along the floor
+    vy = ARENA.lungeVy;
+    vx = ARENA.lungeVx;
+    s.ev.push('lunge');
+  }
   if (s.power === 'grow') vx *= 0.8;
   if (s.power === 'shrink') vy *= 0.85;
   s.vx = sx * vx;
@@ -816,6 +905,21 @@ const damage = (c: Compiled, s: SimState, n: number, away: number) => {
   return true;
 };
 
+/** The last foe of an arena is down: the gate opens, the stair rises, Hanuman walks out. */
+const arenaCheck = (c: Compiled, s: SimState, ai: number) => {
+  const a = c.arenas[ai];
+  if (!a || s.arenaClear[ai] || a.foes.some((i) => !s.foes[i]?.down)) return;
+  s.arenaClear[ai] = true;
+  for (const i of a.stairs) s.platT[i] = 0;
+  s.shots = s.shots.filter((q) => !a.foes.includes(q.src));
+  s.ev.push('arenaClear');
+  if (s.arena === ai) {
+    s.arena = -1;
+    s.exit = ai;
+    s.exitT = ARENA.beat;
+  }
+};
+
 /** A foe takes `dmg` from the gada (or the shockwave). */
 const wound = (c: Compiled, s: SimState, e: Enemy, f: Foe, dir: -1 | 1, dmg: number) => {
   const boss = e.type === 'boss';
@@ -840,11 +944,9 @@ const wound = (c: Compiled, s: SimState, e: Enemy, f: Foe, dir: -1 | 1, dmg: num
   f.down = true;
   f.downTick = s.tick;
   s.defeated += 1;
-  if (!boss) {
-    s.ev.push('enemyDown');
-    return;
-  }
-  s.ev.push('bossDown');
+  s.ev.push(boss ? 'bossDown' : 'enemyDown');
+  if (e.ar >= 0) arenaCheck(c, s, e.ar);
+  if (!boss) return;
   s.bossActive = c.enemies.some((q) => q.type === 'boss' && !s.foes[q.i]?.down);
   const src = -10 - e.i;
   s.strikes = s.strikes.filter((k) => k.src !== src);
@@ -912,7 +1014,12 @@ const clash = (c: Compiled, s: SimState, e: Enemy, f: Foe, ex: number) => {
   if (e.type === 'croc') {
     // only a blow from above lands; anything else feeds the crocodile
     if (air && s.vy < 0) smash(c, s, e, f, dir, 1);
-    else die(c, s);
+    else if (s.maxHp > 0) {
+      // the jaws wound him (and he is thrown clear)
+      if (s.inv > 0) return;
+      f.hit = COMBAT.staggerTicks;
+      damage(c, s, COMBAT.bossDmg, -dir);
+    } else die(c, s);
     return;
   }
   if (s.power === 'grow') {
@@ -965,7 +1072,7 @@ const windup = (s: SimState, e: Enemy, f: Foe) => {
     // a low sweep from the boss across two lanes toward Hanuman: leap over it
     const x0 = f.face > 0 ? Math.max(0, f.x - 0.6) : Math.max(0, f.x - 5);
     const x1 = f.face > 0 ? Math.min(VIEW_W, f.x + 5) : Math.min(VIEW_W, f.x + 0.6);
-    s.strikes.push({ x0, x1, start: s.tick, telegraph: f.t, dur: d.strike, human: false, src: -10 - e.i, y0: e.y - 0.3, y1: e.y + 1.15 });
+    s.strikes.push({ x0, x1, start: s.tick, telegraph: f.t, dur: d.strike, human: false, src: -10 - e.i, y0: e.y - 0.3, y1: e.y + 0.7 });
   }
   s.ev.push('bossWindup');
 };
@@ -1093,6 +1200,39 @@ const foeAttack = (s: SimState, e: Enemy, f: Foe) => {
   }
 };
 
+/**
+ * An ordinary foe on an arena floor: idle until Hanuman steps onto its ground, then it comes at
+ * him along the floor (a thrower keeps its distance and hurls spears, a charger rushes him).
+ */
+const arenaFoeStep = (s: SimState, e: Enemy, f: Foe) => {
+  if (f.ast === 2) f.kv = f.face * ARENA.chargeV;
+  if (f.kv !== 0) {
+    f.x += f.kv * DT;
+    f.kv *= 0.86;
+    if (f.kv < 0.05 && f.kv > -0.05) f.kv = 0;
+  }
+  const lo = 0.7;
+  const hi = VIEW_W - 0.7;
+  if (f.x < lo) f.x = lo;
+  if (f.x > hi) f.x = hi;
+  if (s.arena !== e.ar || s.dead > 0) return;
+  if (e.atk && e.type !== 'croc') foeAttack(s, e, f);
+  if (f.hit > 0 || f.ast !== 0) return;
+  const dx = s.x - f.x;
+  const adx = dx < 0 ? -dx : dx;
+  const v = (e.type === 'croc' ? ARENA.crocV : ARENA.foeV) * DT;
+  let dir = 0;
+  if (e.atk === 'throw') {
+    // keep a spear's throw away
+    if (adx < 2.6) dir = dx < 0 ? 1 : -1;
+    else if (adx > 5) dir = dx < 0 ? -1 : 1;
+  } else if (adx > 0.3) dir = dx < 0 ? -1 : 1;
+  f.face = dx < 0 ? -1 : 1;
+  if (dir !== 0) f.x += dir * v;
+  if (f.x < lo) f.x = lo;
+  if (f.x > hi) f.x = hi;
+};
+
 const foesStep = (c: Compiled, s: SimState) => {
   let bossHp = 0;
   let active = false;
@@ -1111,6 +1251,10 @@ const foesStep = (c: Compiled, s: SimState) => {
     if (f.hit > 0) f.hit -= 1;
     if (e.type === 'boss') {
       duelStep(s, e, f);
+      continue;
+    }
+    if (e.ar >= 0) {
+      arenaFoeStep(s, e, f);
       continue;
     }
     if (gada && e.atk && (e.type === 'rakshasa' || e.type === 'guard')) foeAttack(s, e, f);
@@ -1266,8 +1410,18 @@ export const step = (c: Compiled, s: SimState, feed: Feed = NO_FEED) => {
     }
   }
 
-  // --- the Brahmastra (Day 26)
-  if (lvl.bind) bindStep(c, s);
+  // --- the Brahmastra (Day 26) holds off while he fights on an arena floor
+  const fighting = s.arena >= 0 || s.exit >= 0;
+  if (lvl.bind && !fighting) bindStep(c, s);
+
+  // --- walking out of a won arena: taps are ignored until he reaches the right edge
+  if (s.exit >= 0) {
+    s.buffer = 0;
+    if (s.exitT > 0) {
+      s.exitT -= 1;
+      if (s.exitT === 0) s.ev.push('walkStart');
+    }
+  }
 
   // --- leap (a tap made while bound waits for the coils to loosen)
   const canLeap = (s.grounded || s.coyote > 0 || s.wall !== 0) && s.bound === 0;
@@ -1313,6 +1467,10 @@ export const step = (c: Compiled, s: SimState, feed: Feed = NO_FEED) => {
     }
     if (p && p.type === 'ice') s.vx *= 0.975;
     else s.vx = 0;
+    if (s.exit >= 0 && s.exitT === 0) {
+      s.vx = ARENA.walkV;
+      s.facing = 1;
+    }
   }
 
   // --- move X
@@ -1453,6 +1611,23 @@ export const step = (c: Compiled, s: SimState, feed: Feed = NO_FEED) => {
   hb = hitbox(s);
   if (s.y > s.peakY) s.peakY = s.y;
 
+  // --- arenas: stepping onto an unwon fighting ground starts the fight; walking out ends it
+  if (s.exit >= 0 && s.exitT === 0 && s.grounded && hb.x1 >= VIEW_W - 0.001) {
+    s.exit = -1;
+    s.ev.push('walkEnd');
+  }
+  if (s.exit < 0) {
+    let ai = -1;
+    for (const a of c.arenas) if (!s.arenaClear[a.i] && s.y >= a.y - 0.05 && s.y < a.y + a.h) ai = a.i;
+    if (ai >= 0 && s.arena !== ai) {
+      s.ev.push('arenaEnter');
+      // the lane-strikes and the coils hold off on the fighting ground
+      s.strikes = s.strikes.filter((k) => k.src !== -2);
+      s.bindT = 0;
+    }
+    s.arena = ai;
+  }
+
   // --- pickups
   for (let i = 0; i < c.motes.length; i++) {
     if (s.motes[i]) continue;
@@ -1527,6 +1702,8 @@ export const step = (c: Compiled, s: SimState, feed: Feed = NO_FEED) => {
     if (s.dead) break;
     const f = s.foes[e.i];
     if (f && f.down) continue;
+    // arena foes only meet him on their own ground (not as he leaps up through the floor)
+    if (e.ar >= 0 && s.arena !== e.ar) continue;
     const p = foePos(e, f, s.tick);
     if (!p.active) continue;
     const z = foeSize(e);
@@ -1575,7 +1752,7 @@ export const step = (c: Compiled, s: SimState, feed: Feed = NO_FEED) => {
   }
 
   // --- boss
-  bossStep(c, s);
+  if (s.arena < 0 && s.exit < 0) bossStep(c, s);
 
   // --- goal
   const g = c.goal;
@@ -1593,12 +1770,16 @@ export const step = (c: Compiled, s: SimState, feed: Feed = NO_FEED) => {
       if (target < s.camY) s.camY += (target - s.camY) * 0.12;
       if (s.y > s.camY + VIEW_H + 3) s.camY += (s.y - VIEW_H * 0.5 - s.camY) * 0.12;
       if (s.y < 0) die(c, s);
+    } else if (s.arena >= 0 || s.exit >= 0) {
+      // the fighting ground holds the view still
+      const a = c.arenas[s.arena >= 0 ? s.arena : s.exit];
+      if (a) s.camY += (a.y - VIEW_H * 0.28 - s.camY) * 0.1;
     } else {
       const target = s.y - VIEW_H * 0.4;
       if (target > s.camY) s.camY += (target - s.camY) * 0.1;
       if (s.y < s.camY - 2 && !s.grounded) die(c, s);
     }
-    if (lvl.rising && s.tick >= lvl.rising.delayTicks) {
+    if (lvl.rising && s.tick >= lvl.rising.delayTicks && s.arena < 0 && s.exit < 0) {
       s.doomY += lvl.rising.speed * DT;
       if (s.y < s.doomY) die(c, s);
     }

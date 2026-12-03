@@ -27,6 +27,6 @@ for (const day of days.length ? days : Object.keys(LEVELS).map(Number)) {
     }
     minHp = Math.min(minHp, s.hp);
   }
-  const keys = ['heroHit', 'shotHit', 'throw', 'foeWindup', 'foeCharge', 'bossWindup', 'bossCharge', 'bossEnraged', 'smash', 'combo', 'rageFull', 'rageSmash', 'heal', 'heroFelled', 'fall'];
+  const keys = ['arenaEnter', 'arenaClear', 'walkStart', 'walkEnd', 'lunge', 'enemyDown', 'heroHit', 'shotHit', 'throw', 'foeWindup', 'foeCharge', 'bossWindup', 'bossCharge', 'bossEnraged', 'smash', 'combo', 'rageFull', 'rageSmash', 'heal', 'heroFelled', 'fall'];
   console.log(`day ${day} t=${(s.finishTick / 60).toFixed(1)}s hp ${s.hp}/${s.maxHp} min ${minHp} ` + keys.map((k) => `${k}:${n[k] ?? 0}${firsts[k] !== undefined ? `@${firsts[k]}` : ''}`).join(' '));
 }
