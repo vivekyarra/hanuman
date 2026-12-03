@@ -14,10 +14,246 @@ export const CINE_CUES: Readonly<Record<string, readonly (readonly [number, stri
     [5.69, 'He sees the rising sun — a ripe, glowing fruit.'],
     [9.95, 'He leaps.'],
   ],
+  day02_post: [
+    [1.3, 'The Vajra strikes. The child falls from the sky.'],
+  ],
+  day02_pre: [
+    [0.7, 'The child still climbs toward the burning fruit.'],
+    [4.44, 'Indra, king of the gods, rides out on his white elephant.'],
+    [9.29, 'Thunder gathers in his hand.'],
+  ],
+  day03_post: [
+    [0.88, 'Every god gives a boon.'],
+    [3.13, 'The child can grow as vast as a mountain, or small as a seed.'],
+  ],
+  day03_pre: [
+    [0.7, 'The child lies still. Grieving, the Wind God stops all breath in the world.'],
+    [7.29, 'The gods come down to heal the son of Vayu.'],
+  ],
+  day04_post: [
+    [1.3, '\'You will forget your strength,\' they say, \'until someone reminds you.\''],
+  ],
+  day04_pre: [
+    [0.7, 'Full of power and play, the child tumbles through the forest of the sages.'],
+    [6.09, 'He bursts their fruit and scatters their offerings.'],
+    [9.91, 'The sages are patient. Then they are not.'],
+  ],
+  day05_post: [
+    [0.7, 'From the lookout, Sugriva sees two archers dressed in bark.'],
+    [5.38, '"Go, Hanuman. Learn who they are."'],
+  ],
+  day05_pre: [
+    [0.7, 'Years pass. The child has grown, and remembers nothing of his strength.'],
+    [7.27, 'Hanuman serves Sugriva, exiled on Rishyamukha hill, hiding from his brother Vali.'],
+  ],
+  day06_post: [
+    [0.7, 'Rama turns to Lakshmana: "Not one word out of place. Only a master of the Vedas speaks so."'],
+    [9.26, 'Hanuman bows. He has found his Lord.'],
+  ],
+  day06_pre: [
+    [0.7, 'Two archers in bark garments walk through the forest below.'],
+    [5.02, 'Sugriva fears they are Vali’s men.'],
+    [8.22, 'Hanuman goes down to meet them, disguised as a wandering scholar.'],
+  ],
+  day07_post: [
+    [0.7, 'Sugriva comes out to greet the princes. A great friendship is about to begin.'],
+    [7.4, 'Hanuman wonders: what stirred in him on the cliff?'],
+  ],
+  day07_pre: [
+    [0.7, 'Rama tells of Sita, stolen away. Hanuman’s heart goes out to him.'],
+    [7.01, 'He lifts the two princes onto his shoulders and climbs to Sugriva.'],
+  ],
+  day08_post: [
+    [0.7, 'Hand in hand, they swear friendship before the flame.'],
+    [4.77, 'Sugriva shows the ornaments Sita let fall. Rama weeps; Hanuman bows.'],
+  ],
+  day08_pre: [
+    [0.7, 'Rama and Sugriva meet, both robbed of what they love.'],
+    [4.93, 'Hanuman lights a sacred fire to witness their vow.'],
+  ],
+  day09_post: [
+    [0.7, 'Rama\'s arrow finds Vali, who blesses Sugriva and forgives.'],
+    [5.62, 'Kishkindha is open. The throne passes to its rightful king.'],
+  ],
+  day09_pre: [
+    [0.7, 'Kishkindha rises in stone, ruled by Vali, Sugriva\'s mighty brother.'],
+    [6.24, 'Hanuman climbs the walls to bring Sugriva\'s cause close to the keep.'],
+  ],
+  day10_post: [
+    [0.7, 'Bears, monkeys and mighty leaders gather by the thousand.'],
+    [5.09, 'Rama watches, and hope stirs in him.'],
+  ],
+  day10_pre: [
+    [0.7, 'The monsoon ends. Mist rises from the forest floor.'],
+    [6.11, 'Vanara hosts march in from every hill, answering Sugriva\'s call.'],
+  ],
+  day11_post: [
+    [1.09, 'Day after day they search every cave and hill.'],
+    [5.21, 'No trace of Sita yet.'],
+  ],
+  day11_pre: [
+    [0.7, 'Sugriva\'s month is short. Hanuman marches south with Angada and Jambavan.'],
+    [7.46, 'The Vindhya forest swallows the road.'],
+  ],
+  day12_post: [
+    [0.94, 'At last a cavern mouth breathes cool, damp air.'],
+    [5.3, 'Something golden glimmers within.'],
+  ],
+  day12_pre: [
+    [0.7, 'Past the Vindhya hills the land turns to dust and bare stone.'],
+    [5.27, 'The vanaras are parched. Still Hanuman climbs, scanning the horizon.'],
+  ],
+  day13_post: [
+    [0.7, 'The hermitess Swayamprabha feeds them and bids them close their eyes.'],
+    [5.91, 'When they open them, the sea breaks before their feet.'],
+  ],
+  day13_pre: [
+    [0.7, 'Starving and lost, the vanaras slip into a hidden cave.'],
+    [5.2, 'Inside, golden trees and jewelled halls glimmer in the dark.'],
+  ],
+  day14_post: [
+    [0.7, 'To return without news is to face the king\'s wrath.'],
+    [4.7, 'Silence settles over the weary vanaras.'],
+  ],
+  day14_pre: [
+    [0.7, 'The month Sugriva granted has ended. The sun sets on empty hands.'],
+    [7.05, 'Behind them the dark creeps up the cliff.'],
+  ],
+  day15_post: [
+    [1.3, 'The waves roll on. No one speaks.'],
+  ],
+  day15_pre: [
+    [0.7, 'Angada sits on the southern shore and will not rise.'],
+    [4.87, 'He would rather fast than return with nothing. The others sit with him.'],
+  ],
+  day16_post: [
+    [0.74, '"Sita is in Lanka, beyond the hundred-league sea," he says.'],
+    [5.47, 'Hope returns to the vanaras.'],
+  ],
+  day16_pre: [
+    [0.7, 'On a high cliff lives Sampati, the old vulture, brother of noble Jatayu.'],
+    [6.42, 'He has waited long for someone to climb to him.'],
+  ],
+  day17_post: [
+    [0.7, 'None can cross and return. Hanuman stays silent, thinking himself ordinary.'],
+    [7.74, 'The waves go on forever.'],
+  ],
+  day17_pre: [
+    [0.7, 'Sampati has shown them Lanka: a hundred leagues of open sea.'],
+    [5.22, 'One by one the vanaras say how far they can leap.'],
+  ],
+  day18_post: [
+    [0.7, 'Hanuman grows, vast as the mountain. The earth trembles.'],
+    [6.26, 'Mahendra bows beneath his feet.'],
+  ],
+  day18_pre: [
+    [0.7, '"Son of the Wind, why are you silent?" asks old Jambavan.'],
+    [6.24, '"Remember who you are. You can leap the sea."'],
+    [10.62, 'Strength long forgotten stirs in Hanuman\'s blood.'],
+  ],
+  day19_post: [
+    [0.7, 'Like an arrow loosed by Rama, he streaks across the sea.'],
+    [4.99, 'Far below, something golden stirs in the waves.'],
+  ],
   day19_pre: [
     [0.3, 'On the mountain, he remembers who he is.'],
     [4.2, 'He grows vast as a mountain.'],
     [9.2, 'He crouches, and leaps.'],
+  ],
+  day20_post: [
+    [0.7, 'He touches the peak in thanks, and flies on.'],
+    [4.49, 'Duty first. The sea is wide, and the day is long.'],
+  ],
+  day20_pre: [
+    [0.7, 'From the waves a golden mountain rises, and a gentle voice calls.'],
+    [5.92, 'Mainaka offers rest, honouring the Wind God who was his friend.'],
+    [10.75, 'Hanuman bows. He has a promise to keep.'],
+  ],
+  day21_post: [
+    [0.7, 'He slips in and out, unharmed. Surasa blesses him.'],
+    [6.31, 'Cleverness, not force, wins the day.'],
+  ],
+  day21_pre: [
+    [0.7, 'The gods send Surasa, mother of serpents, to test him.'],
+    [5.01, 'Her jaws open wide as the sky: "Enter my mouth, as the gods decree."'],
+    [10.46, 'Hanuman smiles. A mountain can also be a seed.'],
+  ],
+  day22_post: [
+    [0.7, 'Hanuman swells, and tears her grasp apart.'],
+    [4.63, 'The shadow is his own again, and the ocean shines.'],
+  ],
+  day22_pre: [
+    [0.7, 'Beneath the waves, the demoness Simhika seizes his shadow.'],
+    [5.2, 'Something unseen drags at him, and the dark begins to rise.'],
+  ],
+  day23_post: [
+    [0.7, 'She falls, and remembers Brahma\'s words: Lanka\'s end is near.'],
+    [5.84, 'The gate stands open. The city sleeps.'],
+  ],
+  day23_pre: [
+    [0.7, 'Lanka rises golden from the island, guarded by a fierce rakshasi.'],
+    [6.19, 'Lankini bars the gate: "Who dares enter?"'],
+    [9.22, 'Hanuman raises his gada. Let her strike first, then answer.'],
+  ],
+  day24_post: [
+    [0.7, 'A sleeping queen, jewelled and fair. But no, this is not Sita.'],
+    [6.98, 'Hanuman does not rest. He searches on.'],
+  ],
+  day24_pre: [
+    [0.7, 'Night falls on Lanka. Hanuman shrinks to the size of a cat.'],
+    [6.59, 'He moves over the rooftops, unseen, searching every palace.'],
+    [11.41, 'Rakshasa guards pace the roofs. Slip past them, or silence them.'],
+  ],
+  day25_post: [
+    [0.7, 'She took Rama\'s ring, and sent back her jewel with a blessing.'],
+    [5.33, 'Then the grove lay wrecked, and Akshaya Kumara, Ravana\'s son, fell to the gada.'],
+  ],
+  day25_pre: [
+    [0.7, 'In a grove of Ashoka trees, a lone woman sits in sorrow.'],
+    [5.58, 'Hanuman watches from the branches. Could this be Sita?'],
+    [10.56, 'Then Lanka will learn the strength of Rama\'s messenger.'],
+  ],
+  day26_post: [
+    [0.7, 'The Brahmastra binds him. Honouring Brahma, he does not break free.'],
+    [6.79, 'Dragged before Ravana, Hanuman stands tall. He is Rama\'s messenger.'],
+  ],
+  day26_pre: [
+    [0.7, 'Hanuman has shaken Ravana\'s grove, and the rakshasas rush upon him.'],
+    [6.0, 'Last comes Indrajit, the king\'s great son, with a bow that never misses.'],
+    [11.51, 'He looses the Brahmastra. Its coils bind, again and again.'],
+  ],
+  day27_post: [
+    [0.7, 'From roof to roof he leaps, and the golden city burns behind him.'],
+    [5.71, 'Only Sita\'s grove is untouched. He bows to the sea, and flies home.'],
+  ],
+  day27_pre: [
+    [0.7, 'They set his tail alight, to shame him before all Lanka.'],
+    [4.96, 'But the fire does not burn the Son of the Wind. Sita has prayed for him.'],
+  ],
+  day28_post: [
+    [0.7, 'Hanuman turns north. Night is short and the road is long.'],
+    [6.5, 'He leaps, and the wind itself runs to keep pace.'],
+  ],
+  day28_pre: [
+    [0.7, 'In the battle, Lakshmana falls, struck by Ravana\'s spear. All Rama\'s hope grows dim.'],
+    [8.83, 'Healer Sushena speaks: only the Sanjeevani herb, from the Himalaya, before dawn.'],
+  ],
+  day29_post: [
+    [0.7, 'Bharata sees a vast shape in the sky and looses an arrow. Hanuman falls, then rises.'],
+    [8.97, 'Told of Rama\'s need, Bharata bows. The flight goes on.'],
+  ],
+  day29_pre: [
+    [0.7, 'On the Himalaya, a thousand herbs glow in the dark. Which one is Sanjeevani?'],
+    [7.33, 'A holy sage offers rest by his lake. His eyes are a demon\'s: Kalanemi.'],
+    [14.15, 'No time to search. Hanuman will carry the whole mountain.'],
+  ],
+  day30_post: [
+    [0.7, 'The herb\'s fragrance wakes Lakshmana, whole and strong.'],
+    [5.52, 'Rama embraces Hanuman: "You are as dear to me as my brother Bharata."'],
+  ],
+  day30_pre: [
+    [0.7, 'The mountain is in his hands, and the east grows pale.'],
+    [5.13, 'Lakshmana lies waiting. Rama waits. Dawn must not come first.'],
   ],
 };
 
@@ -25,4 +261,61 @@ export const CINE_CUES: Readonly<Record<string, readonly (readonly [number, stri
 export const STILLS: Readonly<Record<string, number>> = {
   day01_post: 3,
   day01_pre: 3,
+  day02_post: 3,
+  day02_pre: 3,
+  day03_post: 3,
+  day03_pre: 3,
+  day04_post: 2,
+  day04_pre: 3,
+  day05_post: 3,
+  day05_pre: 3,
+  day06_post: 3,
+  day06_pre: 3,
+  day07_post: 2,
+  day07_pre: 3,
+  day08_post: 3,
+  day08_pre: 3,
+  day09_post: 3,
+  day09_pre: 3,
+  day10_post: 2,
+  day10_pre: 3,
+  day11_post: 2,
+  day11_pre: 3,
+  day12_post: 2,
+  day12_pre: 3,
+  day13_post: 3,
+  day13_pre: 3,
+  day14_post: 2,
+  day14_pre: 3,
+  day15_post: 2,
+  day15_pre: 3,
+  day16_post: 3,
+  day16_pre: 3,
+  day17_post: 2,
+  day17_pre: 3,
+  day18_post: 2,
+  day18_pre: 3,
+  day19_post: 4,
+  day20_post: 3,
+  day20_pre: 3,
+  day21_post: 3,
+  day21_pre: 3,
+  day22_post: 2,
+  day22_pre: 3,
+  day23_post: 2,
+  day23_pre: 3,
+  day24_post: 2,
+  day24_pre: 3,
+  day25_post: 3,
+  day25_pre: 3,
+  day26_post: 3,
+  day26_pre: 3,
+  day27_post: 3,
+  day27_pre: 3,
+  day28_post: 2,
+  day28_pre: 3,
+  day29_post: 3,
+  day29_pre: 3,
+  day30_post: 3,
+  day30_pre: 3,
 };
