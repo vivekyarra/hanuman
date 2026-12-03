@@ -32,6 +32,8 @@ export type MapNode = {
   best: MyBest | null;
   /** e.g. "Unlocks Thu, Dec 12" for locked nodes */
   note: string | null;
+  /** playable, but not today's chapter: the run is practice (unranked) */
+  practice: boolean;
 };
 
 export type MapAct = { n: number; title: string; days: [number, number] };
@@ -39,9 +41,23 @@ export type MapAct = { n: number; title: string; days: [number, number] };
 export type MapData = { nodes: MapNode[]; acts: MapAct[]; todayDay: number; focusDay: number };
 
 /** Build map data from init + bests. `isPlayable` decides which days can be played. */
-export const buildMapData = (init: InitResponse, bests: Record<number, MyBest>, focusDay: number, isPlayable?: (day: number) => boolean): MapData => {
+export const buildMapData = (
+  init: InitResponse,
+  official: Record<number, MyBest>,
+  focusDay: number,
+  isPlayable?: (day: number) => boolean,
+  practiceBests?: Record<number, MyBest>,
+  todayDay?: number,
+): MapData => {
   const can = isPlayable ?? ((d: number) => d <= init.todayDay && d <= init.builtDays);
-  const today = Math.min(init.todayDay, Math.max(1, init.builtDays));
+  const today = todayDay ?? Math.min(init.todayDay, Math.max(1, init.builtDays));
+  // the better of the official and the practice best, per chapter
+  const bests: Record<number, MyBest> = { ...official };
+  for (const [d, p] of Object.entries(practiceBests ?? {})) {
+    const k = Number(d);
+    const b = bests[k];
+    if (!b || p.ms < b.ms) bests[k] = p;
+  }
   const nodes = CHAPTERS.map((ch): MapNode => {
     const b = bests[ch.day] ?? null;
     const playable = can(ch.day);
@@ -56,6 +72,7 @@ export const buildMapData = (init: InitResponse, bests: Record<number, MyBest>, 
       stars: medalStars(b?.medal),
       best: b,
       note: state === 'locked' ? `Unlocks ${formatUnlock(ch.day, init.seasonStart)}` : state === 'soon' ? 'Being painted…' : null,
+      practice: playable && ch.day !== today,
     };
   });
   return { nodes, acts: ACTS.map((a) => ({ n: a.n, title: a.title, days: a.days })), todayDay: today, focusDay };
@@ -66,6 +83,10 @@ export const buildMapData = (init: InitResponse, bests: Record<number, MyBest>, 
 export type MapOpts = {
   init: InitResponse;
   bests: Record<number, MyBest>;
+  /** personal bests from practice / replay runs */
+  practice?: Record<number, MyBest>;
+  /** today's ranked chapter */
+  today?: number;
   focusDay: number;
   onPlay(day: number): void;
   onBack(): void;
@@ -81,7 +102,7 @@ const STEP = 104;
 const lane = (i: number) => 50 + Math.sin(i * 1.05 + 0.6) * 26;
 
 export const renderMap = (o: MapOpts): { el: HTMLElement; mount(): void; destroy(): void } => {
-  const data = o.data ?? buildMapData(o.init, o.bests, o.focusDay, o.isPlayable);
+  const data = o.data ?? buildMapData(o.init, o.bests, o.focusDay, o.isPlayable, o.practice, o.today);
   const cleared = data.nodes.filter((n) => n.state === 'cleared').length;
   const starSum = data.nodes.reduce((a, n) => a + n.stars, 0);
   const nodeEls = new Map<number, HTMLButtonElement>();
@@ -180,11 +201,25 @@ export const renderMap = (o: MapOpts): { el: HTMLElement; mount(): void; destroy
           chip([h('b', null, String(n.best.falls)), n.best.falls === 1 ? ' fall' : ' falls'], { icon: 'fall' }),
         )
       : null;
+    const label = n.practice ? (n.state === 'cleared' ? 'Replay' : 'Practice') : n.state === 'cleared' ? 'Play again' : 'Play chapter';
     const cta = canPlay
-      ? button(n.state === 'cleared' ? 'Play again' : 'Play chapter', () => {
-          m.close();
-          o.onPlay(n.day);
-        }, { kind: 'primary', size: 'lg', icon: 'play', block: true, sheen: n.state === 'available', cls: 'mc-leap' })
+      ? h(
+          'div',
+          { class: 'cs-act' },
+          button(label, () => {
+            m.close();
+            o.onPlay(n.day);
+          }, { kind: 'primary', size: 'lg', icon: 'play', block: true, sheen: n.state === 'available' && !n.practice, cls: 'mc-leap' }),
+          h(
+            'p',
+            { class: `cs-note ${n.practice ? 'practice' : ''}` },
+            n.practice
+              ? n.day > data.todayDay
+                ? `Practice · ranked on ${formatUnlock(n.day, o.init.seasonStart)}`
+                : "Practice · only today's chapter is ranked"
+              : 'Ranked on the daily board',
+          ),
+        )
       : h('p', { class: 'cs-locked' }, h('span', { html: icon(n.state === 'soon' ? 'clock' : 'lock', 18) }), n.state === 'soon' ? 'This chapter is still being painted.' : `${n.note ?? 'Locked'} — come back then.`);
     const m = modal(
       sheetHost ?? document.body,

@@ -20,6 +20,10 @@ export type StartOpts = {
   muted: boolean;
   onLeap(day: number): void;
   onMap(): void;
+  /** open the 30-chapter picker */
+  onChoose(): void;
+  /** this chapter is not today's: it plays as practice */
+  practice: boolean;
   onEnemy(): void;
   onInvade(c: OpenClimb): void;
   onSettings(): void;
@@ -105,7 +109,7 @@ export const renderStart = (o: StartOpts): HTMLElement => {
     : null;
 
   const play = button(
-    o.playable ? (climbed ? 'Play again' : "Play today's chapter") : 'Open chapters',
+    o.playable ? (o.practice ? (climbed ? 'Replay chapter' : 'Practice chapter') : climbed ? 'Play again' : "Play today's chapter") : 'Open chapters',
     () => (o.playable ? o.onLeap(day) : o.onMap()),
     { kind: 'primary', size: 'xl', icon: o.playable ? 'play' : 'map', block: true, sheen: true, cls: 'leap-btn home-play', aria: o.playable ? `Play Day ${day}: ${ch.title}` : 'Open the chapter map' },
   );
@@ -114,6 +118,10 @@ export const renderStart = (o: StartOpts): HTMLElement => {
     o.todayPlayable !== null && o.todayPlayable !== day
       ? button(`Today is Day ${o.todayPlayable} — play it`, () => o.onLeap(o.todayPlayable ?? day), { kind: 'ghost', size: 'sm', icon: 'next', cls: 'today-link' })
       : null;
+
+  const practiceNote = o.practice
+    ? h('p', { class: 'practice-line' }, h('span', { html: icon('info', 14) }), `Practice run — only today's chapter (Day ${o.todayPlayable ?? 1}) is ranked.`)
+    : null;
 
   const chapterBlock = h(
     'section',
@@ -127,7 +135,7 @@ export const renderStart = (o: StartOpts): HTMLElement => {
   const doors = h(
     'nav',
     { class: 'doors', 'aria-label': 'More' },
-    doorTile('map', 'Chapters', () => o.onMap(), { badge: `${Object.keys(init.myBests).length}/30` }),
+    doorTile('map', 'Chapters', () => o.onChoose(), { badge: `${Object.keys(init.myBests).length}/30` }),
     doorTile('trophy', 'Ranks', o.onLeaderboard),
     doorTile('book', 'Story', o.onStory),
     doorTile('swords', 'Trials', o.onTrials),
@@ -156,7 +164,7 @@ export const renderStart = (o: StartOpts): HTMLElement => {
     else o.onEnemy();
   });
 
-  const bottom = h('div', { class: 'home-bottom' }, chapterBlock, play, todayLink, doors, enemy);
+  const bottom = h('div', { class: 'home-bottom' }, chapterBlock, play, practiceNote, todayLink, doors, enemy);
 
   return h(
     'section',

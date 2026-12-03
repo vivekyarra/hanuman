@@ -13,6 +13,7 @@ import {
   ensureBody,
   ensureGada,
   ensureMango,
+  ensureMountainProp,
   ensureHead,
   ensureHeroRays,
   headAnchor,
@@ -34,6 +35,7 @@ import {
   type HeroPose,
 } from './heroArt';
 import type { Particles } from './fx';
+import { PHOTO_FRAMES, PHOTO_GADA, PHOTO_KEY, PHOTO_PPW, photoReady, type PhotoPose } from './heroPhoto';
 import { GOLD_N, hexNum } from './paint';
 import type { Stage } from './stage';
 
@@ -52,6 +54,9 @@ export type HeroInput = {
   /** the run is finished */
   done?: boolean;
 };
+
+/** What the scene is doing with him; picks the photo puppet's base stance (no-op when painted). */
+export type HeroMode = 'run' | 'climb' | 'dive' | 'arena';
 
 type Action = { kind: 'smash' | 'hurt' | 'stagger'; t: number; dir: -1 | 1 | 0 };
 /** gada on the back (slung) → reaching over the shoulder (drawing) → in hand (armed) → back again */
@@ -214,6 +219,15 @@ export class HeroView {
   private armT = 0;
   private foeNear = false;
   private calm = 99;
+  private mode: HeroMode = 'climb';
+  /** adult days: the photo puppet replaces the painted layers once the atlas has loaded */
+  private canPhoto: boolean;
+  private photoOn = false;
+  private photo: Phaser.GameObjects.Image | null = null;
+  private pgada: Phaser.GameObjects.Image | null = null;
+  private pgadaBack = false;
+  private mount: Phaser.GameObjects.Image | null = null;
+  private swing: XY[] = [];
 
   constructor(scene: Phaser.Scene, layer: Phaser.GameObjects.Layer, U: number, form: HeroForm, goldenTail: boolean, parts: Particles | null, level?: Level) {
     this.scene = scene;
@@ -229,6 +243,7 @@ export class HeroView {
     this.size = sizeFor(this.day, form);
     this.canSling = this.look.mace && this.look.form === 'adult';
     this.slung = this.canSling ? { ...this.look, sling: true } : this.look;
+    this.canPhoto = this.look.form === 'adult';
     this.bakeAll();
     ensureHeroRays(scene);
     const add = (key: string, tint: number) => scene.add.image(0, 0, key).setBlendMode(Phaser.BlendModes.ADD).setTint(tint).setAlpha(0);
@@ -744,86 +759,95 @@ export class HeroView {
     const X = (h.x + offX) * U;
     const Y = -(h.y - offY) * U;
     this.rig.setPosition(X, Y).setScale(sx * sc * facing, sy * sc).setRotation(rot);
-    // ---- layers
-    const movePose: HeroPose = !h.grounded ? (h.vy > 1 ? 'leap' : 'fall') : 'idle';
-    const Lb = armed ? L : this.slung;
-    const fbPose = MOVE_POSES.includes(pose) ? pose : movePose;
-    // until the in-hand set is baked, fall back to the slung look (the gada stays on his back)
-    const fb = this.canSling ? this.slung : L;
-    const want = bodyKey(Lb, pose, grown);
-    const bk = this.pick(want, bodyKey(fb, fbPose));
-    const ak = bk === want ? this.pick(armKey(Lb, pose, grown), armKey(fb, fbPose)) : armKey(fb, fbPose);
-    const shown: HeroPose = bk === want ? pose : fbPose;
-    // pose changes cross-fade: the outgoing frame lingers a few frames under the new one
-    if (this.body.texture.key !== bk) this.ghost(0, this.body);
-    this.place(this.body, bk, 0, 0);
-    // the near arm swings about the shoulder (anticipation, flail, grab, follow-through)
-    this.armRot += (armTarget - this.armRot) * Math.min(1, dt * 22);
-    const sp = shoulderAnchor(L, shown);
-    const ar = this.armRot;
-    const ca = Math.cos(ar);
-    const sa0 = Math.sin(ar);
-    if (this.arm.texture.key !== ak) this.ghost(2, this.arm);
-    this.place(this.arm, ak, (sp.x - (ca * sp.x - sa0 * sp.y)) * U, (sp.y - (sa0 * sp.x + ca * sp.y)) * U, ar);
-    const ha = headAnchor(L, shown);
-    // the slung gada: its own image behind the body, swaying with his movement
-    if (this.gada) {
-      const onBack = !armed || bk !== want;
-      this.gadaA += ((onBack ? 1 : 0) - this.gadaA) * Math.min(1, dt * 30);
-      this.gada.setVisible(this.gadaA > 0.02).setAlpha(this.gadaA);
-      const sa = slingAnchor(this.slung, shown);
-      const sway = Math.sin(t * 2.3) * 0.03 + Math.max(-0.18, Math.min(0.18, h.vy * 0.012)) + this.whip * 0.12 * Math.sin(t * 14) - this.armRot * 0.15;
-      this.place(this.gada, gadaKey(L), sa.x * U, sa.y * U, sa.rot + sway);
-    }
-    // shrunk: keep the face readable (head scales up relative to the body)
-    let hs = 1 + Math.max(0, 1 - this.scaleV) * 0.7;
-    if (expr === 'puff') {
-      // cheeks balloon out (Day 1's mango: bigger, wobbling)
-      const pf = mango ? 0.1 * backOut(clamp01((Math.max(0, ft) - MANGO.chomp) / 0.25)) : 0;
-      hs *= 1 + pf + Math.sin(t * 16) * 0.025;
-    }
-    if (expr === 'bite') hs *= 1.06;
-    const nod = h.grounded && !act ? Math.sin(t * 2.6 + 0.6) * 0.004 * U : 0;
-    // hair and head ride a slow wind sway
-    const hsway = Math.sin(t * 1.7) * 0.02 + (h.grounded ? 0 : -h.vy * 0.004);
-    const hk = headKey(L, expr, blink, bruise, glowExpr);
-    const hkey = this.pick(hk, headKey(L, 'determined'));
-    if (this.head.texture.key !== hkey) this.ghost(1, this.head);
-    this.place(this.head, hkey, ha.x * U, ha.y * U + nod, ha.rot + hsway * 0.3, hs);
-    this.fadeGhosts(dt);
-    // eye glow (divine): a warm bloom over the eyes
-    const hr = ha.rot + hsway * 0.3;
-    const rc = Math.cos(hr);
-    const rs = Math.sin(hr);
-    const hk0 = hs * headScale(L);
-    const hp = (qx: number, qy: number) => ({ x: (ha.x + (qx * rc - qy * rs) * hk0) * U, y: (ha.y + (qx * rs + qy * rc) * hk0) * U + nod });
-    const eye = hp(0.09, -0.17);
-    // battle form: the eyes burn red, hotter each day
-    const rageEye = this.rage > 0 && !glowExpr && expr !== 'wince' ? 0.5 + 0.4 * this.rage + Math.sin(t * 7) * 0.1 : 0;
-    this.eyeGlow.setTint(glowExpr ? 0xffe080 : 0xff3818);
-    this.eyeGlow.setPosition(eye.x, eye.y).setScale((U * (this.rage > 0 ? 0.4 : 0.32)) / 128).setAlpha(glowExpr ? 0.55 + Math.sin(t * 9) * 0.15 : rageEye);
-    this.drawHair(hp, hsway, h, hs);
-    const mouth = hp(0.16, -0.06);
-    this.mouth = this.rigToWorld(mouth.x, mouth.y);
-    // breath steam (battle form): a hot exhale every second or so
-    if (this.rage > 0 && this.parts && !h.hidden && this.alpha > 0.5) {
-      this.steamT -= dt;
-      if (this.steamT < 0) {
-        this.steamT = 1.1 - this.rage * 0.4;
-        for (let i = 0; i < 2; i++)
-          this.parts.emit({ key: 'p_puff', x: this.mouth.x, y: this.mouth.y, vx: facing * U * (0.5 + Math.random() * 0.4), vy: -U * (0.3 + Math.random() * 0.3), drag: 2.5, life: 0.6, s0: U / 160, s1: U / 70, a0: 0.3, a1: 0, tint: 0xf4e8dc });
+    // ---- layers: the photo puppet (the cinematic's Hanuman) once its atlas is in, else painted
+    if (!this.photoOn && this.canPhoto && photoReady(this.scene)) this.enablePhoto();
+    let tailAt: XY | null;
+    let sashAt: XY | null = null;
+    if (this.photoOn) tailAt = this.layPhoto(dt, h, pose, { fin, roar, felled, cling, ft, mango });
+    else {
+      const movePose: HeroPose = !h.grounded ? (h.vy > 1 ? 'leap' : 'fall') : 'idle';
+      const Lb = armed ? L : this.slung;
+      const fbPose = MOVE_POSES.includes(pose) ? pose : movePose;
+      // until the in-hand set is baked, fall back to the slung look (the gada stays on his back)
+      const fb = this.canSling ? this.slung : L;
+      const want = bodyKey(Lb, pose, grown);
+      const bk = this.pick(want, bodyKey(fb, fbPose));
+      const ak = bk === want ? this.pick(armKey(Lb, pose, grown), armKey(fb, fbPose)) : armKey(fb, fbPose);
+      const shown: HeroPose = bk === want ? pose : fbPose;
+      // pose changes cross-fade: the outgoing frame lingers a few frames under the new one
+      if (this.body.texture.key !== bk) this.ghost(0, this.body);
+      this.place(this.body, bk, 0, 0);
+      // the near arm swings about the shoulder (anticipation, flail, grab, follow-through)
+      this.armRot += (armTarget - this.armRot) * Math.min(1, dt * 22);
+      const sp = shoulderAnchor(L, shown);
+      const ar = this.armRot;
+      const ca = Math.cos(ar);
+      const sa0 = Math.sin(ar);
+      if (this.arm.texture.key !== ak) this.ghost(2, this.arm);
+      this.place(this.arm, ak, (sp.x - (ca * sp.x - sa0 * sp.y)) * U, (sp.y - (sa0 * sp.x + ca * sp.y)) * U, ar);
+      const ha = headAnchor(L, shown);
+      // the slung gada: its own image behind the body, swaying with his movement
+      if (this.gada) {
+        const onBack = !armed || bk !== want;
+        this.gadaA += ((onBack ? 1 : 0) - this.gadaA) * Math.min(1, dt * 30);
+        this.gada.setVisible(this.gadaA > 0.02).setAlpha(this.gadaA);
+        const sa = slingAnchor(this.slung, shown);
+        const sway = Math.sin(t * 2.3) * 0.03 + Math.max(-0.18, Math.min(0.18, h.vy * 0.012)) + this.whip * 0.12 * Math.sin(t * 14) - this.armRot * 0.15;
+        this.place(this.gada, gadaKey(L), sa.x * U, sa.y * U, sa.rot + sway);
       }
-    }
-    // ---- story items
-    if (this.ringGlint || this.jewelGlow) {
-      const ia = itemAnchors(armed ? L : this.slung, shown);
-      const tw = 0.5 + 0.5 * Math.sin(this.t * 3.1);
-      this.ringGlint?.setPosition(ia.hand.x * U, ia.hand.y * U).setRotation(this.t * 1.5).setScale((U / 40) * (0.18 + tw * 0.25)).setAlpha(0.3 + tw * 0.6);
-      this.jewelGlow?.setPosition(ia.waist.x * U, ia.waist.y * U).setScale((U * (0.26 + tw * 0.06)) / 128).setAlpha(0.3 + tw * 0.25);
-    }
-    if (this.herbGlow) {
-      const m = mountainAnchor(L, shown);
-      this.herbGlow.setPosition(m.x * U, m.y * U).setScale((U * 1.4) / 128).setAlpha(0.45 + Math.sin(this.t * 2.3) * 0.2);
+      // shrunk: keep the face readable (head scales up relative to the body)
+      let hs = 1 + Math.max(0, 1 - this.scaleV) * 0.7;
+      if (expr === 'puff') {
+        // cheeks balloon out (Day 1's mango: bigger, wobbling)
+        const pf = mango ? 0.1 * backOut(clamp01((Math.max(0, ft) - MANGO.chomp) / 0.25)) : 0;
+        hs *= 1 + pf + Math.sin(t * 16) * 0.025;
+      }
+      if (expr === 'bite') hs *= 1.06;
+      const nod = h.grounded && !act ? Math.sin(t * 2.6 + 0.6) * 0.004 * U : 0;
+      // hair and head ride a slow wind sway
+      const hsway = Math.sin(t * 1.7) * 0.02 + (h.grounded ? 0 : -h.vy * 0.004);
+      const hk = headKey(L, expr, blink, bruise, glowExpr);
+      const hkey = this.pick(hk, headKey(L, 'determined'));
+      if (this.head.texture.key !== hkey) this.ghost(1, this.head);
+      this.place(this.head, hkey, ha.x * U, ha.y * U + nod, ha.rot + hsway * 0.3, hs);
+      this.fadeGhosts(dt);
+      // eye glow (divine): a warm bloom over the eyes
+      const hr = ha.rot + hsway * 0.3;
+      const rc = Math.cos(hr);
+      const rs = Math.sin(hr);
+      const hk0 = hs * headScale(L);
+      const hp = (qx: number, qy: number) => ({ x: (ha.x + (qx * rc - qy * rs) * hk0) * U, y: (ha.y + (qx * rs + qy * rc) * hk0) * U + nod });
+      const eye = hp(0.09, -0.17);
+      // battle form: the eyes burn red, hotter each day
+      const rageEye = this.rage > 0 && !glowExpr && expr !== 'wince' ? 0.5 + 0.4 * this.rage + Math.sin(t * 7) * 0.1 : 0;
+      this.eyeGlow.setTint(glowExpr ? 0xffe080 : 0xff3818);
+      this.eyeGlow.setPosition(eye.x, eye.y).setScale((U * (this.rage > 0 ? 0.4 : 0.32)) / 128).setAlpha(glowExpr ? 0.55 + Math.sin(t * 9) * 0.15 : rageEye);
+      this.drawHair(hp, hsway, h, hs);
+      const mouth = hp(0.16, -0.06);
+      this.mouth = this.rigToWorld(mouth.x, mouth.y);
+      // breath steam (battle form): a hot exhale every second or so
+      if (this.rage > 0 && this.parts && !h.hidden && this.alpha > 0.5) {
+        this.steamT -= dt;
+        if (this.steamT < 0) {
+          this.steamT = 1.1 - this.rage * 0.4;
+          for (let i = 0; i < 2; i++)
+            this.parts.emit({ key: 'p_puff', x: this.mouth.x, y: this.mouth.y, vx: facing * U * (0.5 + Math.random() * 0.4), vy: -U * (0.3 + Math.random() * 0.3), drag: 2.5, life: 0.6, s0: U / 160, s1: U / 70, a0: 0.3, a1: 0, tint: 0xf4e8dc });
+        }
+      }
+      // ---- story items
+      if (this.ringGlint || this.jewelGlow) {
+        const ia = itemAnchors(armed ? L : this.slung, shown);
+        const tw = 0.5 + 0.5 * Math.sin(this.t * 3.1);
+        this.ringGlint?.setPosition(ia.hand.x * U, ia.hand.y * U).setRotation(this.t * 1.5).setScale((U / 40) * (0.18 + tw * 0.25)).setAlpha(0.3 + tw * 0.6);
+        this.jewelGlow?.setPosition(ia.waist.x * U, ia.waist.y * U).setScale((U * (0.26 + tw * 0.06)) / 128).setAlpha(0.3 + tw * 0.25);
+      }
+      if (this.herbGlow) {
+        const m = mountainAnchor(L, shown);
+        this.herbGlow.setPosition(m.x * U, m.y * U).setScale((U * 1.4) / 128).setAlpha(0.45 + Math.sin(this.t * 2.3) * 0.2);
+      }
+      const back = backAnchors(L, shown);
+      tailAt = back.tail;
+      sashAt = back.sash;
     }
     // ---- fade (dissolve / reform)
     if (this.fade < 0) this.alpha = Math.max(0, this.alpha - dt * 5);
@@ -878,16 +902,19 @@ export class HeroView {
     if (this.saffronExt < 0) this.saffron.setAlpha(divine ? (0.3 + 0.08 * Math.sin(this.t * 2.2)) * vis : 0);
     else this.saffron.setAlpha(this.saffronExt);
     // ---- tail + sash
-    const back = backAnchors(L, shown);
     const toWorld = (bx: number, by: number) => this.rigToWorld(bx * U, by * U);
     const g = this.tail;
     g.clear();
     this.flames?.clear();
     if (this.whip > 0) this.whip = Math.max(0, this.whip - dt * 1.6);
-    const sa = toWorld(back.sash.x, back.sash.y);
-    this.drawSash(dt, sa.x, sa.y, sc, facing, vis);
-    const ta = toWorld(back.tail.x, back.tail.y);
-    this.drawTail(dt, ta.x, ta.y, sc, facing, h, vis);
+    if (sashAt) {
+      const sa = toWorld(sashAt.x, sashAt.y);
+      this.drawSash(dt, sa.x, sa.y, sc, facing, vis);
+    }
+    // (the photo's camera-facing frame carries its own tail)
+    const ta = tailAt ? toWorld(tailAt.x, tailAt.y) : { x: X, y: Y - U * 0.9 * sc };
+    this.drawTail(dt, ta.x, ta.y, sc, facing, h, tailAt ? vis : 0);
+    if (this.photoOn) this.drawSwing(vis);
     this.drawAura(X, Y, sc, vis);
     this.drawRing(dt, X, midY, sc, vis);
   }
@@ -906,7 +933,7 @@ export class HeroView {
   private ghost(i: number, src: Phaser.GameObjects.Image) {
     const g = this.ghosts[i];
     if (!g || !this.scene.textures.exists(src.texture.key) || src.texture.key === '__WHITE') return;
-    g.setTexture(src.texture.key).setOrigin(src.originX, src.originY).setPosition(src.x, src.y).setRotation(src.rotation).setScale(src.scaleX, src.scaleY).setVisible(true);
+    g.setTexture(src.texture.key, src.frame.name).setOrigin(src.originX, src.originY).setPosition(src.x, src.y).setRotation(src.rotation).setScale(src.scaleX, src.scaleY).setVisible(true);
     this.ghostT[i] = GHOST_T;
   }
 
@@ -1135,8 +1162,9 @@ export class HeroView {
     if (vis <= 0 || S.length < 2) return;
     const g = this.tail;
     const pts = S.map(([x, y]) => ({ x, y }));
-    const r0 = U * (child ? 0.046 : 0.054) * sc;
-    const r1 = r0 * 0.62;
+    const r0 = U * (child ? 0.046 : this.photoOn ? 0.066 : 0.054) * sc;
+    // the video's tail tapers to a curled point (no tuft)
+    const r1 = r0 * (this.photoOn ? 0.38 : 0.62);
     const ol = U * 0.016 * sc;
     const gold = this.goldenTail;
     const base = gold ? 0xffc93a : hexNum(this.col.tail);
@@ -1157,7 +1185,7 @@ export class HeroView {
     // tuft: a darker teardrop at the tip
     const tip = pts[pts.length - 1];
     const pre = pts[pts.length - 3] ?? pts[0];
-    if (tip && pre) {
+    if (tip && pre && !this.photoOn) {
       const a = Math.atan2(tip.y - pre.y, tip.x - pre.x);
       const L = r0 * 3.6;
       const W = r0 * 1.7;
@@ -1256,6 +1284,204 @@ export class HeroView {
           add: true,
         });
       }
+    }
+  }
+
+  /** The scene's stance for him: run (sprint), climb (default), dive (head-first fall), arena (fighting stance). */
+  setMode(mode: HeroMode) {
+    this.mode = mode;
+  }
+
+  /** Swap the painted layers for the photo puppet (once; the atlas is shared by every scene). */
+  private enablePhoto() {
+    const sc = this.scene;
+    this.photoOn = true;
+    for (const o of [this.body, this.head, this.arm, ...this.ghosts]) o.setVisible(false).setAlpha(0);
+    this.hair?.setVisible(false);
+    this.gada?.setVisible(false);
+    this.photo = sc.add.image(0, 0, PHOTO_KEY, 'idle');
+    const pg = sc.add.image(0, 0, PHOTO_KEY, 'idle').setVisible(false);
+    this.ghosts[0] = pg;
+    this.ghostT[0] = 0;
+    this.pgada = sc.add.image(0, 0, PHOTO_KEY, 'gada').setOrigin(PHOTO_GADA.grip[0] / PHOTO_GADA.r[2], PHOTO_GADA.grip[1] / PHOTO_GADA.r[3]).setVisible(false);
+    this.rig.add([pg, this.photo, this.pgada]);
+    this.rig.bringToTop(this.eyeGlow);
+    if (this.look.mountain) {
+      const key = ensureMountainProp(sc, this.U);
+      const m = HERO_META.get(key);
+      this.mount = sc.add.image(0, 0, key);
+      if (m) this.mount.setOrigin(m.ox / this.mount.width, m.oy / this.mount.height);
+      this.rig.addAt(this.mount, 0);
+    }
+    // the cinematic's look: a warm rim light (and a dark edge for busy backdrops) on every adult day
+    if (this.look.build === 'lean') {
+      const f = this.rig.enableFilters().filters;
+      f?.external.addGlow(0x1a0804, 1.6, 0, 1, false, 6, 3);
+      f?.external.addGlow(0xff9a4a, 0.8, 0, 1, false, 6, 6);
+    }
+    // the video's tail: long, thick and brown like his hair, not skin-toned
+    this.col = { ...this.col, tail: '#5e3b24', tailSh: '#2c1a0e', tailHi: '#b07a4a', tuft: '#24150b' };
+  }
+
+  /**
+   * Photo puppet: pick the whole-body frame for the pose, rotate it about the feet (standing)
+   * or the body centre (airborne), and put the gada in his fist when it is drawn. Returns the
+   * tail root (rig-local wu), or null for a frame that carries its own tail.
+   */
+  private layPhoto(dt: number, h: HeroInput, pose: HeroPose, o: { fin: boolean; roar: boolean; felled: boolean; cling: boolean; ft: number; mango: boolean }): XY | null {
+    const img = this.photo;
+    const pg = this.pgada;
+    if (!img || !pg) return null;
+    const U = this.U;
+    const t = this.t;
+    const ph = this.armPhase;
+    const inHand = this.canSling && ph !== 'slung';
+    const mode = this.mode;
+    const air = !h.grounded && !o.cling;
+    const base: PhotoPose = mode === 'run' ? 'stride' : mode === 'arena' ? 'crouch' : 'idle';
+    const bare = (p: PhotoPose): PhotoPose => (p === 'idle' ? 'idleBare' : p === 'stride' ? 'strideBare' : p === 'crouch' ? 'crouchBare' : p);
+    // held-gada angle per stance (0 = upright, + = tipped forward)
+    const held = (p: PhotoPose) => (p.startsWith('stride') ? 0.55 : p.startsWith('crouch') ? 0.95 : -0.12);
+    let f: PhotoPose = base;
+    let rot = 0;
+    let mid = false;
+    let gRot: number | null = null;
+    let draw = 1; // 0 = gada on his back … 1 = in his fist
+    let lift = 0;
+    const act = this.action;
+    if (o.felled) f = 'crouch';
+    else if (pose === 'windup' && act) {
+      // coil: the gada swings up and back over his shoulder
+      f = 'strideBare';
+      const w = clamp01(act.t / WINDUP_T);
+      gRot = held('idle') + (-1.25 - held('idle')) * (w * (2 - w));
+    } else if (pose === 'smash' && act) {
+      // the blow: a fast arc forward and down, a short follow-through, then recover
+      f = 'crouchBare';
+      const r = clamp01((act.t - WINDUP_T) / (SMASH_T - WINDUP_T));
+      const hit = clamp01(r / 0.28);
+      gRot = -1.25 + (2.25 + 1.25) * (1 - (1 - hit) * (1 - hit) * (1 - hit)) - 0.75 * clamp01((r - 0.45) / 0.55);
+    } else if (o.fin && !o.mango && this.look.form === 'adult' && !this.look.mountain) {
+      if (o.roar) {
+        // battle days: the gada thrust up high, a roar
+        f = 'strideBare';
+        gRot = o.ft > 0.18 ? -0.25 + Math.sin(t * 9) * 0.03 : held('stride');
+      } else if (o.ft > 0.15) f = 'front'; // the hero turns to us
+    } else if (o.cling) {
+      // pressed to the wall: knees up, reaching
+      f = 'crouch';
+      mid = true;
+      rot = -0.18;
+    } else if (air) {
+      mid = true;
+      if (mode === 'dive') {
+        f = 'fly';
+        rot = 1.25;
+      } else if (h.vy > 1) {
+        f = 'launch';
+        rot = -0.12;
+      } else if (h.vy > -7) f = 'fly';
+      else if (h.vy < -14) {
+        f = 'fly';
+        rot = 0.55;
+      } else f = 'crouch'; // knees up, ready for the landing
+    } else if (mode === 'run') {
+      lift = Math.abs(Math.sin(t * 9)) * 0.035;
+      rot = Math.sin(t * 9) * 0.025;
+    }
+    // the gada in his hand (drawn over the shoulder, held at the side, swung)
+    // (a swing always has it in hand, even mid-air; otherwise airborne frames keep it slung)
+    const grounded = !air && !o.cling && !o.felled;
+    if (gRot === null && inHand && grounded && f !== 'front') {
+      gRot = held(f);
+      if (ph === 'drawing') draw = clamp01(this.armT / DRAW_T);
+      else if (ph === 'sheathing') draw = 1 - clamp01(this.armT / SHEATH_T);
+    }
+    if (gRot !== null) f = bare(f);
+    const F = PHOTO_FRAMES[f];
+    const k = (U / PHOTO_PPW) * (f === 'front' ? 0.83 : 1);
+    const fw = F.r[2];
+    const fh = F.r[3];
+    const ox = mid ? fw / 2 : F.foot[0];
+    const oy = mid ? fh / 2 : F.foot[1];
+    const py0 = mid ? -0.9 * U : -lift * U;
+    const c = Math.cos(rot);
+    const s = Math.sin(rot);
+    /** frame px → rig-local px */
+    const pl = (x: number, y: number): XY => {
+      const dx = (x - ox) * k;
+      const dy = (y - oy) * k;
+      return { x: dx * c - dy * s, y: py0 + dx * s + dy * c };
+    };
+    if (img.frame.name !== f) this.ghost(0, img);
+    img.setFrame(f).setOrigin(ox / fw, oy / fh).setPosition(0, py0).setRotation(rot).setScale(k).setVisible(true).setAlpha(1);
+    this.fadeGhosts(dt);
+    // gada: from the strap on his back (behind him) to his fist (in front)
+    const swingOn = gRot !== null && pose === 'smash';
+    if (gRot !== null) {
+      const fist = pl(F.fist[0], F.fist[1]);
+      const back = pl(F.head[0] - 5, F.head[1] + 151);
+      const e = draw * draw * (3 - 2 * draw);
+      const gr = -0.45 + (gRot + 0.45) * e;
+      const behind = draw < 0.5;
+      if (behind !== this.pgadaBack) {
+        this.pgadaBack = behind;
+        if (behind) this.rig.sendToBack(pg);
+        else this.rig.bringToTop(pg);
+        this.rig.bringToTop(this.eyeGlow);
+      }
+      pg.setPosition(back.x + (fist.x - back.x) * e, back.y + (fist.y - back.y) * e)
+        .setRotation(gr + rot)
+        .setScale(k * 1.15)
+        .setVisible(true);
+      if (swingOn) {
+        // the head of the gada leaves a short bronze smear through the swing
+        const len = (PHOTO_GADA.grip[1] - 18) * k * 1.15;
+        this.swing.push(this.rigToWorld(pg.x + Math.sin(gr + rot) * len, pg.y - Math.cos(gr + rot) * len));
+        if (this.swing.length > 6) this.swing.shift();
+      }
+    } else pg.setVisible(false);
+    if (!swingOn && this.swing.length) this.swing.shift();
+    // eyes, mouth (breath steam), story items
+    const eye = pl(F.eye[0], F.eye[1]);
+    const rageEye = this.rage > 0 && pose !== 'hurt' && pose !== 'stagger' ? 0.3 + 0.25 * this.rage + Math.sin(t * 7) * 0.06 : 0;
+    this.eyeGlow.setTint(0xff3818).setPosition(eye.x, eye.y).setScale((U * 0.22) / 128).setAlpha(f === 'front' ? 0 : rageEye);
+    const m = pl(F.mouth[0], F.mouth[1]);
+    this.mouth = this.rigToWorld(m.x, m.y);
+    const hd = pl(F.head[0], F.head[1]);
+    if (this.ringGlint || this.jewelGlow) {
+      const tw = 0.5 + 0.5 * Math.sin(t * 3.1);
+      const waist = pl(F.foot[0] + (F.fist[0] - F.foot[0]) * 0.55, F.foot[1] + (F.head[1] - F.foot[1]) * 0.47);
+      // (no sparkle on the photo's fist: it read as a blade, and he wears nothing that glints)
+      this.ringGlint?.setAlpha(0);
+      this.jewelGlow?.setPosition(waist.x, waist.y).setScale((U * (0.26 + tw * 0.06)) / 128).setAlpha(0.3 + tw * 0.25);
+    }
+    if (this.mount) {
+      // Dronagiri rides on his back shoulder; the finish heaves it higher
+      const heave = o.fin ? Math.sin(Math.min(1, Math.max(0, o.ft) / 0.6) * Math.PI * 0.5) * 0.35 * U : 0;
+      const mx = hd.x - 0.28 * U;
+      const my = hd.y + 0.12 * U - heave;
+      this.mount.setPosition(mx, my).setRotation(-0.12 + rot).setScale(0.8 / HERO_RES);
+      this.herbGlow?.setPosition(mx, my - 0.35 * U).setScale((U * 1.2) / 128).setAlpha(0.45 + Math.sin(t * 2.3) * 0.2);
+    }
+    if (f === 'front') return null;
+    const ta = pl(F.tail[0], F.tail[1]);
+    return { x: ta.x / U, y: ta.y / U };
+  }
+
+  /** Photo puppet: the bronze smear of a gada swing. */
+  private drawSwing(vis: number) {
+    const P = this.swing;
+    if (P.length < 2 || vis <= 0) return;
+    const g = this.tail;
+    const w = this.U * 0.1 * this.size;
+    for (let i = 1; i < P.length; i++) {
+      const a = P[i - 1];
+      const b = P[i];
+      if (!a || !b) continue;
+      const k = i / (P.length - 1);
+      g.lineStyle(w * k, 0xffe2a8, 0.32 * k * vis);
+      g.lineBetween(a.x, a.y, b.x, b.y);
     }
   }
 

@@ -25,7 +25,9 @@ export type ResultData = {
   streak: number;
   /** null when the run could not be uploaded (saved locally) or was rejected */
   server: SubmitOk | null;
-  status: 'ok' | 'offline' | 'rejected';
+  status: 'ok' | 'offline' | 'rejected' | 'practice';
+  /** practice / replay of a chapter that is not today's: a personal best, no ranking */
+  practice?: { bestMs: number; verified: boolean; today: number };
   /** jai % before this run (for the meter animation) */
   jaiBefore: number;
   jaiAfter: number;
@@ -42,6 +44,7 @@ export type ResultData = {
 export type ResultActions = {
   onShare(btn: HTMLButtonElement): void;
   onMap(): void;
+  onChoose(): void;
   onJoin(btn: HTMLButtonElement): void;
   onReplay(): void;
   onWatchBest(): void;
@@ -75,7 +78,7 @@ export const renderResult = (d: ResultData, a: ResultActions): { el: HTMLElement
   const titleCard = h(
     'header',
     { class: 'rs-titlecard' },
-    h('p', { class: 'ds-eyebrow rs-kicker' }, `Day ${d.day} · ${sombre ? 'Climb not verified' : 'Chapter complete'}`),
+    h('p', { class: 'ds-eyebrow rs-kicker' }, `Day ${d.day} · ${sombre ? 'Climb not verified' : d.practice ? 'Practice complete' : 'Chapter complete'}`),
     h('h1', { class: 'rs-title' }, ch.title),
     h('div', { class: 'rs-flare', 'aria-hidden': 'true' }),
   );
@@ -116,7 +119,17 @@ export const renderResult = (d: ResultData, a: ResultActions): { el: HTMLElement
   );
   let rankNum: HTMLElement | null = null;
   let rankBlock: HTMLElement;
-  if (s) {
+  if (d.practice && d.status === 'practice') {
+    const p = d.practice;
+    rankBlock = h(
+      'div',
+      { class: 'rs-rank rs-practice' },
+      h('span', { class: 'ds-eyebrow' }, d.day === p.today ? 'Practice' : 'Practice · Replay'),
+      h('div', { class: 'rs-rank-line' }, h('b', { class: 'rs-pr-best ds-num' }, formatTime(msToTicks(p.bestMs)))),
+      h('span', { class: 'rs-pct' }, 'Your best on this chapter'),
+      h('p', { class: 'rs-off-sub' }, p.verified ? 'Verified by the server. ' : 'Saved on this device. ', `Only today's chapter (Day ${p.today}) counts for ranks and your streak.`),
+    );
+  } else if (s) {
     rankNum = h('b', { class: 'rs-rank-num ds-num' }, `#${s.of}`);
     rankBlock = h(
       'div',
@@ -191,22 +204,22 @@ export const renderResult = (d: ResultData, a: ResultActions): { el: HTMLElement
     { variant: ['glass', 'ornate'], class: 'rs-panel', 'aria-label': "Today's vanaras" },
     rankRow,
     blessing,
-    h('div', { class: 'rs-split' }, h('div', { class: 'rs-split-main' }, board, jai), fallFig),
+    h('div', { class: 'rs-split' }, h('div', { class: 'rs-split-main' }, board, d.practice ? null : jai), fallFig),
   );
 
   // ---------------- actions
   const shareBtn = button('Share to comments', (_e, b) => a.onShare(b), { kind: 'primary', size: 'lg', icon: 'share', block: true, sheen: !sombre, cls: 'rc-share' });
   const retry = button('Try again', () => a.onReplay(), { kind: 'secondary', icon: 'retry', cls: 'rs-retry', aria: 'Try this chapter again' });
-  const next = a.onNext ? button('Next chapter', () => a.onNext?.(), { kind: 'secondary', icon: 'next', cls: 'rs-next' }) : button('Chapters', () => a.onMap(), { kind: 'secondary', icon: 'map' });
+  const next = a.onNext ? button('Next chapter', () => a.onNext?.(), { kind: 'secondary', icon: 'next', cls: 'rs-next' }) : button('Chapters', () => a.onChoose(), { kind: 'secondary', icon: 'map' });
   const links = h(
     'nav',
     { class: 'rs-links rc-links', 'aria-label': 'More' },
-    a.onNext ? button('Chapters', () => a.onMap(), { kind: 'ghost', size: 'sm', icon: 'map' }) : null,
-    button("Today's best", () => a.onWatchBest(), { kind: 'ghost', size: 'sm', icon: 'eye', aria: "Watch today's best climb" }),
-    button(`Become ${role.name}`, () => a.onEnemy(), { kind: 'ghost', size: 'sm', icon: 'swords' }),
+    button('Chapters', () => a.onChoose(), { kind: 'ghost', size: 'sm', icon: 'map', aria: 'Choose a chapter' }),
+    d.practice ? null : button("Today's best", () => a.onWatchBest(), { kind: 'ghost', size: 'sm', icon: 'eye', aria: "Watch today's best climb" }),
+    d.practice ? null : button(`Become ${role.name}`, () => a.onEnemy(), { kind: 'ghost', size: 'sm', icon: 'swords' }),
     d.isSubscribed ? null : button(`Join r/${d.subredditName}`, (_e, b) => a.onJoin(b), { kind: 'ghost', size: 'sm', icon: 'join', cls: 'rc-join' }),
   );
-  const actions = h('div', { class: 'rs-actions' }, sombre ? null : shareBtn, h('div', { class: 'rs-pair' }, retry, next), links);
+  const actions = h('div', { class: 'rs-actions' }, sombre || d.practice ? null : shareBtn, h('div', { class: 'rs-pair' }, retry, next), links);
 
   const content = h('div', { class: 'rs-content' }, titleCard, hero, army, actions);
   const el = h(
