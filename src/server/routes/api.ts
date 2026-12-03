@@ -5,6 +5,7 @@ import { climbPing, climbPos, climbStrike, joinClimb, openClimbs, startClimb } f
 import { buildInit } from '../core/init';
 import { setAmbush } from '../core/traps';
 import { share, subscribe } from '../core/share';
+import { isPracticeBody, practiceBests, submitPractice } from '../core/practice';
 import { submitRun } from '../core/submit';
 import type { Deps, GetDeps } from '../core/types';
 import { fail } from '../core/types';
@@ -35,8 +36,11 @@ export const makeApi = (getDeps: GetDeps): Hono => {
 
   api.post('/run/submit', async (c) => {
     const body = await readBody(c);
+    // practice / replay of any chapter: verified, personal best only, no daily boards
+    if (isPracticeBody(body)) return run(c, (d) => submitPractice(d, body));
     return run(c, (d) => submitRun(d, body));
   });
+  api.get('/practice/bests', (c) => run(c, (d) => practiceBests(d)));
 
   api.get('/day/:n/leaderboard', (c) => {
     const day = parseDay(c.req.param('n'));

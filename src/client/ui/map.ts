@@ -3,7 +3,7 @@
 import type { InitResponse, MyBest } from '../../shared/api';
 import { formatTime } from '../../shared/sim/engine';
 import { ACTS, CHAPTERS, formatUnlock, type Chapter } from '../../shared/story';
-import { C, VIGNETTES, backSvg, brushSvg, closeSvg, emblemSvg, lockSvg, medalSvg } from './art';
+import { C, VIGNETTES, backSvg, brushSvg, closeSvg, emblemSvg, medalSvg } from './art';
 import { chapterArt, fillArt } from './chapter';
 import { h } from './dom';
 import { isReduced } from './fx';
@@ -14,27 +14,39 @@ import { sfx } from './sound';
 export type MapOpts = {
   init: InitResponse;
   bests: Record<number, MyBest>;
+  /** personal bests from practice / replay runs */
+  practice?: Record<number, MyBest>;
+  /** today's ranked chapter */
+  today?: number;
   focusDay: number;
   onPlay(day: number): void;
   onBack(): void;
   backLabel: string;
 };
 
-type State = 'playable' | 'done' | 'locked' | 'painting';
+/** 'ahead': a future chapter — still playable as practice */
+type State = 'playable' | 'done' | 'ahead' | 'painting';
 
 const ACT_COLORS = [C.vermilion, C.vermilion, C.leaf, C.goldDeep, C.indigo, C.indigo, C.vermDeep, C.indigoDeep];
 
 const stateOf = (day: number, init: InitResponse, bests: Record<number, MyBest>): State => {
-  if (day > init.todayDay) return 'locked';
   if (day > init.builtDays) return 'painting';
-  return bests[day] ? 'done' : 'playable';
+  if (bests[day]) return 'done';
+  return day > init.todayDay ? 'ahead' : 'playable';
 };
 
 const msTicks = (ms: number) => Math.round((ms * 60) / 1000);
 
 export const renderMap = (o: MapOpts): { el: HTMLElement; mount(): void; destroy(): void } => {
-  const { init, bests } = o;
-  const today = Math.min(init.todayDay, Math.max(1, init.builtDays));
+  const { init } = o;
+  const today = o.today ?? Math.min(init.todayDay, Math.max(1, init.builtDays));
+  // the better of the official and the practice best, per chapter
+  const bests: Record<number, MyBest> = { ...o.bests };
+  for (const [d, p] of Object.entries(o.practice ?? {})) {
+    const k = Number(d);
+    const b = bests[k];
+    if (!b || p.ms < b.ms) bests[k] = p;
+  }
 
   // ---- layout constants (px in scroll space)
   const SP = 136;
@@ -83,7 +95,7 @@ export const renderMap = (o: MapOpts): { el: HTMLElement; mount(): void; destroy
     const st = stateOf(ch.day, init, bests);
     const b = bests[ch.day];
     let sub: Node | string = '';
-    if (st === 'locked') sub = h('span', { class: 'mn-sub' }, h('span', { class: 'mn-lock', html: lockSvg(15) }), `Unlocks ${formatUnlock(ch.day, init.seasonStart)}`);
+    if (st === 'ahead') sub = h('span', { class: 'mn-sub ahead' }, 'Practice');
     else if (st === 'painting') sub = h('span', { class: 'mn-sub' }, h('span', { class: 'mn-lock', html: brushSvg(15) }), 'Being painted…');
     else if (st === 'done' && b) sub = h('span', { class: 'mn-sub best' }, formatTime(msTicks(b.ms)));
     else if (ch.day === today) sub = h('span', { class: 'mn-sub today' }, 'TODAY');
@@ -93,7 +105,7 @@ export const renderMap = (o: MapOpts): { el: HTMLElement; mount(): void; destroy
         type: 'button',
         class: `mnode st-${st} ${ch.day === today ? 'is-today' : ''}`,
         style: `left:${xs[i]}px;--act:${ACT_COLORS[ch.act] ?? C.vermilion}`,
-        'aria-label': `Day ${ch.day}: ${ch.title}. ${st === 'locked' ? 'Locked' : st === 'painting' ? 'Being painted' : st === 'done' ? 'Completed' : 'Playable'}`,
+        'aria-label': `Day ${ch.day}: ${ch.title}. ${st === 'ahead' ? 'Practice' : st === 'painting' ? 'Being painted' : st === 'done' ? 'Completed, replay' : ch.day === today ? "Today's chapter" : 'Practice'}`,
       },
       h(
         'span',
@@ -332,21 +344,24 @@ export const renderMap = (o: MapOpts): { el: HTMLElement; mount(): void; destroy
   const openCard = (ch: Chapter, st: State) => {
     cards.innerHTML = '';
     const b = bests[ch.day];
-    const art = st === 'locked' ? emblemSvg(ch.emblem, 64) : chapterArt(ch.day);
+    const art = st === 'painting' ? emblemSvg(ch.emblem, 64) : chapterArt(ch.day);
+    const ranked = ch.day === today;
     let status: Node;
     let action: Node | null = null;
-    if (st === 'locked') {
-      status = h('p', { class: 'mc-status locked' }, h('span', { html: lockSvg(18) }), `Unlocks ${formatUnlock(ch.day, init.seasonStart)} — come back then!`);
-    } else if (st === 'painting') {
+    if (st === 'painting') {
       status = h('p', { class: 'mc-status painting' }, h('span', { html: brushSvg(18) }), 'Being painted… returns soon.');
     } else {
       status = b
         ? h('p', { class: 'mc-status best' }, h('span', { class: 'mc-medal', html: medalSvg(b.medal, 24) }), 'Your best ', h('b', null, formatTime(msTicks(b.ms))), ` · ${b.falls} ${b.falls === 1 ? 'fall' : 'falls'}`)
-        : h('p', { class: 'mc-status new' }, ch.day === today ? "✦ Today's chapter" : '✦ Not yet climbed');
-      action = btn(b ? 'LEAP AGAIN' : 'LEAP', () => o.onPlay(ch.day), { kind: 'primary', size: 'lg', cls: 'mc-leap' });
+        : h('p', { class: 'mc-status new' }, ranked ? "✦ Today's chapter" : '✦ Not yet climbed');
+      const note = ranked
+        ? h('p', { class: 'mc-note' }, 'Ranked on the daily board')
+        : h('p', { class: 'mc-note practice' }, st === 'ahead' ? `Practice · ranked on ${formatUnlock(ch.day, init.seasonStart)}` : "Practice · only today's chapter is ranked");
+      const label = ranked ? (b ? 'LEAP AGAIN' : 'LEAP') : b ? 'REPLAY' : 'PRACTICE';
+      action = h('div', { class: 'mc-act' }, btn(label, () => o.onPlay(ch.day), { kind: 'primary', size: 'lg', cls: 'mc-leap' }), note);
     }
-    const artEl = h('div', { class: `mc-art ${st === 'locked' ? 'sepia' : ''}`, html: art });
-    if (st !== 'locked') fillArt(artEl);
+    const artEl = h('div', { class: `mc-art ${st === 'painting' ? 'sepia' : ''}`, html: art });
+    if (st !== 'painting') fillArt(artEl);
     const card = h(
       'div',
       { class: `map-card paper framed st-${st}`, role: 'dialog', 'aria-label': `Day ${ch.day}: ${ch.title}` },
