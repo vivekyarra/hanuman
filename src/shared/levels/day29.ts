@@ -1,3 +1,4 @@
+import { journey } from './journey';
 import type { Level, Tile } from '../types';
 import { withArenas } from './arena';
 
@@ -138,7 +139,7 @@ const base: Level = {
 };
 
 // the sage's lake shore (his crocodiles crawl out), then Kalanemi unmasked
-export const day29 = withArenas(base, [
+const climb29 = withArenas(base, [
   { ledge: 23.8, foes: [
     { k: 'enemy', x: 6.4, y: 0, type: 'croc', hp: 3, look: 'croc' },
     { k: 'enemy', x: 2.2, y: 0, type: 'croc', hp: 2, look: 'croc' },
@@ -152,4 +153,10 @@ export const day29 = withArenas(base, [
     { k: 'bubble', y: 0.5, who: 'Kalanemi', text: 'No sage. Your death!' },
     { k: 'hint', x: 4.5, y: 3.4, text: 'Strike when he reels' },
   ] },
+]);
+
+// the journey: the mountain road, then up to the herbs past Kalanemi
+export const day29 = journey(climb29, [
+  { k: 'run', len: 50, seed: 2929, d: 0.6, mix: { boulder: 1, foe: 2 } },
+  'climb',
 ]);

@@ -1,3 +1,4 @@
+import { journey } from './journey';
 import type { Level, Tile } from '../types';
 
 // DAY 11 — The Southern Party. Angada, Jambavan and Hanuman climb through the Vindhya forest.
@@ -93,7 +94,7 @@ const t: Tile[] = [
   { k: 'goal', x: 2.5, y: 90.7, w: 4, h: 3 },
 ];
 
-export const day11: Level = {
+const climb11: Level = {
   day: 11,
   title: 'The Southern Party',
   width: 9,
@@ -114,3 +115,9 @@ export const day11: Level = {
     'No trace of Sita yet.',
   ],
 };
+
+// the journey: south through the forest, then up
+export const day11 = journey(climb11, [
+  { k: 'run', len: 100, seed: 1111, d: 0.45, ground: 'branch', mix: { boulder: 1 } },
+  'climb',
+]);

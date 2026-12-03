@@ -1,3 +1,4 @@
+import { journey } from './journey';
 import type { Level, Tile } from '../types';
 
 // DAY 1 — The Fruit in the Sky. Tutorial: very forgiving sky ascent.
@@ -95,7 +96,7 @@ const t: Tile[] = [
   { k: 'goal', x: 2.5, y: 99.4, w: 4.0, h: 3.0 },
 ];
 
-export const day01: Level = {
+const climb01: Level = {
   day: 1,
   title: 'The Fruit in the Sky',
   width: 9,
@@ -112,3 +113,9 @@ export const day01: Level = {
   ],
   post: ['His small hands reach the burning fruit.', 'The sky itself trembles. Who dares to reach the sun?'],
 };
+
+// the journey: the dawn ridge, then the cloud pillars to the sun
+export const day01 = journey(climb01, [
+  { k: 'run', len: 95, seed: 101, d: 0.15, ground: 'cloud', hints: true },
+  'climb',
+]);

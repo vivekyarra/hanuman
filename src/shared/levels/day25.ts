@@ -1,3 +1,4 @@
+import { journey } from './journey';
 import type { Level, Tile } from '../types';
 import { withArenas } from './arena';
 
@@ -130,7 +131,7 @@ const base: Level = {
 };
 
 // Jambumali's band on the wrecked grove floor, then Akshaya Kumara
-export const day25 = withArenas(base, [
+const climb25 = withArenas(base, [
   { ledge: 100.2, foes: [
     { k: 'enemy', x: 6.6, y: 0, type: 'rakshasa', hp: 2, atk: 'charge' },
     { k: 'enemy', x: 2.2, y: 0, type: 'rakshasa', hp: 3, name: 'Jambumali', look: 'jambumali', atk: 'throw', rate: 130 },
@@ -140,4 +141,10 @@ export const day25 = withArenas(base, [
   ], extra: [
     { k: 'hint', x: 4.5, y: 3.4, text: 'Strike when he reels' },
   ] },
+]);
+
+// the journey: through the Ashoka grove, then up
+export const day25 = journey(climb25, [
+  { k: 'run', len: 45, seed: 2525, d: 0.55, ground: 'branch', mix: { foe: 2 } },
+  'climb',
 ]);

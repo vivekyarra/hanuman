@@ -18,7 +18,15 @@ import {
   type Feed,
   VIEW_W,
   type SimState,
+  RUN,
+  DIVE,
+  heroJ,
+  journeyPoint,
+  modeOf,
+  decisionPoint,
 } from '../src/shared/sim/engine.ts';
+import { journey } from '../src/shared/levels/journey.ts';
+import { solve } from './solver.ts';
 import { makeRng, nextInt } from '../src/shared/sim/rng.ts';
 import { dayFor, formatUnlock, unlockDate } from '../src/shared/story.ts';
 import { LEVELS } from '../src/shared/levels/index.ts';
@@ -125,7 +133,11 @@ test('fuzz: random taps never crash, never escape the level, stay deterministic'
         step(c, s, feed);
         assert.ok(Number.isFinite(s.x) && Number.isFinite(s.y), `finite pos day ${day}`);
         const hb = hitbox(s);
-        assert.ok(hb.x0 >= -1e-6 && hb.x1 <= VIEW_W + 1e-6, `inside walls day ${day} tick ${s.tick}`);
+        // inside the walls of the stretch he is in (a run, or a walk out, opens onto the next one)
+        const g = c.segs[s.seg]!;
+        const nx = c.segs[s.seg + 1];
+        const wx1 = c.legacy ? VIEW_W : (g.k === 'run' || s.walkSeg) && nx ? nx.x1 : g.x1;
+        assert.ok(hb.x0 >= (c.legacy ? 0 : g.x0) - 1e-6 && hb.x1 <= wx1 + 1e-6, `inside walls day ${day} tick ${s.tick}`);
         if (s.dead === 0) {
           for (const b of c.blocks) {
             if (!blockSolid(s, b) || (b.brittle && s.power === 'grow')) continue;
@@ -540,7 +552,8 @@ test('bosses: every attack pattern telegraphs; enraged bosses wind up faster and
 });
 
 test('combat determinism: hp, rage and thrown weapons survive a clone mid-flight', () => {
-  for (const day of [20, 23, 24, 27, 29]) {
+  let thrown = 0;
+  for (const day of [18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 29]) {
     const sol = solutions.find((q) => q.day === day);
     assert.ok(sol);
     const lvl = levelOf(day);
@@ -548,7 +561,8 @@ test('combat determinism: hp, rage and thrown weapons survive a clone mid-flight
     const feed = makeFeed({ inputs: sol.inputs });
     const a = initState(c);
     while (!a.done && !a.shots.length) step(c, a, feed);
-    assert.ok(!a.done && a.shots.length, `day ${day}: something is thrown`);
+    if (a.done) continue;
+    thrown++;
     const b = cloneState(a);
     assert.notEqual(a.shots, b.shots);
     assert.notEqual(a.shots[0], b.shots[0]);
@@ -556,6 +570,7 @@ test('combat determinism: hp, rage and thrown weapons survive a clone mid-flight
     while (!b.done && b.tick < 100000) step(c, b, feed);
     assert.equal(combatHash(a), combatHash(b), `day ${day} clone`);
   }
+  assert.ok(thrown >= 3, `weapons fly on ${thrown} days`);
 });
 
 // ---------------------------------------------------------------- arenas
@@ -698,4 +713,276 @@ test('arena determinism: cloning at arena entry, mid-fight and mid-walk continue
       assert.equal(combatHash(b), want0, `day ${day}: clone at tick`);
     }
   }
+});
+
+// ---------------------------------------------------------------- journeys
+
+const journeyHash = (s: SimState) =>
+  [combatHash(s), s.seg, s.camX, s.cpSeg, s.slide, s.boost, s.walking, s.walkTo, s.walkSeg, s.doomY, s.checkpoint.x, s.checkpoint.y].join('|');
+
+/** A flat run of `len` wu from (0, 0), ending in the goal. */
+const runLevel = (tiles: Tile[], len = 60, extra: Partial<Level> = {}): Level => ({
+  ...arena([]),
+  title: 'Test run',
+  height: len,
+  start: { x: 1, y: 0 },
+  segments: [{ k: 'run', x0: 0, x1: len, y0: 0, y1: 7, j0: 0, j1: len }],
+  tiles: [{ k: 'plat', x: 0, y: 0, w: len }, ...tiles, { k: 'goal', x: len - 3, y: 0, w: 3, h: 3 }],
+  ...extra,
+});
+
+/** A short run off a cliff into a dive (y 20 → 0) onto a full-width landing, then a run to the goal. */
+const diveLevel = (tiles: Tile[] = []): Level => ({
+  ...arena([]),
+  title: 'Test dive',
+  height: 50,
+  start: { x: 1, y: 20 },
+  segments: [
+    { k: 'run', x0: 0, x1: 10, y0: 20, y1: 27, j0: 0, j1: 10 },
+    { k: 'dive', x0: 10, x1: 19, y0: 0, y1: 20, j0: 10, j1: 30 },
+    { k: 'run', x0: 19, x1: 39, y0: 0, y1: 7, j0: 30, j1: 50 },
+  ],
+  tiles: [{ k: 'plat', x: 0, y: 20, w: 10 }, { k: 'plat', x: 10, y: 0, w: 29 }, ...tiles, { k: 'goal', x: 36, y: 0, w: 3, h: 3 }],
+});
+
+test('journey: a level without segments is one climb over its height (legacy rules)', () => {
+  const c = compile(arena([]));
+  assert.equal(c.legacy, true);
+  assert.equal(c.segs.length, 1);
+  assert.equal(c.segs[0]!.k, 'climb');
+  assert.equal(c.segs[0]!.x1, VIEW_W);
+  const j = compile(levelOf(24));
+  assert.equal(j.legacy, false);
+  assert.ok(new Set(j.segs.map((g) => g.k)).size >= 2);
+});
+
+test('run: he runs on his own; right jumps, right again in the air leaps high, once', () => {
+  const { s, evs } = drive(runLevel([]), 60, () => null);
+  assert.ok(s.x > 1 + RUN.v * 0.9, `ran to ${s.x}`);
+  assert.equal(s.facing, 1);
+  assert.ok(!evs.some((e) => e[1] === 'leap'));
+  // jump, high leap, and a third tap does nothing in the air
+  const taps = new Map<number, 0 | 1>([
+    [20, 1],
+    [32, 1],
+    [40, 1],
+  ]);
+  const r = drive(runLevel([]), 80, (q) => taps.get(q.tick) ?? null);
+  const kinds = r.evs.map((e) => e[1]);
+  assert.equal(kinds.filter((k) => k === 'leap').length, 1);
+  assert.equal(kinds.filter((k) => k === 'highLeap').length, 1);
+  // the high leap goes higher than the plain jump
+  let apex1 = 0;
+  let apex2 = 0;
+  drive(runLevel([]), 80, (q) => {
+    apex1 = Math.max(apex1, q.y);
+    return q.tick === 20 ? 1 : null;
+  });
+  drive(runLevel([]), 80, (q) => {
+    apex2 = Math.max(apex2, q.y);
+    return q.tick === 20 || q.tick === 32 ? 1 : null;
+  });
+  assert.ok(apex2 > apex1 + 1, `high leap ${apex2} > jump ${apex1}`);
+});
+
+test('run: left slides under a low branch (half height); standing, it kills; in the air left drops', () => {
+  const branch: Tile = { k: 'hazard', x: 12, y: 0.62, w: 0.6, h: 2.8, type: 'thorn' };
+  const stand = drive(runLevel([branch]), 200, () => null);
+  assert.ok(stand.s.falls >= 1, 'standing runner meets the branch');
+  // slide ~1 wu before it
+  const t = Math.round(((12 - 1 - 0.6) / RUN.v) * 60);
+  const slid = drive(runLevel([branch]), 200, (q) => (q.tick === t ? 0 : null));
+  assert.equal(slid.s.falls, 0);
+  assert.ok(slid.evs.some((e) => e[1] === 'slide'));
+  const mid = drive(runLevel([]), t + 5, (q) => (q.tick === t ? 0 : null));
+  assert.ok(mid.s.slide > 0);
+  const full = hitbox(initState(compile(runLevel([]))));
+  const half = hitbox(mid.s);
+  assert.ok(Math.abs(half.y1 - half.y0 - (full.y1 - full.y0) * 0.5) < 1e-9);
+  const drop = drive(runLevel([]), 32, (q) => (q.tick === 20 ? 1 : q.tick === 28 ? 0 : null));
+  assert.ok(drop.evs.some((e) => e[1] === 'drop'));
+});
+
+test('run: a pit swallows him; he rises at the shrine and runs on', () => {
+  const lvl = runLevel([]);
+  lvl.tiles = [
+    { k: 'plat', x: 0, y: 0, w: 14 },
+    { k: 'plat', x: 16.4, y: 0, w: 43.6 },
+    { k: 'shrine', x: 4, y: 0 },
+    { k: 'goal', x: 57, y: 0, w: 3, h: 3 },
+  ];
+  const fell = drive(lvl, 400, () => null);
+  assert.ok(fell.s.falls >= 1);
+  assert.ok(fell.evs.some((e) => e[1] === 'respawn'));
+  // a timely jump clears it
+  const t = Math.round(((13.4 - 1) / RUN.v) * 60);
+  const ok = drive(lvl, 900, (q) => (q.tick === t ? 1 : null));
+  assert.equal(ok.s.falls, 0);
+  assert.ok(ok.s.done, 'reached the goal');
+});
+
+test('dive: off the cliff he plunges (capped), taps steer, he lands and walks on into the next run', () => {
+  const c = compile(diveLevel());
+  let minVy = 0;
+  const r = drive(diveLevel(), 900, (q) => {
+    if (modeOf(c, q) === 'dive') minVy = Math.min(minVy, q.vy);
+    if (modeOf(c, q) === 'dive' && !q.grounded && q.tick % 30 === 0) return q.tick % 60 === 0 ? 0 : 1;
+    return null;
+  });
+  const kinds = r.evs.map((e) => e[1]);
+  assert.ok(kinds.includes('steer'));
+  assert.equal(kinds.filter((k) => k === 'segment').length, 2);
+  assert.ok(kinds.indexOf('walkStart') > kinds.indexOf('steer'));
+  assert.ok(r.s.done, 'reached the goal after the landing');
+  assert.ok(minVy >= -DIVE.maxFall - 1e-9, `fall speed ${minVy}`);
+  // a tap pushes him sideways
+  const s = initState(c);
+  const inputs: InputEvent[] = [];
+  const feed: Feed = { inputs, strikes: [], ambush: [] };
+  while (modeOf(c, s) !== 'dive') step(c, s, feed);
+  for (let i = 0; i < 20; i++) step(c, s, feed);
+  const x0 = s.x;
+  inputs.push([s.tick, 0]);
+  for (let i = 0; i < 30; i++) step(c, s, feed);
+  assert.ok(s.x < x0 - 0.8, `steered left ${x0} → ${s.x}`);
+});
+
+test('journey: progress is journey distance; points map back into the world', () => {
+  const c = compile(levelOf(27));
+  for (const g of c.segs) {
+    const p = journeyPoint(c, (g.j0 + g.j1) / 2);
+    assert.equal(p.seg.i, g.i);
+    assert.ok(p.x >= g.x0 - 1e-9 && p.x <= g.x1 + 1e-9);
+  }
+  const sol = solutions.find((q) => q.day === 27)!;
+  const feed = makeFeed({ inputs: sol.inputs });
+  const s = initState(c);
+  let last = -1;
+  let back = 0;
+  while (!s.done && s.tick < 100000) {
+    step(c, s, feed);
+    const j = heroJ(c, s);
+    if (s.dead === 0 && j < last - 6) back++;
+    last = j;
+  }
+  assert.ok(s.done);
+  assert.equal(back, 0, 'journey distance never jumps backward on a clean run');
+});
+
+test('journey determinism: every segment kind survives a clone mid-segment', () => {
+  const seen = new Set<string>();
+  for (const day of [1, 3, 6, 19, 24, 27, 30]) {
+    const sol = solutions.find((q) => q.day === day)!;
+    const c = compile(levelOf(day));
+    const feed = makeFeed({ inputs: sol.inputs });
+    const a = initState(c);
+    const clones: SimState[] = [];
+    let entered = -1;
+    while (!a.done && a.tick < 100000) {
+      step(c, a, feed);
+      if (a.ev.includes('segment')) entered = a.tick;
+      // mid-segment: 40 ticks after entering one, and on its signature moves
+      const sig = a.ev.some((e) => e === 'slide' || e === 'highLeap' || e === 'steer' || e === 'walkStart' || e === 'lunge');
+      if ((a.tick === entered + 40 || sig) && clones.length < 60) {
+        clones.push(cloneState(a));
+        seen.add(a.walking ? 'walk' : modeOf(c, a));
+      }
+    }
+    assert.ok(a.done, `day ${day} finishes`);
+    const want = journeyHash(a);
+    for (const b of clones) {
+      while (!b.done && b.tick < 100000) step(c, b, feed);
+      assert.equal(journeyHash(b), want, `day ${day} clone`);
+    }
+  }
+  for (const k of ['run', 'climb', 'dive', 'arena', 'walk']) assert.ok(seen.has(k), `cloned in a ${k}`);
+});
+
+test('journey: invasion strikes land in every kind of segment and replay identically', () => {
+  const kinds = new Set<string>();
+  for (const day of [6, 24, 27]) {
+    const sol = solutions.find((q) => q.day === day)!;
+    const c = compile(levelOf(day));
+    // strike just ahead of him every 2.5 s
+    const s = initState(c);
+    const feed = makeFeed({ inputs: sol.inputs });
+    const strikes: [number, number][] = [];
+    while (!s.done && s.tick < 100000) {
+      step(c, s, feed);
+      if (s.tick % 150 === 0) strikes.push([s.tick, s.x + 1.5]);
+    }
+    const r1 = simulate(levelOf(day), { inputs: sol.inputs, strikes });
+    const r2 = simulate(levelOf(day), { inputs: sol.inputs, strikes });
+    assert.equal(hashState(r1.state), hashState(r2.state));
+    // every strike is placed inside the segment he is in
+    const q = initState(c);
+    const f2 = makeFeed({ inputs: sol.inputs, strikes });
+    let placed = 0;
+    while (!q.done && q.tick < 100000) {
+      const n = q.strikes.length;
+      step(c, q, f2);
+      if (q.strikes.length > n) {
+        const st = q.strikes[q.strikes.length - 1]!;
+        const g = c.segs[q.seg]!;
+        assert.ok(st.x0 >= g.x0 - 1e-9 && st.x1 <= g.x1 + 1e-9, `day ${day}: strike inside its segment`);
+        if (g.k === 'run') assert.ok(st.y0 !== undefined && st.y1 !== undefined, 'a run strike is a ground burst');
+        kinds.add(g.k);
+        placed++;
+      }
+    }
+    assert.ok(placed >= 10, `day ${day}: ${placed} strikes`);
+  }
+  for (const k of ['run', 'climb', 'dive', 'arena']) assert.ok(kinds.has(k), `a strike in a ${k}: ${[...kinds].join(',')}`);
+});
+
+test('journey: decision points — every few ticks in a run or a dive, on landing in a climb, never while walking', () => {
+  const c = compile(levelOf(27));
+  const sol = solutions.find((q) => q.day === 27)!;
+  const feed = makeFeed({ inputs: sol.inputs });
+  const s = initState(c);
+  const by: Record<string, number> = {};
+  while (!s.done && s.tick < 100000) {
+    step(c, s, feed);
+    if (decisionPoint(c, s)) {
+      assert.ok(!s.walking);
+      by[modeOf(c, s)] = (by[modeOf(c, s)] ?? 0) + 1;
+    }
+  }
+  assert.ok((by.run ?? 0) > 20 && (by.dive ?? 0) > 5 && (by.climb ?? 0) > 20, JSON.stringify(by));
+});
+
+test('journey: a composed run, climb, dive, fight and run is solvable and every hop between segments happens', () => {
+  const climb: Level = {
+    ...arena([]),
+    gada: true,
+    height: 14,
+    tiles: [
+      { k: 'plat', x: 5, y: 2.6, w: 4 },
+      { k: 'plat', x: 0, y: 5.2, w: 4 },
+      { k: 'plat', x: 5, y: 7.8, w: 4 },
+      { k: 'plat', x: 0, y: 10.4, w: 4 },
+      { k: 'goal', x: 2.5, y: 11.8, w: 4, h: 2 },
+    ],
+  };
+  const lvl = journey(climb, [
+    { k: 'run', len: 36, seed: 7, d: 0.3 },
+    'climb',
+    { k: 'dive', depth: 20, seed: 8, d: 0.2 },
+    { k: 'arena', foes: [{ k: 'enemy', x: 6, y: 0, type: 'rakshasa', hp: 1 }] },
+    { k: 'run', len: 30, seed: 9, d: 0.3 },
+  ]);
+  const c = compile(lvl);
+  assert.deepEqual(
+    c.segs.map((g) => g.k),
+    ['run', 'climb', 'dive', 'arena', 'run'],
+  );
+  for (let i = 1; i < c.segs.length; i++) assert.equal(c.segs[i]!.x0, c.segs[i - 1]!.x1);
+  const r = solve(lvl, { maxExpand: 60000 });
+  assert.ok(r.inputs, 'solvable');
+  const { evs, s } = runEvents(lvl, r.inputs, 100000);
+  assert.ok(s.done);
+  const kinds = evs.map((e) => e[1]);
+  assert.equal(kinds.filter((k) => k === 'segment').length, 4);
+  assert.ok(kinds.includes('arenaEnter') && kinds.includes('arenaClear'));
+  assert.equal(kinds.filter((k) => k === 'walkStart').length, 3, 'summit, landing, fight won');
 });

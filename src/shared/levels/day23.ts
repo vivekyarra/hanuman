@@ -1,3 +1,4 @@
+import { journey } from './journey';
 import type { Level, Tile } from '../types';
 import { withArenas } from './arena';
 
@@ -109,7 +110,7 @@ const base: Level = {
 };
 
 // the guards of the ramparts, then Lankini on the open ground before her gate
-export const day23 = withArenas(base, [
+const climb23 = withArenas(base, [
   { ledge: 44, foes: [
     { k: 'enemy', x: 6.6, y: 0, type: 'guard', hp: 2, atk: 'charge' },
     { k: 'enemy', x: 2, y: 0, type: 'guard', hp: 2, atk: 'throw', rate: 170 },
@@ -120,4 +121,10 @@ export const day23 = withArenas(base, [
     { k: 'bubble', y: 0, who: 'Lankini', text: 'None passes my gate!' },
     { k: 'hint', x: 4.5, y: 3.4, text: 'Smash her when she reels' },
   ] },
+]);
+
+// the journey: the road to Lanka's gate, then up past Lankini
+export const day23 = journey(climb23, [
+  { k: 'run', len: 50, seed: 2323, d: 0.55, haz: 'fire', low: 'arrow', mix: { foe: 2 } },
+  'climb',
 ]);

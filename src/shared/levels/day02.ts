@@ -1,3 +1,4 @@
+import { journey } from './journey';
 import type { Level, Tile } from '../types';
 
 // DAY 2 — Indra's Thunderbolt. First boss: Indra's Vajra.
@@ -108,7 +109,7 @@ const t: Tile[] = [
   { k: 'goal', x: 2.5, y: 116.4, w: 4.0, h: 3.0 },
 ];
 
-export const day02: Level = {
+const climb02: Level = {
   day: 2,
   title: "Indra's Thunderbolt",
   width: 9,
@@ -128,3 +129,9 @@ export const day02: Level = {
   ],
   post: ['The Vajra strikes. The child falls from the sky.'],
 };
+
+// the journey: a storm-cloud road, then up through the thunder
+export const day02 = journey(climb02, [
+  { k: 'run', len: 60, seed: 202, d: 0.3, ground: 'cloud' },
+  'climb',
+]);

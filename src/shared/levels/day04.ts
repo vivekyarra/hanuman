@@ -1,3 +1,4 @@
+import { journey } from './journey';
 import type { Level, Tile } from '../types';
 
 // DAY 4 — The Sages' Curse. Forest treetops around the sages' hermitage.
@@ -136,7 +137,7 @@ const t: Tile[] = [
   { k: 'goal', x: 2.5, y: 114.4, w: 4.0, h: 3.0 },
 ];
 
-export const day04: Level = {
+const climb04: Level = {
   day: 4,
   title: "The Sages' Curse",
   width: 9,
@@ -155,3 +156,9 @@ export const day04: Level = {
   ],
   post: ["'You will forget your strength,' they say, 'until someone reminds you.'"],
 };
+
+// the journey: chased through the forest by the sages' curse, then up the trees
+export const day04 = journey(climb04, [
+  { k: 'run', len: 85, seed: 404, d: 0.35, ground: 'branch', mix: { boulder: 0 } },
+  'climb',
+]);

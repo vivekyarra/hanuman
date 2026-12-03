@@ -1,3 +1,4 @@
+import { journey } from './journey';
 import type { Level, Tile } from '../types';
 
 // DAY 6 — Two Strangers in Bark. DESCENT (dir: 'down'): Hanuman starts on
@@ -124,7 +125,7 @@ const t: Tile[] = [
   { k: 'goal', x: 0.0, y: 1.0, w: 9.0, h: 2.0 },
 ];
 
-export const day06: Level = {
+const climb06: Level = {
   day: 6,
   title: 'Two Strangers in Bark',
   width: 9,
@@ -156,3 +157,15 @@ export const day06: Level = {
     correct: 1,
   },
 };
+
+// the journey: down the mountain to the two strangers
+export const day06 = journey(climb06, [
+  { k: 'run', len: 75, seed: 606, d: 0.3, ground: 'branch' },
+  { k: 'dive', depth: 28, seed: 607, d: 0.25, haz: 'thorn' },
+  { k: 'run', len: 70, seed: 608, d: 0.4, ground: 'branch' },
+  { k: 'dive', depth: 28, seed: 609, d: 0.35, haz: 'thorn' },
+  { k: 'run', len: 45, seed: 610, d: 0.4, ground: 'branch' },
+], { extra: [
+    { k: 'bubble', y: 30, who: 'Sugriva', text: 'Go, Hanuman. Learn who they are.' },
+    { k: 'bubble', y: 150, who: 'Hanuman', text: 'Who are these two princes?' },
+  ] });

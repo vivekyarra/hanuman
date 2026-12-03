@@ -1,3 +1,4 @@
+import { journey } from './journey';
 import type { Level, Tile } from '../types';
 import { withArenas } from './arena';
 
@@ -109,7 +110,7 @@ const base: Level = {
 };
 
 // every fight is on open ground: climb, fight, walk out to the right, climb on
-export const day24 = withArenas(base, [
+const climb24 = withArenas(base, [
   { ledge: 28.6, foes: [
     { k: 'enemy', x: 7, y: 0, type: 'guard', hp: 2, atk: 'throw', rate: 170 },
     { k: 'enemy', x: 2, y: 0, type: 'guard', hp: 2 },
@@ -122,4 +123,12 @@ export const day24 = withArenas(base, [
     { k: 'enemy', x: 6.5, y: 0, type: 'rakshasa', hp: 3, atk: 'charge' },
     { k: 'enemy', x: 2.4, y: 0, type: 'guard', hp: 2 },
   ] },
+]);
+
+// the journey: Lanka's streets by night: guards in the lanes, then the rooftops
+export const day24 = journey(climb24, [
+  { k: 'run', len: 40, seed: 2424, d: 0.55, haz: 'fire', low: 'arrow', mix: { foe: 2 }, foe: 'guard' },
+  { k: 'arena', foes: [{ k: 'enemy', x: 6.5, y: 0, type: 'guard', hp: 2, atk: 'throw', rate: 170 }, { k: 'enemy', x: 3.4, y: 0, type: 'guard', hp: 2 }] },
+  { k: 'run', len: 30, seed: 2425, d: 0.55, haz: 'fire', low: 'arrow', mix: { foe: 1 }, foe: 'guard' },
+  'climb',
 ]);

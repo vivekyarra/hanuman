@@ -1,3 +1,4 @@
+import { journey } from './journey';
 import type { Level, Tile } from '../types';
 import { withArenas } from './arena';
 
@@ -130,7 +131,7 @@ const base: Level = {
 };
 
 // every fight is on open ground: climb, fight, walk out to the right, climb on
-export const day20 = withArenas(base, [
+const climb20 = withArenas(base, [
   { ledge: 26.2, foes: [
     { k: 'enemy', x: 6.8, y: 0, type: 'rakshasa', hp: 2, atk: 'throw' },
     { k: 'enemy', x: 2, y: 0, type: 'rakshasa', hp: 2 },
@@ -143,4 +144,11 @@ export const day20 = withArenas(base, [
     { k: 'enemy', x: 7, y: 0, type: 'rakshasa', hp: 3, atk: 'throw' },
     { k: 'enemy', x: 2, y: 0, type: 'rakshasa', hp: 2, atk: 'charge' },
   ] },
+]);
+
+// the journey: down into the sea; Mainaka rises beneath him
+export const day20 = journey(climb20, [
+  { k: 'run', len: 30, seed: 2020, d: 0.5 },
+  { k: 'dive', depth: 28, seed: 2021, d: 0.45, haz: 'spike', movers: true },
+  'climb',
 ]);

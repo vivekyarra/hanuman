@@ -1,3 +1,4 @@
+import { journey } from './journey';
 import type { Level, Tile } from '../types';
 
 // DAY 30 — Before Dawn. Final flight racing the sunrise: strong updrafts, storm, seals, gap, birds, doom behind.
@@ -99,7 +100,7 @@ const t: Tile[] = [
   { k: 'goal', x: 1.5, y: 122.9, w: 6, h: 3 },
 ];
 
-export const day30: Level = {
+const climb30: Level = {
   day: 30,
   title: 'Before Dawn',
   width: 9,
@@ -116,3 +117,10 @@ export const day30: Level = {
   pre: ['The mountain is in his hands, and the east grows pale.', 'Lakshmana lies waiting. Rama waits. Dawn must not come first.'],
   post: ['The herb\'s fragrance wakes Lakshmana, whole and strong.', 'Rama embraces Hanuman: "You are as dear to me as my brother Bharata."'],
 };
+
+// the journey: up with the mountain, down through the dark, the last run to Lanka
+export const day30 = journey(climb30, [
+  'climb',
+  { k: 'dive', depth: 28, seed: 3030, d: 0.5, haz: 'lightning', movers: true },
+  { k: 'run', len: 50, seed: 3031, d: 0.6, ground: 'cloud', mix: { foe: 1 } },
+]);

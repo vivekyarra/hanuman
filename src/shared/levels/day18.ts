@@ -1,3 +1,4 @@
+import { journey } from './journey';
 import type { Level, Tile } from '../types';
 import { withArenas } from './arena';
 
@@ -146,7 +147,7 @@ const base: Level = {
 };
 
 // every fight is on open ground: climb, fight, walk out to the right, climb on
-export const day18 = withArenas(base, [
+const climb18 = withArenas(base, [
   { ledge: 6.8, foes: [
     { k: 'enemy', x: 6.8, y: 0, type: 'rakshasa', hp: 2, atk: 'charge' },
     { k: 'enemy', x: 2.2, y: 0, type: 'rakshasa', hp: 2 },
@@ -161,4 +162,10 @@ export const day18 = withArenas(base, [
     { k: 'enemy', x: 6.8, y: 0, type: 'rakshasa', hp: 3, atk: 'charge' },
     { k: 'enemy', x: 2, y: 0, type: 'rakshasa', hp: 2, atk: 'throw' },
   ] },
+]);
+
+// the journey: the foothills of Mahendra, then up
+export const day18 = journey(climb18, [
+  { k: 'run', len: 50, seed: 1818, d: 0.5, mix: { foe: 2 } },
+  'climb',
 ]);

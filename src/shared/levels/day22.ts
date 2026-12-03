@@ -1,3 +1,4 @@
+import { journey } from './journey';
 import type { Level, Tile } from '../types';
 import { withArenas } from './arena';
 
@@ -118,7 +119,7 @@ const base: Level = {
 };
 
 // every fight is on open ground: climb, fight, walk out to the right, climb on
-export const day22 = withArenas(base, [
+const climb22 = withArenas(base, [
   { ledge: 7, foes: [
     { k: 'enemy', x: 6.6, y: 0, type: 'rakshasa', hp: 2 },
     { k: 'enemy', x: 2.4, y: 0, type: 'rakshasa', hp: 2 },
@@ -127,4 +128,11 @@ export const day22 = withArenas(base, [
     { k: 'enemy', x: 6.3, y: 0, type: 'rakshasa', hp: 3, atk: 'charge' },
     { k: 'enemy', x: 2, y: 0, type: 'rakshasa', hp: 2, atk: 'throw' },
   ] },
+]);
+
+// the journey: up from Simhika's shadow, down to Lanka's shore, along the beach
+export const day22 = journey(climb22, [
+  'climb',
+  { k: 'dive', depth: 28, seed: 2222, d: 0.5, haz: 'spike', movers: true },
+  { k: 'run', len: 40, seed: 2223, d: 0.55, mix: { foe: 2 } },
 ]);

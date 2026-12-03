@@ -324,10 +324,10 @@ export const modeOf = (c: Compiled, s: SimState): SegKind => {
  */
 export const decisionPoint = (c: Compiled, s: SimState) => {
   if (s.dead || s.done || s.walking) return false;
-  if (s.grounded || s.wall !== 0) return true;
   const k = modeOf(c, s);
+  if (k === 'run') return s.tick % DECIDE_EVERY === 0 && (s.grounded || s.boost > 0 || s.vy > -6);
+  if (s.grounded || s.wall !== 0) return true;
   if (k === 'dive') return s.tick % DECIDE_EVERY === 0;
-  if (k === 'run') return s.tick % DECIDE_EVERY === 0 && (s.boost > 0 || s.vy > -6);
   return false;
 };
 
@@ -1094,7 +1094,7 @@ const enterSeg = (c: Compiled, s: SimState, i: number) => {
   s.boost = 0;
   s.ev.push('segment');
   // a fresh chase: the doom starts below this climb
-  if (c.level.rising && g.k === 'climb' && s.doomY < g.y0 - 8) s.doomY = g.y0 - 8;
+  if (c.level.rising && g.k === 'climb') s.doomY = g.y0 - 8;
 };
 
 /** The camera for the segment (and arena) he is in; snap: jump straight there. */
@@ -1900,7 +1900,7 @@ export const step = (c: Compiled, s: SimState, feed: Feed = NO_FEED) => {
     // the end of a stretch: run past its end; top out a climb; land at the foot of a dive
     const g = c.segs[s.seg];
     if (g && c.segs[s.seg + 1]) {
-      if (g.k === 'run' && s.x >= g.x1) enterSeg(c, s, s.seg + 1);
+      if (g.k === 'run' && hitbox(s).x0 >= g.x1 - 1e-9) enterSeg(c, s, s.seg + 1);
       else if (g.k === 'climb' && s.grounded && s.y >= g.y1 - 0.05) startWalk(c, s, -1, 10);
       else if (g.k === 'dive' && s.grounded && s.y <= g.y0 + 0.05) startWalk(c, s, -1, 10);
     }
