@@ -821,6 +821,7 @@ const paint = (d: Defs, base: Style, o: FigOpts, hn: boolean, x: Extras) => {
   // fiery battle aura: it burns hotter chapter by chapter
   if (o.fury && !o.dull) out += furyAura(d, j, b, o.fury);
   if (x.under) out += x.under(j, R);
+  const shoulderMace = o.mace && o.maceAngle !== undefined && o.maceAngle < -30 && pose !== POSES.lift;
 
   // tail: long S-curve, tapering, with a darker tuft
   if (j.tail.length > 2 && st.tailC) {
@@ -844,6 +845,13 @@ const paint = (d: Defs, base: Style, o: FigOpts, hn: boolean, x: Extras) => {
     }
   }
 
+  // the shouldered gada lies behind the body, over the far shoulder
+  if (shoulderMace) {
+    const rest: Pt = [j.bs[0] - R * 1.0, j.bs[1] - R * 0.3];
+    const v = sub(rest, j.fh);
+    const ang = (Math.atan2(v[0], -v[1]) * 180) / Math.PI;
+    out += mace(j.fh, ang, R * 1.65);
+  }
   // sash streaming from the back of the waist
   const sashAt = add(j.hip, unit(sub(j.neck, j.hip)), L * 0.12);
   const sashDir: Pt = air ? [-1, 0.25] : [-0.75, 1];
@@ -898,8 +906,6 @@ const paint = (d: Defs, base: Style, o: FigOpts, hn: boolean, x: Extras) => {
   if (hero) out += armLines(j.fs, j.fe, j.fh, b.arm, sk.shade);
   if (!child && orn) out += band(mix(j.fs, j.fe, 0.32), sub(j.fe, j.fs), b.arm * (hero ? 1.24 : 1.08), 1.8, gold) + `<circle cx="${n(mix(j.fs, j.fe, 0.32)[0])}" cy="${n(mix(j.fs, j.fe, 0.32)[1])}" r="1.4" fill="${C.verm}" ${ink(0.6)}/>`;
   if (orn) out += band(mix(j.fe, j.fh, 0.9), sub(j.fh, j.fe), b.arm * 0.62, 1.5, gold) + band(mix(j.fe, j.fh, 0.78), sub(j.fh, j.fe), b.arm * 0.66, 1.1, gold);
-  // gada resting over the shoulder sits behind the head
-  const shoulderMace = o.mace && o.maceAngle !== undefined && o.maceAngle < -30 && pose !== POSES.lift;
   const burst = (grip: Pt, angle: number, size: number) => {
     if (!o.maceBurst) return '';
     const a = rad(angle);
@@ -912,7 +918,7 @@ const paint = (d: Defs, base: Style, o: FigOpts, hn: boolean, x: Extras) => {
     }
     return glow(d, c[0], c[1], size * 7, '#FFF6D0', 0.95, anim('hl-pulse', 1.6)) + `<path d="${rays}" fill="#FFF6D0" opacity="0.9"/>` + `<circle cx="${n(c[0])}" cy="${n(c[1])}" r="${n(size * 1.6)}" fill="#FFFFFF" opacity="0.85"/>`;
   };
-  if (shoulderMace) out += burst(j.fh, o.maceAngle ?? 0, R * 1.3) + mace(j.fh, o.maceAngle ?? 0, R * 1.3);
+  if (shoulderMace) out += burst(j.fh, o.maceAngle ?? 0, R * 1.3);
   if (x.over) out += x.over(j, R);
   // Ravana: the other heads fan out behind the first
   if (x.heads) {
