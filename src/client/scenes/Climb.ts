@@ -17,6 +17,7 @@ import { LevelView } from '../render/levelview';
 import { FONT_UI } from '../render/paint';
 import { RES } from '../render/res';
 import { Stage } from '../render/stage';
+import { chapter } from '../../shared/story';
 import { KEYS, switchTo } from './registry';
 
 type SfxName = Parameters<typeof audio.play>[0];
@@ -195,6 +196,7 @@ export class ClimbScene extends Phaser.Scene {
               /* audio is optional */
             }
           },
+          bossBar: (b) => this.hud.setBoss(b),
           hero: {
             playSmash: (dir) => this.hero.playSmash(dir),
             playHurt: () => this.hero.playHurt(),
@@ -227,7 +229,9 @@ export class ClimbScene extends Phaser.Scene {
       }
     }
     this.chrome = new Chrome(this, this.st, lvl.theme);
-    this.hud = new Hud(this, this.st);
+    this.hud = new Hud(this, this.st, { day: lvl.day, title: `Day ${lvl.day} · ${chapter(lvl.day).title}`, motesTotal: ses.s.motes.length, showShakti: true });
+    this.hud.onMenu = (a) => this.menu(a);
+    this.hud.onPause = () => this.openPause();
     this.hud.reducedMotion = rm;
     this.hud.setMoteKind(lvl.moteKind ?? 'sun');
     this.hud.setMuted(ses.opts.muted);
@@ -415,6 +419,7 @@ export class ClimbScene extends Phaser.Scene {
     const rm = this.session.opts.reducedMotion;
     const pan = Math.max(-1, Math.min(1, (s.x - this.st.cx) / 4.5));
     this.lv.onEvents(s, ev);
+    this.hud.simEvents(ev);
     this.hero.events(ev);
     this.combat?.onEvents(s, ev);
     this.jv?.onEvents(s, ev);
@@ -850,6 +855,7 @@ export class ClimbScene extends Phaser.Scene {
     this.hud.setMotes(s.moteCount);
     const t = s.firstInput < 0 ? 0 : (s.done ? s.finishTick : s.tick) - s.firstInput;
     this.hud.setTimer(formatTime(Math.max(0, t)));
+    this.hud.setStatus({ progress: Math.max(0, Math.min(1, s.peakY / Math.max(1, ses.c.goal.y))), danger: Math.max(doom * 0.8, ses.invader ? 0.25 : 0), power: s.power, powerT: s.powerT, falls: s.falls });
     this.hud.update(dt);
   }
 }

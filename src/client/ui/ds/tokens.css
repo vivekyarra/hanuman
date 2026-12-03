@@ -1,0 +1,181 @@
+/* ==================================================================
+   HANUMAN: THE LEAP — design system tokens ("Golden Hour")
+   Golden-hour rim light over deep teal and charcoal, film-graded.
+   Every new screen should build from these variables only.
+   ================================================================== */
+@font-face {
+  font-family: 'Cinzel';
+  src: url('/fonts/Cinzel-700.woff2') format('woff2');
+  font-weight: 600 900;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Barlow Condensed';
+  src: url('/fonts/BarlowCondensed-500.woff2') format('woff2');
+  font-weight: 400 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Barlow Condensed';
+  src: url('/fonts/BarlowCondensed-600.woff2') format('woff2');
+  font-weight: 600 900;
+  font-display: swap;
+}
+
+:root {
+  /* ---------------------------------------------------------------- palette */
+  --c-void: #050708;
+  --c-char-950: #080b0d;
+  --c-char-900: #0c1114;
+  --c-char-800: #121a1e;
+  --c-char-700: #1a2429;
+  --c-char-600: #243138;
+  --c-char-500: #33434b;
+  --c-teal-950: #061517;
+  --c-teal-900: #0a1f23;
+  --c-teal-800: #0f2b30;
+  --c-teal-700: #15393f;
+  --c-teal-600: #1e4c53;
+  --c-teal-400: #4f8a8b;
+  --c-teal-200: #a8cdc8;
+  --c-gold-50: #fff8e6;
+  --c-gold-100: #ffefc9;
+  --c-gold-200: #ffe0a3;
+  --c-gold-300: #f8c873;
+  --c-gold-400: #eaa94a;
+  --c-gold-500: #cf8b31;
+  --c-gold-600: #a86c22;
+  --c-gold-700: #7c4d18;
+  --c-gold-900: #3a2410;
+  --c-ember-400: #ff9a4a;
+  --c-ember-500: #ff7b2e;
+  --c-blood-400: #ff5a45;
+  --c-blood-500: #d9382a;
+  --c-blood-700: #861d15;
+  --c-jade-400: #6bd6a6;
+  --c-jade-500: #3fb185;
+  --c-sky-300: #a9d0ff;
+  --c-silver-300: #d8dee3;
+  --c-silver-500: #9aa6ae;
+  --c-bronze-300: #e7a77a;
+  --c-bronze-500: #b46f43;
+  --c-ivory: #f6eedc;
+
+  /* ---------------------------------------------------------------- semantic */
+  --bg: var(--c-char-950);
+  --bg-deep: var(--c-void);
+  --text: #f1e8d6;
+  --text-2: #c9bea9;
+  --text-3: #8f9a9c;
+  --text-on-gold: #1d1306;
+  --accent: var(--c-gold-300);
+  --accent-strong: var(--c-gold-400);
+  --danger: var(--c-blood-500);
+  --success: var(--c-jade-400);
+  --line: rgba(248, 200, 115, 0.22);
+  --line-strong: rgba(248, 200, 115, 0.5);
+  --line-soft: rgba(255, 255, 255, 0.08);
+  --glass: rgba(10, 16, 19, 0.72);
+  --glass-2: rgba(16, 26, 30, 0.86);
+  --scrim: rgba(3, 6, 8, 0.72);
+  --focus: var(--c-gold-200);
+
+  /* gradients */
+  --g-gold: linear-gradient(180deg, #fff0c8 0%, #f8c873 32%, #e19b3d 64%, #a86c22 100%);
+  --g-gold-text: linear-gradient(180deg, #fff6df 0%, #ffe0a3 34%, #eaa94a 70%, #b8782a 100%);
+  --g-steel: linear-gradient(180deg, rgba(40, 54, 60, 0.92) 0%, rgba(17, 25, 29, 0.94) 100%);
+  --g-blood: linear-gradient(180deg, #ff6f55 0%, #d9382a 48%, #8a1d14 100%);
+  --g-sky: linear-gradient(180deg, #0a1f23 0%, #15393f 46%, #6f4a2c 82%, #e3a25a 100%);
+  --g-scrim-b: linear-gradient(180deg, transparent 0%, rgba(5, 7, 8, 0.55) 40%, rgba(5, 7, 8, 0.94) 100%);
+  --g-scrim-t: linear-gradient(0deg, transparent 0%, rgba(5, 7, 8, 0.6) 55%, rgba(5, 7, 8, 0.9) 100%);
+
+  /* film grain (tileable SVG noise) */
+  --grain-film: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .5 -.12'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  /* carved stone (low-frequency mottling) */
+  --tex-stone: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='s'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.018 .03' numOctaves='4' seed='7' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .55  0 0 0 0 .6  0 0 0 0 .6  0 0 0 .6 -.28'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23s)'/%3E%3C/svg%3E");
+
+  /* ---------------------------------------------------------------- type */
+  --f-display: 'Cinzel', 'Rozha One', 'Trajan Pro', Georgia, serif;
+  --f-ui: 'Barlow Condensed', 'Arial Narrow', 'Roboto Condensed', system-ui, sans-serif;
+  --f-body: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --fs-micro: 11px;
+  --fs-caption: 13px;
+  --fs-small: 14px;
+  --fs-body: 15px;
+  --fs-lead: 17px;
+  --fs-h4: 18px;
+  --fs-h3: 21px;
+  --fs-h2: 26px;
+  --fs-h1: 34px;
+  --fs-hero: clamp(44px, 13vw, 64px);
+  --fs-mega: clamp(44px, 14.5vw, 76px);
+  --tracking-caps: 0.16em;
+  --tracking-wide: 0.28em;
+
+  /* ---------------------------------------------------------------- space */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 20px;
+  --sp-6: 24px;
+  --sp-8: 32px;
+  --sp-10: 40px;
+  --sp-12: 48px;
+  --gutter: 16px;
+  --tap: 44px;
+  --tap-lg: 56px;
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+
+  /* ---------------------------------------------------------------- shape */
+  --r-xs: 4px;
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 18px;
+  --r-xl: 26px;
+  --r-pill: 999px;
+  --chamfer: 10px;
+
+  /* ---------------------------------------------------------------- elevation */
+  --e-1: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 2px 8px rgba(0, 0, 0, 0.35);
+  --e-2: 0 1px 0 rgba(255, 236, 196, 0.08) inset, 0 10px 28px rgba(0, 0, 0, 0.5);
+  --e-3: 0 1px 0 rgba(255, 236, 196, 0.1) inset, 0 24px 60px rgba(0, 0, 0, 0.62);
+  --glow-gold: 0 0 24px rgba(248, 200, 115, 0.35), 0 0 2px rgba(255, 224, 163, 0.8);
+  --glow-ember: 0 0 28px rgba(255, 123, 46, 0.45);
+  --text-shadow-hero: 0 2px 0 rgba(0, 0, 0, 0.45), 0 6px 24px rgba(0, 0, 0, 0.6);
+
+  /* ---------------------------------------------------------------- motion */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-cine: cubic-bezier(0.83, 0, 0.17, 1);
+  --dur-1: 110ms;
+  --dur-2: 180ms;
+  --dur-3: 300ms;
+  --dur-4: 520ms;
+  --dur-5: 900ms;
+  --dur-6: 1600ms;
+
+  /* ---------------------------------------------------------------- layers */
+  --z-hud: 5;
+  --z-ui: 10;
+  --z-sheet: 40;
+  --z-wipe: 50;
+  --z-boot: 60;
+  --z-toast: 70;
+}
+
+/* calm motion (setting or OS): collapse every duration */
+:root.calm,
+:root.calm * {
+  --dur-1: 0ms;
+  --dur-2: 0ms;
+  --dur-3: 60ms;
+  --dur-4: 80ms;
+  --dur-5: 100ms;
+  --dur-6: 120ms;
+}

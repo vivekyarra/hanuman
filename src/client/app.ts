@@ -19,6 +19,7 @@ import { BLESSING, renderChoice, type ChoiceResult } from './ui/choice';
 import { h } from './ui/dom';
 import { renderInvaderResult, renderLobby } from './ui/enemy';
 import { setReducedMotion, toast, transition, type Wipe } from './ui/fx';
+import { renderLeaderboard } from './ui/leaderboard';
 import { renderMap } from './ui/map';
 import { prefs } from './ui/prefs';
 import { renderResult, type ResultData } from './ui/result';
@@ -250,8 +251,34 @@ export class App {
       onTrials: () => this.guard(() => this.openHub()),
       onSettings: () => this.settings(),
       onMute: (m) => sfx.setMuted(m),
+      onLeaderboard: () => this.guard(() => this.openLeaderboard(day)),
+      onStory: () => this.guard(() => this.openStory(day)),
     });
     await this.show(el, wipe);
+  }
+
+  private async openLeaderboard(day: number, back?: () => Promise<void>) {
+    const d = this.ranked(day) ? day : this.todayPlayable();
+    const el = renderLeaderboard({
+      day: d,
+      minDay: 1,
+      maxDay: this.todayPlayable(),
+      todayDay: this.todayPlayable(),
+      load: (n) => (this.online ? api.leaderboard(n) : Promise.resolve(null)),
+      onBack: () => this.guard(back ?? (() => this.openStart(this.init.postDay, 'curtain'))),
+      onPlay: (n) => this.guard(() => this.playDay(n)),
+    });
+    await this.show(el, 'curtain');
+  }
+
+  /** Replay a chapter's opening story panels, then return home. */
+  private async openStory(day: number) {
+    const level = LEVELS[day];
+    if (!level) return;
+    const host = h('section', { class: 'screen story-host', 'aria-label': 'Story' });
+    await this.show(host, 'ink');
+    await runStory(host, { day, phase: 'pre', lines: level.pre.slice(0, 3), muted: sfx.muted, reducedMotion: prefs.reducedMotion });
+    await this.openStart(day, 'ink');
   }
 
   /** "Choose chapter": all 30 chapters in one sheet */
@@ -282,6 +309,7 @@ export class App {
       today: this.todayPlayable(),
       focusDay: Math.max(1, Math.min(30, focusDay)),
       backLabel: this.lastResult ? 'Back to result' : 'Back',
+      isPlayable: (d) => this.playable(d),
       onPlay: (d) => this.guard(() => this.playDay(d)),
       onBack: () => this.guard(back ?? (() => (this.lastResult ? this.reshowResult() : this.openStart(this.init.postDay, 'curtain')))),
     });
@@ -606,6 +634,7 @@ export class App {
       onReplay: () => this.guard(() => this.playDay(data.day, true)),
       onWatchBest: () => this.guard(() => this.watchBest(data.day)),
       onEnemy: () => this.guard(() => this.openLobby(data.day, 'ink', () => this.reshowResult())),
+      ...(this.playable(data.day + 1) ? { onNext: () => this.guard(() => this.playDay(data.day + 1)) } : {}),
       onForge: () => this.guard(() => this.openForge()),
       onTrials: () => this.guard(() => this.openHub()),
     });

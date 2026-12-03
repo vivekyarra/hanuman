@@ -5,7 +5,8 @@
 // height above the ground goes across).
 import { compile, segAt, segJ } from '../../shared/sim/engine';
 import type { Level, Tile } from '../../shared/types';
-import { C } from './art';
+// film-graded palette (design system: teal night, gold, blood)
+const C = { plat: '#C9D6D2', platDeep: '#6E8A88', moving: '#7FC4D0', gold: '#F2C26B', goldLight: '#FFE3A3', ink: '#05090A', blood: '#E0452E', cream: '#C9D6D2', creamDeep: '#6E8A88', sky: '#7FC4D0', vermilion: '#E0452E' };
 
 type Plat = Extract<Tile, { k: 'plat' }>;
 
@@ -76,13 +77,13 @@ export const fallMapSvg = (
     } else if (t.k === 'shrine') {
       const x = r1(sx(t.x));
       const y = r1(sy(t.y));
-      body += `<path d='M${x - 3.5} ${y}V${y - 4}L${x} ${y - 8}L${x + 3.5} ${y - 4}V${y}Z' fill='${C.turmeric}' stroke='${C.ink}' stroke-width='.9'/>`;
+      body += `<path d='M${x - 3.5} ${y}V${y - 4}L${x} ${y - 8}L${x + 3.5} ${y - 4}V${y}Z' fill='${C.gold}' stroke='${C.ink}' stroke-width='.9'/>`;
     } else if (t.k === 'goal') {
       const x = r1(sx(t.x + t.w / 2));
       const y = r1(sy(t.y + t.h / 2));
-      body += `<circle cx='${x}' cy='${y}' r='9' fill='${C.turmeric}' opacity='.35'/><circle cx='${x}' cy='${y}' r='5.5' fill='${C.turmeric}' stroke='${C.ink}' stroke-width='1.2'/>`;
+      body += `<circle cx='${x}' cy='${y}' r='9' fill='${C.gold}' opacity='.3'/><circle cx='${x}' cy='${y}' r='5.5' fill='${C.goldLight}' stroke='${C.ink}' stroke-width='1.2'/>`;
     } else if (t.k === 'hazard') {
-      body += `<path d='M${r1(sx(t.x))} ${r1(sy(t.y))}h${r1((t.w / 9) * (w - padX * 2))}' stroke='${C.vermilion}' stroke-width='1.4' stroke-dasharray='1.5 1.5' opacity='.8'/>`;
+      body += `<path d='M${r1(sx(t.x))} ${r1(sy(t.y))}h${r1((t.w / 9) * (w - padX * 2))}' stroke='${C.blood}' stroke-width='1.4' stroke-dasharray='1.5 1.5' opacity='.8'/>`;
     }
   }
   // place a fall near the ledge it most likely came from (nearest platform below)
@@ -106,13 +107,13 @@ export const fallMapSvg = (
   });
   return `<svg viewBox='0 0 ${w} ${hgt}' width='${w}' height='${hgt}' class='fallmap-svg' role='img' aria-label='Map of where players fell today'>
     <defs>
-      <linearGradient id='fmSky' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#2A4A82'/><stop offset='.6' stop-color='${C.indigo}'/><stop offset='1' stop-color='${C.night}'/></linearGradient>
+      <linearGradient id='fmSky' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#1C4A50'/><stop offset='.6' stop-color='#0C2326'/><stop offset='1' stop-color='#05090A'/></linearGradient>
       <filter id='fmSoft' x='-50%' y='-50%' width='200%' height='200%'><feGaussianBlur stdDeviation='1.1'/></filter>
     </defs>
     <rect x='1' y='1' width='${w - 2}' height='${hgt - 2}' rx='6' fill='url(#fmSky)'/>
     <g>${body}</g>
-    <g fill='${C.vermilion}' opacity='.78' filter='url(#fmSoft)'>${army}</g>
+    <g fill='${C.blood}' opacity='.7' filter='url(#fmSoft)'>${army}</g>
     <g fill='${C.goldLight}' stroke='${C.ink}' stroke-width='1.1'>${mine}</g>
-    <rect x='1' y='1' width='${w - 2}' height='${hgt - 2}' rx='6' fill='none' stroke='${C.ink}' stroke-width='2'/>
+    <rect x='1' y='1' width='${w - 2}' height='${hgt - 2}' rx='6' fill='none' stroke='rgba(242,194,107,.45)' stroke-width='1.2'/>
   </svg>`;
 };

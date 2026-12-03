@@ -4,9 +4,9 @@
 import type { InitResponse, MyBest } from '../../shared/api';
 import { formatTime } from '../../shared/sim/engine';
 import { CHAPTERS } from '../../shared/story';
-import { closeSvg, emblemSvg, mapSvg, medalSvg } from './art';
+import { emblemSvg } from './art';
+import { button, iconButton, medalStars, stars } from './ds';
 import { h } from './dom';
-import { btn } from './kit';
 import { roman } from './start';
 import { sfx } from './sound';
 
@@ -46,7 +46,7 @@ export const renderPicker = (o: PickerOpts): HTMLElement => {
       h('span', { class: 'pk-num' }, String(ch.day)),
       h('span', { class: 'pk-title' }, ch.title),
       h('span', { class: 'pk-tag' }, tag),
-      best ? h('span', { class: 'pk-best' }, h('span', { class: 'pk-medal', html: medalSvg(best.medal, 16) }), formatTime(ticks(best.ms))) : null,
+      best ? h('span', { class: 'pk-best' }, stars(medalStars(best.medal), 11, 'pk-stars'), h('span', { class: 'ds-num' }, formatTime(ticks(best.ms)))) : null,
     );
     b.addEventListener('click', () => {
       sfx.play('tap');
@@ -81,16 +81,17 @@ export const renderPicker = (o: PickerOpts): HTMLElement => {
 
   const card = h(
     'div',
-    { class: 'pk-card paper framed', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Choose a chapter' },
+    { class: 'pk-card ds-panel ds-panel--glass ds-panel--ornate', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Choose a chapter' },
     h(
       'header',
       { class: 'pk-head' },
+      h('p', { class: 'ds-eyebrow pk-eyebrow' }, 'Thirty chapters'),
       h('h2', { class: 'pk-h' }, 'Choose a chapter'),
-      h('p', { class: 'pk-sub' }, `Day ${o.today} is today's ranked climb. Every other chapter plays as Practice — verified, with your personal best, but no daily ranking.`),
-      btn('', () => close(), { kind: 'icon', icon: closeSvg(), cls: 'pk-close', aria: 'Close' }),
+      h('p', { class: 'pk-sub' }, `Day ${o.today} is today's ranked climb. Every other chapter is Practice: verified and kept as your best, but not ranked.`),
+      iconButton('close', 'Close', () => close(), 'pk-close'),
     ),
     grid,
-    h('footer', { class: 'pk-foot' }, btn('Open the Story Map', () => o.onMap(), { kind: 'paper', size: 'sm', icon: mapSvg(20) })),
+    h('footer', { class: 'pk-foot' }, button('Journey map', () => o.onMap(), { kind: 'secondary', size: 'sm', icon: 'map', aria: 'Open the journey map' })),
   );
   const sheet = h('div', { class: 'picker' }, card);
   sheet.addEventListener('click', (e) => {

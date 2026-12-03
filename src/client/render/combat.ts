@@ -52,7 +52,12 @@ export type CombatHooks = {
   /** low-pass the whole mix for a moment (Hanuman is struck) */
   muffle?(sec: number): void;
   hero: HeroCombatHooks;
+  /** when set, the boss bar is drawn by the DOM HUD: called every frame with its state */
+  bossBar?: (b: BossBarState | null) => void;
 };
+
+/** What the HUD needs to draw a boss bar (fractions 0..1). */
+export type BossBarState = { name: string; color: string; frac: number; ghost: number; maxHp: number; open: boolean; down: boolean; hint: string; shown: number; boss: boolean; shake: number };
 
 // ---------------------------------------------------------------- looks
 
@@ -658,6 +663,7 @@ export class CombatView {
     const v = this.barFoe;
     if (!v) {
       b.c.setAlpha(0);
+      this.hooks.bossBar?.(null);
       return;
     }
     const f = s.foes[v.e.i];
@@ -679,6 +685,22 @@ export class CombatView {
     this.barShake = Math.max(0, this.barShake - dt * 4);
     const jx = this.hooks.reducedMotion ? 0 : Math.sin(this.t * 90) * this.barShake * 5 * u;
     b.c.setAlpha(this.barShown).setPosition(L.colX + L.colW / 2 + jx, 12 * u + 102 * u);
+    if (this.hooks.bossBar) {
+      b.c.setAlpha(0);
+      this.hooks.bossBar({
+        name: v.e.name ?? '',
+        color: v.L?.title ?? '#FFE2A0',
+        frac,
+        ghost: this.barGhost,
+        maxHp: v.e.maxHp,
+        open: !!open,
+        down: !!f?.down,
+        hint: b.hint.text,
+        shown: this.barShown,
+        boss: v.e.type === 'boss',
+        shake: this.barShake,
+      });
+    }
   }
 
   // ---------------------------------------------------------------- events

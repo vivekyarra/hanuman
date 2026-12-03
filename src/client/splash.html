@@ -3,45 +3,57 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
     <title>Hanuman: The Leap</title>
-    <link rel="preload" href="/fonts/YatraOne.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/art/key-hero.webp" as="image" type="image/webp" fetchpriority="high" />
+    <link rel="preload" href="/fonts/Cinzel-700.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/BarlowCondensed-600.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="./splash.css" />
   </head>
   <body>
     <main id="sp" class="sp is-loading">
-      <div class="sp-art" id="sp-art" aria-hidden="true"></div>
-      <div class="sp-scrim" aria-hidden="true"></div>
+      <div class="sp-art ds-keyart" id="sp-art" aria-hidden="true">
+        <img id="sp-img" src="/art/key-hero.webp" alt="" decoding="async" fetchpriority="high" />
+        <div class="ds-keyart__rays"></div>
+        <div class="ds-embers" id="sp-embers"></div>
+      </div>
 
       <header class="sp-head">
+        <div class="sp-topline">
+          <p class="sp-day" id="sp-day">Day 1 of 30</p>
+          <p class="sp-live" id="sp-live" hidden></p>
+        </div>
         <h1 class="sp-title">
           <span class="sp-title-main">Hanuman</span>
-          <span class="sp-title-sub"><i class="sp-orn" aria-hidden="true"></i>The Leap<i class="sp-orn" aria-hidden="true"></i></span>
+          <span class="sp-title-sub"><i aria-hidden="true"></i>The Leap<i aria-hidden="true"></i></span>
         </h1>
-        <p class="sp-chapter" id="sp-chapter">Day 1 of 30 — The Fruit in the Sky</p>
-        <p class="sp-date" id="sp-date">&nbsp;</p>
       </header>
 
       <section class="sp-card" aria-live="polite">
-        <p class="sp-live" id="sp-live" hidden></p>
+        <p class="sp-kicker" id="sp-kicker">Today's chapter</p>
+        <h2 class="sp-chapter" id="sp-chapter">The Fruit in the Sky</h2>
         <p class="sp-teaser" id="sp-teaser">A hungry child mistakes the rising sun for a ripe fruit.</p>
         <div class="sp-stats" id="sp-stats">
-          <span class="sp-stat"><b class="sp-dot" aria-hidden="true"></b><span id="sp-livenow">—</span> climbing right now</span>
-          <span class="sp-sep" aria-hidden="true">·</span>
-          <span class="sp-stat"><span id="sp-players">—</span> climbed today</span>
-          <span class="sp-sep" aria-hidden="true">·</span>
-          <span class="sp-stat sp-jai">
-            Jai <span id="sp-pct">—</span>
-            <span class="sp-meter" aria-hidden="true"><span class="sp-meter-fill" id="sp-meter"></span></span>
-          </span>
+          <span class="ds-chip"><span class="ds-live-dot" aria-hidden="true"></span><b id="sp-livenow">—</b>&nbsp;live</span>
+          <span class="ds-chip"><b id="sp-players">—</b>&nbsp;climbed today</span>
+          <span class="ds-chip ds-chip--gold sp-streak" id="sp-streak-chip" hidden><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 21c-3.9 0-6.5-2.6-6.5-6.2 0-3.9 3.3-5.6 3.9-9.8 2.6 1.7 3.6 3.8 3.5 6 1-.6 1.7-1.6 1.9-2.9 2 1.7 3.7 4.2 3.7 6.9 0 3.5-2.6 6-6.5 6z"/></svg><b id="sp-streak">0</b>&nbsp;day streak</span>
+        </div>
+        <div class="sp-jai" aria-label="Community Jai meter">
+          <span class="sp-jai-l">Jai</span>
+          <span class="ds-progress"><span class="ds-progress__fill" id="sp-meter"></span></span>
+          <b class="sp-jai-pct" id="sp-pct">—</b>
         </div>
         <div class="sp-actions" id="sp-actions">
-          <button type="button" class="sp-leap" id="sp-leap"><span>Leap</span></button>
+          <button type="button" class="ds-btn ds-btn--primary ds-btn--xl ds-btn--block ds-btn--sheen sp-leap" id="sp-leap">
+            <span class="ds-btn__ico"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M8 5.5v13l10.5-6.5z" fill="currentColor"/></svg></span>
+            <span class="ds-btn__label">Play</span>
+          </button>
         </div>
         <div class="sp-done" id="sp-done" hidden>
-          <p class="sp-done-line" id="sp-done-line">✓ You climbed today</p>
+          <p class="sp-done-line ds-chip ds-chip--jade" id="sp-done-line">You climbed today</p>
           <div class="sp-done-btns">
-            <button type="button" class="sp-btn" id="sp-replay">Replay</button>
-            <button type="button" class="sp-btn sp-btn-gold" id="sp-map">Story Map</button>
+            <button type="button" class="ds-btn ds-btn--primary ds-btn--lg sp-btn" id="sp-replay"><span class="ds-btn__label">Play again</span></button>
+            <button type="button" class="ds-btn ds-btn--secondary ds-btn--lg sp-btn" id="sp-map"><span class="ds-btn__label">Chapters</span></button>
           </div>
         </div>
       </section>

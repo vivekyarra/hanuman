@@ -1,13 +1,15 @@
-// Start screen (expanded view): title lockup over the Phaser backdrop, today's
-// chapter, live stats, one big LEAP. Optional live-invasion offer.
+// Home screen (expanded view): film-graded key art, cinematic title lockup,
+// today's chapter, one forged-gold PLAY, then the four doors — Chapters,
+// Leaderboard, Story, Trials — and the live "Become the enemy" offer.
 import type { InitResponse, OpenClimb } from '../../shared/api';
 import { formatTime } from '../../shared/sim/engine';
 import { chapter, unlockDate } from '../../shared/story';
-import { emblemSvg, gearSvg, lotusCrest, mandala, mapSvg, roleIconSvg, soundSvg } from './art';
+import { roleIconSvg } from './art';
+import { button, chip, icon, iconButton, keyArt, type IconName } from './ds';
 import { h, uName } from './dom';
-import { btn, rankBadge, streakBadge } from './kit';
+import { feedback } from './ds';
+import { rankBadge, streakBadge } from './kit';
 import { roleFor } from './roles';
-import { laddooSvg } from './trials';
 
 export type StartOpts = {
   init: InitResponse;
@@ -28,10 +30,12 @@ export type StartOpts = {
   onTrials(): void;
   onSettings(): void;
   onMute(muted: boolean): void;
+  /** Trials of Lanka hub */
+  onTrials(): void;
+  /** optional doors: shown as "soon" when absent */
+  onLeaderboard?: () => void;
+  onStory?: () => void;
 };
-
-const chaptersSvg =
-  '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>';
 
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -44,113 +48,131 @@ export const chapterDate = (day: number, seasonStart: string) => {
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
 export const roman = (n: number) => ROMAN[n] ?? String(n);
 
+const fmtNum = (v: number) => (v >= 10000 ? `${(v / 1000).toFixed(v >= 100000 ? 0 : 1)}k` : v.toLocaleString('en-US'));
+
+/** A square "door" tile on the home screen. */
+export const doorTile = (ico: IconName, label: string, onTap: (() => void) | undefined, o: { soon?: string; badge?: string } = {}) => {
+  const off = !onTap;
+  const b = h(
+    'button',
+    { type: 'button', class: `door ${off ? 'is-soon' : ''}`, 'aria-label': off ? `${label} — ${o.soon ?? 'coming soon'}` : label, 'aria-disabled': off ? 'true' : undefined },
+    h('span', { class: 'door-ico', html: icon(ico, 24) }),
+    h('span', { class: 'door-label' }, label),
+    off ? h('span', { class: 'door-soon' }, o.soon ?? 'Soon') : o.badge ? h('span', { class: 'door-badge' }, o.badge) : null,
+  );
+  b.addEventListener('click', () => {
+    feedback(b);
+    if (onTap) onTap();
+    else b.animate([{ transform: 'translateX(0)' }, { transform: 'translateX(-4px)' }, { transform: 'translateX(4px)' }, { transform: 'translateX(0)' }], { duration: 240 });
+  });
+  return b;
+};
+
 export const renderStart = (o: StartOpts): HTMLElement => {
   const { init, day } = o;
   const ch = chapter(day);
   const stats = day === init.todayDay ? init.today : init.postStats;
   const role = roleFor(day);
   const jai = Math.max(0, Math.min(100, Math.round(stats.jaiPct)));
+  const climbed = init.climbed && day === init.postDay ? init.climbed : null;
 
   let muted = o.muted;
-  const soundBtn = btn('', () => {
+  const soundBtn = iconButton(muted ? 'soundOff' : 'soundOn', muted ? 'Sound off' : 'Sound on', () => {
     muted = !muted;
-    const ico = soundBtn.querySelector('.btn-ico');
-    if (ico) ico.innerHTML = soundSvg(!muted);
+    soundBtn.innerHTML = icon(muted ? 'soundOff' : 'soundOn');
     soundBtn.setAttribute('aria-label', muted ? 'Sound off' : 'Sound on');
+    soundBtn.title = muted ? 'Sound off' : 'Sound on';
     o.onMute(muted);
-  }, { kind: 'icon', icon: soundSvg(!muted), aria: muted ? 'Sound off' : 'Sound on' });
+  });
 
   const top = h(
-    'div',
-    { class: 'start-top' },
-    h('div', { class: 'start-badges' }, rankBadge(init.rankTitle), streakBadge(init.streak)),
-    h('div', { class: 'start-icons' }, soundBtn, btn('', () => o.onSettings(), { kind: 'icon', icon: gearSvg(), aria: 'Settings' })),
+    'header',
+    { class: 'home-top' },
+    h('div', { class: 'home-badges' }, rankBadge(init.rankTitle), streakBadge(init.streak)),
+    h('div', { class: 'home-icons' }, soundBtn, iconButton('gear', 'Settings', () => o.onSettings())),
   );
 
   const lockup = h(
     'div',
     { class: 'lockup' },
-    h('div', { class: 'lockup-mandala', html: mandala(340) }),
-    h('div', { class: 'lockup-kicker' }, `Day ${day} of 30 · ${chapterDate(day, init.seasonStart)}`),
-    h('h1', { class: 'lockup-title' }, h('span', { class: 'lt-han' }, 'HANUMAN'), h('span', { class: 'lt-leap' }, h('i', null, '❖'), 'THE LEAP', h('i', null, '❖'))),
+    h('p', { class: 'lockup-kicker ds-eyebrow' }, 'A saga in 30 days'),
+    h('h1', { class: 'lockup-title' }, h('span', { class: 'lt-main' }, 'Hanuman'), h('span', { class: 'lt-sub' }, h('i', { 'aria-hidden': 'true' }), 'The Leap', h('i', { 'aria-hidden': 'true' }))),
   );
 
-  const statsLine = h(
-    'p',
-    { class: 'stats-line' },
-    h('span', { class: 'live-dot', 'aria-hidden': 'true' }),
-    h('b', null, String(stats.liveNow)),
-    ' climbing now · ',
-    h('b', null, String(stats.players)),
-    ' climbed today · Jai ',
-    h('b', null, `${jai}%`),
-  );
-
-  const climbed = init.climbed && day === init.postDay
-    ? h('p', { class: 'climbed-line' }, '✓ You climbed today · ', h('b', null, formatTime(Math.round((init.climbed.ms * 60) / 1000))), ` · rank #${init.climbed.rank}`)
-    : null;
-
-  const leap = btn(h('span', { class: 'leap-label' }, o.playable ? (o.practice ? 'PRACTICE' : init.climbed && day === init.postDay ? 'LEAP AGAIN' : 'LEAP') : 'STORY MAP'), () => (o.playable ? o.onLeap(day) : o.onMap()), {
-    kind: 'primary',
-    size: 'xl',
-    cls: 'leap-btn',
-    aria: o.playable ? `Leap — play Day ${day}` : 'Open the story map',
-  });
-
-  const invasion = init.openClimbs.find((c) => c.day === day && c.name !== init.user.name);
-  const invadeBox = invasion
-    ? h(
-        'div',
-        { class: 'invade-offer' },
-        h('p', { class: 'invade-text' }, h('span', { class: 'bolt', 'aria-hidden': 'true' }, '⚡'), h('b', null, uName(invasion.name)), ' is climbing now'),
-        btn(`Become ${role.name}`, () => o.onInvade(invasion), { kind: 'gold', size: 'sm', icon: roleIconSvg(role.icon, 24), cls: 'invade-go' }),
-      )
-    : null;
-
-  const practiceNote = o.practice
-    ? h('p', { class: 'practice-line' }, `Practice — only today's chapter (Day ${o.todayPlayable ?? 1}) counts for the daily ranks.`)
-    : null;
-
-  const choose = btn('Choose chapter', () => o.onChoose(), { kind: 'gold', size: 'sm', icon: chaptersSvg, cls: 'choose-btn', aria: 'Choose any of the 30 chapters to play' });
-
-  const row = h(
+  const statRow = h(
     'div',
-    { class: 'start-row' },
-    btn('Story Map', () => o.onMap(), { kind: 'paper', size: 'sm', icon: mapSvg(22) }),
-    invadeBox ? null : btn(`Become ${role.name}`, () => o.onEnemy(), { kind: 'indigo', size: 'sm', icon: roleIconSvg(role.icon, 24), cls: 'become' }),
+    { class: 'home-stats' },
+    chip([h('span', { class: 'ds-live-dot', 'aria-hidden': 'true' }), h('b', null, fmtNum(stats.liveNow)), ' live'], { cls: 'chip-live', title: 'Climbing right now' }),
+    chip([h('b', null, fmtNum(stats.players)), ' today'], { icon: 'users', title: 'Climbed today' }),
+    chip(['Jai ', h('b', null, `${jai}%`)], { tone: 'gold', icon: 'sparkle', title: 'Community Jai meter' }),
   );
 
-  const trials = h(
-    'button',
-    { type: 'button', class: 'start-trials', 'aria-label': `Trials of Lanka. You have ${init.prasad} Prasad, forger rank ${init.forgerRank}` },
-    h('span', { class: 'st-k' }, '⚔ Trials of Lanka'),
-    h('span', { class: 'st-v' }, h('span', { html: laddooSvg(18) }), h('b', null, String(init.prasad)), ` Prasad · ${init.forgerRank}`),
+  const cleared = climbed
+    ? chip([h('b', null, formatTime(Math.round((climbed.ms * 60) / 1000))), ` · rank #${climbed.rank}`], { tone: 'jade', icon: 'check', cls: 'home-cleared climbed-line' })
+    : null;
+
+  const play = button(
+    o.playable ? (o.practice ? (climbed ? 'Replay chapter' : 'Practice chapter') : climbed ? 'Play again' : "Play today's chapter") : 'Open chapters',
+    () => (o.playable ? o.onLeap(day) : o.onMap()),
+    { kind: 'primary', size: 'xl', icon: o.playable ? 'play' : 'map', block: true, sheen: true, cls: 'leap-btn home-play', aria: o.playable ? `Play Day ${day}: ${ch.title}` : 'Open the chapter map' },
   );
-  trials.addEventListener('click', () => o.onTrials());
 
   const todayLink =
     o.todayPlayable !== null && o.todayPlayable !== day
-      ? btn(`Play today's chapter · Day ${o.todayPlayable} →`, () => o.onLeap(o.todayPlayable ?? day), { kind: 'link', cls: 'today-link' })
+      ? button(`Today is Day ${o.todayPlayable} — play it`, () => o.onLeap(o.todayPlayable ?? day), { kind: 'ghost', size: 'sm', icon: 'next', cls: 'today-link' })
       : null;
 
-  const card = h(
-    'div',
-    { class: 'start-card paper framed' },
-    h('div', { class: 'crest', html: lotusCrest(110) }),
-    h('div', { class: 'chap-kicker' }, h('span', { class: 'chap-emblem', html: emblemSvg(ch.emblem, 26) }), `Chapter ${day} · Act ${roman(ch.act)}`),
-    h('h2', { class: 'chap-title' }, ch.title),
-    h('p', { class: 'chap-date' }, `Day ${day} of 30 · ${chapterDate(day, init.seasonStart)}`),
-    h('p', { class: 'chap-teaser' }, ch.teaser),
-    statsLine,
-    climbed,
-    leap,
-    practiceNote,
-    choose,
-    invadeBox,
-    row,
-    trials,
-    todayLink,
+  const practiceNote = o.practice
+    ? h('p', { class: 'practice-line' }, h('span', { html: icon('info', 14) }), `Practice run — only today's chapter (Day ${o.todayPlayable ?? 1}) is ranked.`)
+    : null;
+
+  const chapterBlock = h(
+    'section',
+    { class: 'home-chapter', 'aria-label': "Today's chapter" },
+    h('p', { class: 'ds-eyebrow hc-kicker' }, `Chapter ${day} · Act ${roman(ch.act)} · ${chapterDate(day, init.seasonStart)}`),
+    h('h2', { class: 'hc-title' }, ch.title),
+    h('p', { class: 'hc-teaser' }, ch.teaser),
+    h('div', { class: 'hc-meta' }, statRow, cleared),
   );
 
-  return h('section', { class: 'screen start', 'aria-label': 'Start' }, top, lockup, card);
+  const doors = h(
+    'nav',
+    { class: 'doors', 'aria-label': 'More' },
+    doorTile('map', 'Chapters', () => o.onChoose(), { badge: `${Object.keys(init.myBests).length}/30` }),
+    doorTile('trophy', 'Ranks', o.onLeaderboard),
+    doorTile('book', 'Story', o.onStory),
+    doorTile('swords', 'Trials', () => o.onTrials(), { badge: `${init.prasad} Prasad` }),
+  );
+
+  const invasion = init.openClimbs.find((c) => c.day === day && c.name !== init.user.name);
+  const enemy = h(
+    'button',
+    {
+      type: 'button',
+      class: `enemy-row ${invasion ? 'is-live' : ''}`,
+      'aria-label': invasion ? `${uName(invasion.name)} is climbing now. Become ${role.name}` : `Become ${role.name}`,
+    },
+    h('span', { class: 'er-ico', html: roleIconSvg(role.icon, 30) }),
+    h(
+      'span',
+      { class: 'er-text' },
+      h('span', { class: 'er-k' }, invasion ? h('span', { class: 'ds-live-dot' }) : null, invasion ? `${uName(invasion.name)} is climbing now` : 'Become the enemy'),
+      h('span', { class: 'er-t' }, invasion ? `Invade as ${role.name}` : `Play as ${role.name}`),
+    ),
+    h('span', { class: 'er-go', html: icon('next', 20) }),
+  );
+  enemy.addEventListener('click', () => {
+    feedback(enemy);
+    if (invasion) o.onInvade(invasion);
+    else o.onEnemy();
+  });
+
+  const bottom = h('div', { class: 'home-bottom' }, chapterBlock, play, practiceNote, todayLink, doors, enemy);
+
+  return h(
+    'section',
+    { class: 'screen home start', 'aria-label': 'Home' },
+    keyArt('hero', { embers: 16, cls: 'home-art' }),
+    h('div', { class: 'home-content' }, top, lockup, bottom),
+  );
 };

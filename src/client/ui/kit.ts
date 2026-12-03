@@ -1,10 +1,12 @@
-// Painted UI primitives: buttons, toggles, badges.
-import { flameSvg } from './art';
+// Legacy UI-kit facade, now rendered by the design system (ui/ds). Existing
+// screens keep calling btn()/toggle(); new code should import from './ds'.
+import { button, chip, feedback, icon, type ButtonKind, type ButtonSize } from './ds';
 import { h } from './dom';
-import { press } from './fx';
 import { sfx } from './sound';
 
 export type BtnKind = 'primary' | 'indigo' | 'paper' | 'gold' | 'link' | 'icon';
+
+const KIND: Record<Exclude<BtnKind, 'icon'>, ButtonKind> = { primary: 'primary', gold: 'primary', indigo: 'secondary', paper: 'secondary', link: 'ghost' };
 
 export const btn = (
   label: string | Node,
@@ -12,20 +14,17 @@ export const btn = (
   opts: { kind?: BtnKind; icon?: string; cls?: string; aria?: string; size?: 'xl' | 'lg' | 'md' | 'sm' } = {},
 ): HTMLButtonElement => {
   const kind = opts.kind ?? 'primary';
-  const b = h(
-    'button',
-    { type: 'button', class: `btn btn-${kind} btn-${opts.size ?? 'md'} ${opts.cls ?? ''}`, 'aria-label': opts.aria },
-    opts.icon ? h('span', { class: 'btn-ico', html: opts.icon }) : null,
-    typeof label === 'string' ? (label ? h('span', { class: 'btn-label' }, label) : null) : label,
-  );
-  b.addEventListener('click', (e) => {
-    if (b.disabled) return;
-    sfx.unlock();
-    sfx.play('tap');
-    press(b);
-    onClick(e, b);
-  });
-  return b;
+  if (kind === 'icon') {
+    const b = h('button', { type: 'button', class: `ds-icon-btn ${opts.cls ?? ''}`.trim(), 'aria-label': opts.aria, title: opts.aria, html: opts.icon ?? '' });
+    b.addEventListener('click', (e) => {
+      if (b.disabled) return;
+      feedback(b);
+      onClick(e, b);
+    });
+    return b;
+  }
+  const size: ButtonSize = opts.size ?? 'md';
+  return button(label, onClick, { kind: KIND[kind], size, ...(opts.icon ? { iconSvg: opts.icon } : {}), ...(opts.cls ? { cls: opts.cls } : {}), ...(opts.aria ? { aria: opts.aria } : {}) });
 };
 
 export const toggle = (label: string, hint: string, value: boolean, onChange: (v: boolean) => void) => {
@@ -38,20 +37,16 @@ export const toggle = (label: string, hint: string, value: boolean, onChange: (v
   });
   return h(
     'label',
-    { class: 'tg', for: id },
-    h('span', { class: 'tg-text' }, h('span', { class: 'tg-label' }, label), h('span', { class: 'tg-hint' }, hint)),
+    { class: 'ds-toggle', for: id },
+    h('span', { class: 'ds-toggle__text' }, h('span', { class: 'ds-toggle__label' }, label), h('span', { class: 'ds-toggle__hint' }, hint)),
     input,
-    h('span', { class: 'tg-track', 'aria-hidden': 'true' }, h('span', { class: 'tg-knob' })),
+    h('span', { class: 'ds-toggle__track', 'aria-hidden': 'true' }, h('span', { class: 'ds-toggle__knob' })),
   );
 };
 
 export const streakBadge = (n: number) =>
-  h(
-    'span',
-    { class: `streak ${n > 0 ? 'lit' : 'unlit'}`, title: `${n}-day streak` },
-    h('span', { class: 'streak-flame', html: flameSvg(22) }),
-    h('b', null, String(n)),
-    h('span', { class: 'sr' }, ' day streak'),
-  );
+  chip([h('b', null, String(n)), h('span', { class: 'ds-sr' }, ' day streak')], { tone: n > 0 ? 'gold' : undefined, icon: 'flame', cls: `streak ${n > 0 ? 'lit' : 'unlit'}`, title: `${n}-day streak` });
 
-export const rankBadge = (title: string) => h('span', { class: 'rank-badge' }, h('span', { class: 'rank-star', 'aria-hidden': 'true' }, '✦'), title);
+export const rankBadge = (title: string) => chip([title], { icon: 'crown', cls: 'rank-badge', title: 'Your rank' });
+
+export { icon };
