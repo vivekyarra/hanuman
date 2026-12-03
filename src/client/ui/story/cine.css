@@ -1,0 +1,117 @@
+/* Cinematic video beats: full-screen film, blurred letterbox, serif subtitles. */
+.hc-cine {
+  position: absolute;
+  inset: 0;
+  z-index: 61;
+  overflow: hidden;
+  background: #05070d;
+  opacity: 0;
+  transition: opacity 0.45s ease;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.hc-cine.hc-show { opacity: 1; }
+.hc-cine.hc-out { opacity: 0; pointer-events: none; }
+
+.hc-back {
+  position: absolute;
+  inset: -40px;
+  background: center / cover no-repeat;
+  filter: blur(26px) brightness(0.55) saturate(1.15);
+  transform: scale(1.1);
+}
+.hc-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  background: transparent;
+  opacity: 0;
+  transition: opacity 0.6s ease;
+}
+.hc-cine.hc-in .hc-video { opacity: 1; }
+/* wider than the film (tablet, desktop): show the whole frame over the blur */
+@media (min-aspect-ratio: 3/4) {
+  .hc-video { object-fit: contain; }
+}
+
+/* a soft dark gradient in the lower third keeps the words readable */
+.hc-shade {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 42%;
+  pointer-events: none;
+  background: linear-gradient(to bottom, rgba(5, 7, 13, 0), rgba(5, 7, 13, 0.55) 55%, rgba(5, 7, 13, 0.8));
+}
+.hc-label {
+  position: absolute;
+  left: max(14px, env(safe-area-inset-left));
+  top: max(14px, env(safe-area-inset-top));
+  right: 100px;
+  font: 15px/1.2 var(--font-display, serif);
+  color: #f3e3c3;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.hc-subs {
+  position: absolute;
+  left: 50%;
+  bottom: calc(max(18px, env(safe-area-inset-bottom)) + 9vh);
+  transform: translateX(-50%);
+  width: min(90%, 720px);
+  min-height: 3.2em;
+  pointer-events: none;
+  text-align: center;
+}
+.hc-sub {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  margin: 0;
+  font-family: var(--font-display, 'Rozha One', Georgia, serif);
+  font-size: clamp(24px, 6.4vw, 40px);
+  line-height: 1.18;
+  color: #fff6e4;
+  text-wrap: balance;
+  text-shadow: 0 2px 3px rgba(0, 0, 0, 0.85), 0 0 22px rgba(0, 0, 0, 0.75);
+  opacity: 0;
+  transform: translateY(10px);
+  filter: blur(4px);
+  transition: opacity 0.7s ease, transform 0.9s cubic-bezier(0.2, 0.7, 0.2, 1), filter 0.7s ease;
+}
+.hc-sub.on { opacity: 1; transform: none; filter: none; }
+
+.hc-skip { z-index: 3; }
+.hc-sound {
+  position: absolute;
+  left: 50%;
+  top: max(70px, calc(env(safe-area-inset-top) + 62px));
+  transform: translateX(-50%);
+  z-index: 3;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1.5px solid rgba(255, 246, 228, 0.7);
+  border-radius: 22px;
+  background: rgba(10, 12, 20, 0.55);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  color: #fff6e4;
+  font: 16px/1 var(--font-display, serif);
+  cursor: pointer;
+  animation: hc-nudge 2.4s ease-in-out 1s infinite;
+}
+.hc-sound[hidden] { display: none; }
+.hc-sound:focus-visible { outline: 3px solid var(--turmeric, #e8a317); outline-offset: 2px; }
+@keyframes hc-nudge { 0%, 100% { transform: translateX(-50%); } 50% { transform: translateX(-50%) scale(1.05); } }
+@media (prefers-reduced-motion: reduce) {
+  .hc-sound { animation: none; }
+  .hc-sub { transition: opacity 0.3s ease; transform: none; filter: none; }
+}
