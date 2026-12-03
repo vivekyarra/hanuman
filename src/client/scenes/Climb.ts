@@ -79,7 +79,7 @@ export class ClimbSession {
         if (this.destroyed) return;
         this.destroyed = true;
         const sc = this.scene;
-        if (sc && sc.session === this) switchTo(sc.game, KEYS.backdrop, { theme: this.opts.level.theme });
+        if (sc && sc.session === this) switchTo(sc.game, KEYS.backdrop, { theme: this.opts.level.theme, day: this.opts.level.day });
       },
     };
   }
@@ -140,8 +140,7 @@ export class ClimbScene extends Phaser.Scene {
     this.cleanups = [];
     this.time0 = 0;
     this.st = new Stage(this);
-    this.bd = new Backdrop(this, this.st.bg, lvl.theme, this.st.L);
-    this.bd.reducedMotion = rm;
+    this.bd = new Backdrop(this, this.st.bg, lvl.theme, this.st.L, { day: lvl.day, reducedMotion: rm });
     this.st.onLayout((L) => this.bd.layout(L));
     this.parts = new Particles(this, this.st.world, 100);
     this.lv = new LevelView(this, this.st, ses.c, this.parts, {
@@ -346,6 +345,8 @@ export class ClimbScene extends Phaser.Scene {
     const pan = Math.max(-1, Math.min(1, (s.x - 4.5) / 4.5));
     this.lv.onEvents(s, ev);
     for (const e of ev) {
+      // the air reacts by name; unknown (other-branch) events are ignored there
+      this.bd.react(e as string);
       switch (e) {
         case 'leap':
         case 'wallLeap': {
@@ -444,6 +445,7 @@ export class ClimbScene extends Phaser.Scene {
         case 'flicker':
         case 'boon':
           this.hud.shaktiEvent(e);
+          this.bd.storyEvent(e);
           this.play(e === 'drain' || e === 'flicker' ? 'drain' : 'fill');
           break;
         case 'thunder':
@@ -641,7 +643,12 @@ export class ClimbScene extends Phaser.Scene {
     const tickF = Math.max(0, s.tick - 1 + alpha);
     const lvl = ses.c.level;
     const prog = lvl.theme === 'sky' ? this.lv.sunProg : lvl.dir === 'down' ? 1 - this.st.cy / lvl.height : this.st.cy / lvl.height;
-    this.bd.update(this.st.cy, this.st.L.ppu * this.st.zoomMul, prog, dt);
+    // the situation: a boss overhead, the rising doom close below, a live invader
+    const boss = lvl.boss;
+    const inBoss = !!boss && s.y >= boss.startY - 6 && s.y <= boss.endY + 2;
+    const doom = s.doomY > -1e8 ? Math.max(0, Math.min(1, 1 - (s.y - s.doomY - 2) / 8)) : 0;
+    this.bd.setSituation(Math.max(inBoss ? 0.8 : 0, doom, ses.invader ? 0.7 : 0, s.strikes.length ? 0.45 : 0), s.power === 'shrink');
+    this.bd.update(this.st.cy, this.st.L.ppu * this.st.zoomMul, prog, dt, this.st.cy / lvl.height);
     this.lv.update(dt, s, tickF, x, y);
     this.hero.update(dt, {
       x,

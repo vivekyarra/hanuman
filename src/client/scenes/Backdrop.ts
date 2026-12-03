@@ -13,6 +13,7 @@ export class BackdropScene extends Phaser.Scene {
   private st!: Stage;
   private bd!: Backdrop;
   private theme: Theme = 'sky';
+  private day: number | undefined;
   private t = 0;
   private sun: Phaser.GameObjects.Image[] = [];
   private parts!: Particles;
@@ -21,16 +22,17 @@ export class BackdropScene extends Phaser.Scene {
     super({ key: KEYS.backdrop });
   }
 
-  init(data: { theme?: Theme }) {
+  init(data: { theme?: Theme; day?: number }) {
     this.theme = data.theme && THEMES[data.theme] ? data.theme : 'sky';
+    this.day = typeof data.day === 'number' ? data.day : undefined;
   }
 
   create() {
     this.t = 0;
     this.st = new Stage(this);
-    this.bd = new Backdrop(this, this.st.bg, this.theme, this.st.L);
+    this.bd = new Backdrop(this, this.st.bg, this.theme, this.st.L, this.day === undefined ? {} : { day: this.day });
     this.sun = [];
-    if (this.theme === 'sky') {
+    if (this.theme === 'sky' && !this.bd.world.celestial) {
       const ADD = Phaser.BlendModes.ADD;
       const halo = this.add.image(0, 0, 'glow_soft').setBlendMode(ADD).setTint(0xff7a2a).setAlpha(0.5);
       const glow = this.add.image(0, 0, 'glow').setBlendMode(ADD).setTint(0xffb84a).setAlpha(0.7);

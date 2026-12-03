@@ -1,15 +1,14 @@
 // Per-theme palettes and painted parallax layers (Pattachitra landscapes).
 import type * as Phaser from 'phaser';
 import type { Theme } from '../../shared/types';
+import { muteCanvas, painterly } from './landscape';
 import {
   addTex,
   circle,
   CREAM,
-  dotRow,
   ellipse,
   fillInk,
   GOLD,
-  gradientStrip,
   ink,
   INK,
   lotus,
@@ -42,7 +41,7 @@ export type ThemeSpec = {
   nearAlpha: number;
   extras: Extra[];
   /** world-space style for 'solid' plats */
-  solid: 'stone' | 'roof' | 'wood' | 'snow';
+  solid: 'cornice' | 'ledge' | 'drift' | 'outcrop' | 'roof' | 'wood' | 'snow';
 };
 
 const T3 = (a: string, b: string, c: string): [string, string, string] => [a, b, c];
@@ -64,7 +63,7 @@ export const THEMES: Record<Theme, ThemeSpec> = {
     midTint: 0x7c84bc,
     nearAlpha: 0.55,
     extras: ['stars', 'birds', 'motes'],
-    solid: 'stone',
+    solid: 'cornice',
   },
   storm: {
     sky: [
@@ -82,7 +81,7 @@ export const THEMES: Record<Theme, ThemeSpec> = {
     midTint: 0x9098c8,
     nearAlpha: 0.35,
     extras: ['rain', 'lightning'],
-    solid: 'stone',
+    solid: 'cornice',
   },
   wind: {
     sky: [
@@ -100,7 +99,7 @@ export const THEMES: Record<Theme, ThemeSpec> = {
     midTint: 0xa8c0d8,
     nearAlpha: 0.55,
     extras: ['birds', 'leaves'],
-    solid: 'stone',
+    solid: 'cornice',
   },
   forest: {
     sky: [
@@ -136,7 +135,7 @@ export const THEMES: Record<Theme, ThemeSpec> = {
     midTint: 0xc8a888,
     nearAlpha: 0.85,
     extras: ['birds'],
-    solid: 'stone',
+    solid: 'ledge',
   },
   shore: {
     sky: [
@@ -146,7 +145,7 @@ export const THEMES: Record<Theme, ThemeSpec> = {
     ],
     far: ['#1F4A6B', '#2A5C80', '#3A7094'],
     mid: ['#9A7A5A', '#6E5038', '#F3E3C3'],
-    near: ['#E3F0F4', '#9AC0D0'],
+    near: ['#8E7E6A', '#4A4442'],
     cloud: T3('#FBF6EA', '#D8CDB8', '#4F86A8'),
     stone: T3('#C9A97A', '#8A6A48', '#4A3422'),
     frame: T3('#173A5A', '#D9A93B', '#F3E3C3'),
@@ -154,7 +153,7 @@ export const THEMES: Record<Theme, ThemeSpec> = {
     midTint: 0xb8b0a8,
     nearAlpha: 0.4,
     extras: ['spray', 'birds'],
-    solid: 'stone',
+    solid: 'drift',
   },
   ocean: {
     sky: [
@@ -172,7 +171,7 @@ export const THEMES: Record<Theme, ThemeSpec> = {
     midTint: 0x8aa8c8,
     nearAlpha: 0.45,
     extras: ['spray', 'stars'],
-    solid: 'stone',
+    solid: 'outcrop',
   },
   lanka: {
     sky: [
@@ -245,90 +244,6 @@ export const paintCloud = (g: Ctx, x: number, y: number, w: number, h: number, f
   ink(g, lw, rim ?? INK);
 };
 
-/** Layered patterned mountain peaks, bottom-anchored. */
-const paintPeaks = (g: Ctx, w: number, h: number, cols: string[], r: () => number, opts: { snow?: boolean; temple?: boolean; round?: boolean }) => {
-  cols.forEach((col, li) => {
-    const base = h;
-    const n = 3 + li;
-    const top = h * (0.18 + li * 0.18);
-    g.beginPath();
-    g.moveTo(-20, base);
-    const pts: [number, number][] = [];
-    for (let i = 0; i <= n; i++) {
-      const px = (w / n) * i + (r() - 0.5) * (w / n) * 0.4;
-      const py = top + r() * h * 0.22;
-      pts.push([px, py]);
-    }
-    let prev: [number, number] = [-20, base * 0.75];
-    g.lineTo(prev[0], prev[1]);
-    for (const p of pts) {
-      const vx = (prev[0] + p[0]) / 2;
-      const vy = Math.max(prev[1], p[1]) + h * (0.12 + r() * 0.08);
-      if (opts.round) g.quadraticCurveTo(vx, vy - h * 0.05, p[0], p[1]);
-      else {
-        g.lineTo(vx, Math.min(base, vy));
-        g.lineTo(p[0], p[1]);
-      }
-      prev = p;
-    }
-    g.lineTo(w + 20, base * 0.7);
-    g.lineTo(w + 20, base);
-    g.closePath();
-    g.save();
-    g.fillStyle = col;
-    g.fill();
-    g.clip();
-    // patterned fill: diagonal hatch + dot rows (folk landscape texture)
-    g.globalAlpha = 0.22;
-    g.strokeStyle = shade(col, li % 2 ? 0.25 : -0.3);
-    g.lineWidth = 2;
-    for (let k = -h; k < w + h; k += 14) {
-      g.beginPath();
-      g.moveTo(k, base);
-      g.lineTo(k + h * 0.6, base - h * 0.6);
-      g.stroke();
-    }
-    g.globalAlpha = 0.35;
-    for (let yy = top + 30; yy < base; yy += 26) dotRow(g, (yy * 7) % 18, w, yy, 18, 1.6, shade(col, 0.35));
-    g.globalAlpha = 1;
-    if (opts.snow) {
-      for (const p of pts) {
-        g.beginPath();
-        g.moveTo(p[0] - 34, p[1] + 34);
-        g.lineTo(p[0], p[1]);
-        g.lineTo(p[0] + 34, p[1] + 34);
-        g.quadraticCurveTo(p[0] + 14, p[1] + 26, p[0] + 6, p[1] + 40);
-        g.quadraticCurveTo(p[0] - 8, p[1] + 24, p[0] - 34, p[1] + 34);
-        g.fillStyle = '#F6F9FF';
-        g.fill();
-      }
-    }
-    g.restore();
-    ink(g, LW * (0.6 + li * 0.25), rgba(INK, 0.45 + li * 0.18));
-    if (opts.temple && li === cols.length - 1) {
-      const p = pts[Math.floor(pts.length / 2)] ?? [w / 2, top];
-      paintTinyTemple(g, p[0], p[1] + 6, 26);
-    }
-  });
-};
-
-const paintTinyTemple = (g: Ctx, x: number, y: number, s: number) => {
-  g.beginPath();
-  g.moveTo(x - s * 0.45, y);
-  g.lineTo(x - s * 0.45, y - s * 0.4);
-  g.quadraticCurveTo(x - s * 0.4, y - s * 1.1, x, y - s * 1.3);
-  g.quadraticCurveTo(x + s * 0.4, y - s * 1.1, x + s * 0.45, y - s * 0.4);
-  g.lineTo(x + s * 0.45, y);
-  g.closePath();
-  fillInk(g, CREAM, 2);
-  g.beginPath();
-  g.moveTo(x, y - s * 1.3);
-  g.lineTo(x, y - s * 1.75);
-  g.lineTo(x + s * 0.4, y - s * 1.6);
-  g.lineTo(x, y - s * 1.5);
-  fillInk(g, VERM, 1.5);
-};
-
 /** Pattachitra tree: trunk + round canopy filled with leaf pattern. */
 export const paintTree = (g: Ctx, x: number, y: number, s: number, leaf: string, trunk: string, r: () => number, lw = LW) => {
   g.beginPath();
@@ -391,17 +306,62 @@ const wrapY = (h: number, y: number, size: number, fn: (yy: number) => void) => 
   if (y + size > h) fn(y - h);
 };
 
+/** Volumetric distant cumulus: sunlit crowns, shadowed bellies, faint ink — never platform-like. */
 const paintCloudTile = (g: Ctx, spec: ThemeSpec, r: () => number, dark: boolean) => {
   const [c1, c2, c3] = spec.mid;
-  for (let i = 0; i < 9; i++) {
-    const w = 140 + r() * 200;
-    const h = 46 + r() * 30;
+  const top = c1 ?? CREAM;
+  const belly = c2 ?? CREAM;
+  const heap = (x: number, y: number, w: number, h: number, seed: number) => {
+    const rr = rng(seed);
+    const puffs: [number, number, number][] = [];
+    const n = Math.max(3, Math.round(w / (h * 0.7)));
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n;
+      const lift = Math.sin(Math.PI * t);
+      puffs.push([x + t * w, y + h * (0.55 - lift * 0.35), h * (0.32 + lift * 0.3 + rr() * 0.12)]);
+    }
+    for (let i = 0; i < n - 1; i++) puffs.push([x + ((i + 1) / n) * w, y + h * 0.78, h * (0.3 + rr() * 0.1)]);
+    const path = () => {
+      g.beginPath();
+      for (const [px, py, pr] of puffs) {
+        g.moveTo(px + pr, py);
+        g.arc(px, py, pr, 0, Math.PI * 2);
+      }
+    };
+    path();
+    ink(g, 3, dark ? rgba('#E8A317', 0.35) : rgba(c3 ?? INK, 0.35));
+    path();
+    const gr = g.createLinearGradient(0, y - h * 0.3, 0, y + h * 1.1);
+    gr.addColorStop(0, shade(top, 0.25));
+    gr.addColorStop(0.45, top);
+    gr.addColorStop(1, belly);
+    g.fillStyle = gr;
+    g.fill();
+    g.save();
+    path();
+    g.clip();
+    g.fillStyle = rgba(mix(belly, '#20142A', 0.35), 0.35);
+    g.beginPath();
+    g.ellipse(x + w / 2, y + h * 1.05, w * 0.55, h * 0.35, 0, 0, Math.PI * 2);
+    g.fill();
+    g.fillStyle = 'rgba(255,255,255,0.28)';
+    for (const [px, py, pr] of puffs.slice(0, n)) {
+      g.beginPath();
+      g.ellipse(px + pr * 0.15, py - pr * 0.5, pr * 0.55, pr * 0.25, 0, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.restore();
+  };
+  for (let i = 0; i < 6; i++) {
+    const w = 160 + r() * 200;
+    const h = 60 + r() * 30;
     const x = r() * (BW + 100) - 100;
-    const y = (i / 9) * BH + r() * 60;
-    wrapY(BH, y, h * 1.5, (yy) => {
-      paintCloud(g, x, yy, w, h, c1 ?? CREAM, c2 ?? CREAM, c3 ?? INK, 2.5, r, dark ? rgba('#E8A317', 0.8) : rgba(INK, 0.55));
-      if (x + w > BW) paintCloud(g, x - BW, yy, w, h, c1 ?? CREAM, c2 ?? CREAM, c3 ?? INK, 2.5, r, dark ? rgba('#E8A317', 0.8) : rgba(INK, 0.55));
-      if (x < 0) paintCloud(g, x + BW, yy, w, h, c1 ?? CREAM, c2 ?? CREAM, c3 ?? INK, 2.5, r, dark ? rgba('#E8A317', 0.8) : rgba(INK, 0.55));
+    const y = (i / 6) * BH + r() * 80;
+    const seed = Math.floor(r() * 1e6);
+    wrapY(BH, y, h * 1.6, (yy) => {
+      heap(x, yy, w, h, seed);
+      if (x + w > BW) heap(x - BW, yy, w, h, seed);
+      if (x < 0) heap(x + BW, yy, w, h, seed);
     });
   }
 };
@@ -435,17 +395,46 @@ const paintSideCliffs = (g: Ctx, cols: string[], r: () => number, opts: { snow?:
     g.lineTo(x0, BH);
     g.closePath();
     g.clip();
-    // strata bands
-    for (let y = 20; y < BH; y += 46 + r() * 30) {
-      g.beginPath();
-      g.moveTo(side ? BW - 160 : 0, y);
-      g.quadraticCurveTo(side ? BW - 80 : 80, y + 10, side ? BW : 160, y - 6);
-      g.lineWidth = 9;
-      g.strokeStyle = opts.bands ?? band ?? TURM;
-      g.globalAlpha = 0.45;
-      g.stroke();
-      g.globalAlpha = 1;
-      ink(g, 1.5, rgba(INK, 0.5));
+    // turn the wall into a rounded mass: dark toward the screen edge, rim-lit at the gap
+    const shadeW = 150;
+    const sh = g.createLinearGradient(x0, 0, side ? BW - shadeW : shadeW, 0);
+    sh.addColorStop(0, 'rgba(16,10,30,0.42)');
+    sh.addColorStop(1, 'rgba(255,244,220,0.06)');
+    g.fillStyle = sh;
+    g.fillRect(side ? BW - shadeW : 0, 0, shadeW, BH);
+    g.beginPath();
+    pts.forEach((p, i) => (i ? g.lineTo(p[0] + (side ? 5 : -5), p[1]) : g.moveTo(p[0] + (side ? 5 : -5), p[1])));
+    ink(g, 4, 'rgba(255,240,214,0.3)');
+    // sedimentary strata: tilted bands of alternating tone, each lit on top and shadowed below
+    {
+      const tilt = side ? -0.12 : 0.12;
+      let y = 10;
+      let k = 0;
+      while (y < BH) {
+        const th = 22 + r() * 34;
+        const tone = k % 3 === 0 ? 0.14 : k % 3 === 1 ? -0.12 : 0.04;
+        const xa = side ? BW - 170 : 0;
+        const xb = side ? BW : 170;
+        g.beginPath();
+        g.moveTo(xa, y + (side ? 0 : 170 * -tilt));
+        g.quadraticCurveTo((xa + xb) / 2, y + 8, xb, y + (side ? 170 * tilt : 0));
+        g.lineTo(xb, y + th + (side ? 170 * tilt : 0));
+        g.quadraticCurveTo((xa + xb) / 2, y + th + 8, xa, y + th + (side ? 0 : 170 * -tilt));
+        g.closePath();
+        g.fillStyle = tone > 0 ? `rgba(255,236,200,${tone})` : `rgba(30,14,20,${-tone})`;
+        g.fill();
+        // overhang shadow under the band and a sunlit lip on top
+        g.beginPath();
+        g.moveTo(xa, y + th + (side ? 0 : 170 * -tilt));
+        g.quadraticCurveTo((xa + xb) / 2, y + th + 8, xb, y + th + (side ? 170 * tilt : 0));
+        ink(g, 4, 'rgba(20,10,20,0.28)');
+        g.beginPath();
+        g.moveTo(xa, y + 2 + (side ? 0 : 170 * -tilt));
+        g.quadraticCurveTo((xa + xb) / 2, y + 10, xb, y + 2 + (side ? 170 * tilt : 0));
+        ink(g, 1.5, k % 2 ? rgba(opts.bands ?? band ?? TURM, 0.55) : 'rgba(255,240,210,0.25)');
+        y += th;
+        k++;
+      }
     }
     // cracks
     for (let i = 0; i < 6; i++) {
@@ -505,78 +494,6 @@ const paintForestTile = (g: Ctx, spec: ThemeSpec, r: () => number) => {
   }
 };
 
-const paintCityFar = (g: Ctx, w: number, h: number, cols: string[], r: () => number) => {
-  cols.forEach((col, li) => {
-    const n = 5 + li * 2;
-    for (let i = 0; i < n; i++) {
-      const bw = (w / n) * (0.7 + r() * 0.5);
-      const x = (w / n) * i + (r() - 0.3) * 20;
-      const top = h * (0.3 + li * 0.15 + r() * 0.15);
-      g.beginPath();
-      g.moveTo(x, h);
-      g.lineTo(x, top);
-      // onion dome
-      g.quadraticCurveTo(x, top - bw * 0.5, x + bw / 2, top - bw * 0.9);
-      g.quadraticCurveTo(x + bw, top - bw * 0.5, x + bw, top);
-      g.lineTo(x + bw, h);
-      g.closePath();
-      g.save();
-      fillInk(g, col, 2 + li * 0.6);
-      g.clip();
-      // windows: glowing arches
-      for (let wy = top + 14; wy < h - 10; wy += 30) {
-        for (let wx = x + 10; wx < x + bw - 10; wx += 22) {
-          g.beginPath();
-          g.moveTo(wx, wy + 14);
-          g.lineTo(wx, wy + 4);
-          g.quadraticCurveTo(wx + 5, wy - 3, wx + 10, wy + 4);
-          g.lineTo(wx + 10, wy + 14);
-          g.fillStyle = r() < 0.6 ? 'rgba(255,190,80,0.85)' : rgba(INK, 0.5);
-          g.fill();
-        }
-      }
-      g.restore();
-      // finial
-      g.beginPath();
-      g.moveTo(x + bw / 2, top - bw * 0.9);
-      g.lineTo(x + bw / 2, top - bw * 0.9 - 14);
-      ink(g, 2);
-      circle(g, x + bw / 2, top - bw * 0.9 - 16, 3);
-      fillInk(g, GOLD, 1);
-    }
-  });
-};
-
-const paintWavesFar = (g: Ctx, w: number, h: number, cols: string[]) => {
-  cols.forEach((col, li) => {
-    const top = h * (0.45 + li * 0.18);
-    g.beginPath();
-    g.moveTo(0, h);
-    g.lineTo(0, top);
-    const n = 8 + li * 4;
-    for (let i = 0; i < n; i++) {
-      const x0 = (w / n) * i;
-      g.quadraticCurveTo(x0 + w / n / 2, top - 22 + li * 4, x0 + w / n, top);
-    }
-    g.lineTo(w, h);
-    g.closePath();
-    g.save();
-    fillInk(g, col, 2 + li);
-    g.clip();
-    // fish-scale wave pattern
-    g.globalAlpha = 0.4;
-    for (let y = top + 10; y < h; y += 16) {
-      for (let x = (y / 16) % 2 ? 0 : 12; x < w; x += 24) {
-        g.beginPath();
-        g.arc(x, y, 11, Math.PI, 0);
-        ink(g, 1.6, shade(col, 0.45));
-      }
-    }
-    g.globalAlpha = 1;
-    g.restore();
-  });
-};
-
 const paintWallTile = (g: Ctx, spec: ThemeSpec, r: () => number) => {
   const [gold, dark, red] = spec.mid;
   for (const side of [0, 1]) {
@@ -602,6 +519,16 @@ const paintWallTile = (g: Ctx, spec: ThemeSpec, r: () => number) => {
       g.fill();
       ornament(g, x0, y + 116, 90, 12, gold ?? GOLD, red ?? VERM);
     }
+    // round the tower: shadow toward the screen edge, gilt rim toward the gap
+    const sh = g.createLinearGradient(side ? BW : 0, 0, side ? BW - 90 : 90, 0);
+    sh.addColorStop(0, 'rgba(10,4,20,0.5)');
+    sh.addColorStop(1, 'rgba(10,4,20,0)');
+    g.fillStyle = sh;
+    g.fillRect(x0, 0, 90, BH);
+    g.beginPath();
+    g.moveTo(side ? BW - 88 : 88, 0);
+    g.lineTo(side ? BW - 88 : 88, BH);
+    ink(g, 3, rgba(GOLD, 0.6));
   }
   void r;
 };
@@ -689,23 +616,142 @@ const paintNearLeaves = (g: Ctx, spec: ThemeSpec, r: () => number) => {
   }
 };
 
+/** Foreground boulders hugging the frame edges: rounded, top-lit, mossy, ink-edged. */
 const paintNearRocks = (g: Ctx, spec: ThemeSpec, r: () => number) => {
   const [c1, c2] = spec.near;
+  const lit = c1 ?? '#7A4A28';
+  const dark = c2 ?? '#5A341C';
+  const stone = (x: number, y: number, w: number, h: number) => {
+    const path = () => {
+      g.beginPath();
+      g.moveTo(x - w / 2, y + h * 0.5);
+      g.bezierCurveTo(x - w * 0.62, y - h * 0.1, x - w * 0.3, y - h * 0.55, x, y - h * 0.52);
+      g.bezierCurveTo(x + w * 0.32, y - h * 0.5, x + w * 0.6, y - h * 0.15, x + w / 2, y + h * 0.5);
+      g.closePath();
+    };
+    path();
+    const gr = g.createLinearGradient(x - w * 0.3, y - h * 0.5, x + w * 0.2, y + h * 0.5);
+    gr.addColorStop(0, shade(lit, 0.18));
+    gr.addColorStop(0.45, lit);
+    gr.addColorStop(1, shade(dark, -0.35));
+    g.fillStyle = gr;
+    g.fill();
+    ink(g, 2.5, rgba(INK, 0.55));
+    // sunlit crown and a crack or two
+    g.save();
+    path();
+    g.clip();
+    g.beginPath();
+    g.ellipse(x - w * 0.12, y - h * 0.42, w * 0.32, h * 0.12, -0.15, 0, Math.PI * 2);
+    g.fillStyle = 'rgba(255,236,200,0.22)';
+    g.fill();
+    g.beginPath();
+    g.moveTo(x + w * (r() * 0.3 - 0.1), y - h * 0.45);
+    g.lineTo(x + w * (r() * 0.2), y - h * 0.1);
+    g.lineTo(x + w * (r() * 0.3 - 0.05), y + h * 0.2);
+    ink(g, 1.5, rgba(INK, 0.35));
+    g.restore();
+    // moss and grass on top
+    g.fillStyle = rgba('#4E7A34', 0.85);
+    for (let k = 0; k < 5; k++) {
+      const mx = x - w * 0.3 + k * w * 0.14;
+      ellipse(g, mx, y - h * 0.5 + Math.abs(k - 2) * h * 0.04, w * 0.07, h * 0.05);
+      g.fill();
+    }
+    g.beginPath();
+    for (let k = 0; k < 6; k++) {
+      const gx = x - w * 0.25 + r() * w * 0.5;
+      const gy = y - h * 0.5 + Math.abs(gx - x) * 0.12;
+      g.moveTo(gx, gy);
+      g.quadraticCurveTo(gx + 3, gy - 8, gx + (r() - 0.5) * 10, gy - 14 - r() * 8);
+    }
+    ink(g, 1.5, '#3E6A2A');
+  };
+  for (let i = 0; i < 8; i++) {
+    const side = i % 2;
+    const y = (i / 8) * BH + r() * 60;
+    const w = 70 + r() * 60;
+    const h = w * (0.6 + r() * 0.3);
+    const x = side ? BW - w * 0.18 : w * 0.18;
+    wrapY(BH, y, w, (yy) => {
+      stone(x, yy, w, h);
+      if (r() < 0.6) stone(x + (side ? -w * 0.45 : w * 0.45), yy + h * 0.3, w * 0.55, h * 0.5);
+    });
+  }
+};
+
+/** Lanka's foreground: lamp chains and swagged silk at the frame edges, softly lit. */
+const paintNearLanterns = (g: Ctx, spec: ThemeSpec, r: () => number) => {
+  const [c1, c2] = spec.near;
+  const cloth = c2 ?? '#4A1E1E';
   for (let i = 0; i < 6; i++) {
     const side = i % 2;
-    const y = (i / 6) * BH + r() * 60;
-    const w = 60 + r() * 50;
-    const x = side ? BW - w * 0.6 : -w * 0.4;
-    wrapY(BH, y, w, (yy) => {
+    const y = (i / 6) * BH + r() * 80;
+    const x = side ? BW - 18 - r() * 24 : 18 + r() * 24;
+    const len = 90 + r() * 70;
+    wrapY(BH, y, len + 60, (yy) => {
+      // chain
       g.beginPath();
-      g.moveTo(x, yy);
-      g.lineTo(x + w * 0.3, yy - w * 0.5);
-      g.lineTo(x + w * 0.8, yy - w * 0.4);
-      g.lineTo(x + w, yy + w * 0.1);
-      g.lineTo(x + w * 0.6, yy + w * 0.5);
-      g.lineTo(x + w * 0.1, yy + w * 0.4);
+      for (let k = 0; k < len; k += 8) {
+        g.moveTo(x - 2, yy + k);
+        g.lineTo(x + 2, yy + k + 5);
+      }
+      ink(g, 2, rgba(c1 ?? '#2A1418', 0.9));
+      // lamp: domed cap, glowing glass, finial
+      const ly = yy + len;
+      const glow = g.createRadialGradient(x, ly + 14, 2, x, ly + 14, 44);
+      glow.addColorStop(0, 'rgba(255,200,90,0.45)');
+      glow.addColorStop(1, 'rgba(255,140,40,0)');
+      g.fillStyle = glow;
+      g.fillRect(x - 46, ly - 30, 92, 92);
+      g.beginPath();
+      g.moveTo(x - 12, ly + 4);
+      g.quadraticCurveTo(x, ly - 14, x + 12, ly + 4);
       g.closePath();
-      fillInk(g, i % 3 ? (c1 ?? '#7A4A28') : (c2 ?? '#5A341C'), 2.5);
+      fillInk(g, '#7A5420', 2);
+      g.beginPath();
+      g.moveTo(x - 11, ly + 4);
+      g.lineTo(x + 11, ly + 4);
+      g.lineTo(x + 8, ly + 26);
+      g.lineTo(x - 8, ly + 26);
+      g.closePath();
+      fillInk(g, '#FFC860', 2);
+      g.beginPath();
+      g.moveTo(x, ly + 4);
+      g.lineTo(x, ly + 26);
+      ink(g, 1.2, rgba('#7A5420', 0.8));
+      g.beginPath();
+      g.moveTo(x - 9, ly + 26);
+      g.lineTo(x, ly + 38);
+      g.lineTo(x + 9, ly + 26);
+      g.closePath();
+      fillInk(g, '#7A5420', 2);
+    });
+    // a swag of silk between this side's edge and the lamp chain
+    const sy = y + 20 + r() * 40;
+    wrapY(BH, sy, 80, (yy) => {
+      const x0 = side ? BW + 4 : -4;
+      const x1 = side ? BW - 120 : 120;
+      g.beginPath();
+      g.moveTo(x0, yy - 10);
+      g.quadraticCurveTo((x0 + x1) / 2, yy + 50, x1, yy - 4);
+      g.quadraticCurveTo((x0 + x1) / 2, yy + 26, x0, yy + 12);
+      g.closePath();
+      const gr = g.createLinearGradient(0, yy - 10, 0, yy + 50);
+      gr.addColorStop(0, shade(cloth, 0.25));
+      gr.addColorStop(1, shade(cloth, -0.2));
+      g.fillStyle = gr;
+      g.fill();
+      ink(g, 2, rgba(INK, 0.5));
+      g.beginPath();
+      g.moveTo(x0, yy + 6);
+      g.quadraticCurveTo((x0 + x1) / 2, yy + 40, x1, yy);
+      ink(g, 1.5, rgba(GOLD, 0.7));
+      // tassel
+      g.beginPath();
+      g.moveTo(x1, yy - 4);
+      g.lineTo(x1, yy + 22);
+      ink(g, 3, rgba(GOLD, 0.85));
     });
   }
 };
@@ -735,52 +781,14 @@ const paintStarsTile = (g: Ctx, r: () => number) => {
 
 export const themeKey = (theme: Theme, layer: string) => `bg_${theme}_${layer}`;
 
-const FAR_PAD = 12;
+/** Mid/near tile keys for a theme at a given dusty-grade strength. */
+export const tileKey = (theme: Theme, layer: 'mid' | 'near', mute = 0) => themeKey(theme, mute > 0 ? `${layer}_m${Math.round(mute * 10)}` : layer);
 
-/** Paint all parallax textures for a theme (idempotent, ~20–40 ms). */
-export const ensureTheme = (scene: Phaser.Scene, theme: Theme) => {
-  if (scene.textures.exists(themeKey(theme, 'far'))) return;
+/** Paint the climbing-wall tiles for a theme (idempotent, ~20–40 ms), optionally muted. */
+export const ensureTheme = (scene: Phaser.Scene, theme: Theme, mute = 0) => {
+  if (scene.textures.exists(tileKey(theme, 'mid', mute))) return;
   const spec = THEMES[theme];
   const r = rng(theme.length * 977 + theme.charCodeAt(0) * 31);
-  spec.sky.forEach((stops, i) => addTex(scene, themeKey(theme, `sky${i}`), gradientStrip(stops)));
-
-  // far: bottom-anchored silhouette
-  {
-    // 12 px transparent apron on top: keeps the texture non-power-of-two (clamped, no
-    // wrap bleed of the opaque bottom row into the sky) and leaves a clean top edge.
-    const { c, g } = makeCanvas(1024, 512 + FAR_PAD);
-    g.translate(0, FAR_PAD);
-    switch (theme) {
-      case 'lanka':
-        paintCityFar(g, 1024, 512, spec.far, r);
-        break;
-      case 'ocean':
-        paintWavesFar(g, 1024, 512, spec.far);
-        break;
-      case 'shore':
-        paintPeaks(g, 1024, 380, [spec.far[0] ?? '#123'], r, { round: true });
-        paintWavesFar(g, 1024, 512, [spec.far[1] ?? '#234', spec.far[2] ?? '#345']);
-        break;
-      case 'forest': {
-        paintPeaks(g, 1024, 512, [spec.far[0] ?? '#1E4A34'], r, { round: true });
-        for (let i = 0; i < 9; i++) paintTree(g, 40 + i * 118 + r() * 30, 512, 150 + r() * 80, i % 2 ? (spec.far[1] ?? '#2A5C3C') : (spec.far[2] ?? '#356B42'), '#3A2414', r, 2.5);
-        break;
-      }
-      case 'himalaya':
-        paintPeaks(g, 1024, 512, spec.far, r, { snow: true });
-        break;
-      case 'rock':
-        paintPeaks(g, 1024, 512, spec.far, r, { round: true, temple: true });
-        break;
-      case 'wind':
-        paintPeaks(g, 1024, 512, spec.far, r, { round: true });
-        for (let i = 0; i < 6; i++) paintTree(g, 80 + i * 170, 512 - 40 - r() * 60, 70, LEAF_W, '#4A2E18', r, 2);
-        break;
-      default:
-        paintPeaks(g, 1024, 512, spec.far, r, { temple: theme === 'sky' });
-    }
-    addTex(scene, themeKey(theme, 'far'), c);
-  }
   // mid: vertical tile
   {
     const { c, g } = makeCanvas(BW, BH);
@@ -810,7 +818,8 @@ export const ensureTheme = (scene: Phaser.Scene, theme: Theme) => {
       default:
         paintCloudTile(g, spec, r, false);
     }
-    addTex(scene, themeKey(theme, 'mid'), c);
+    muteCanvas(c, mute);
+    addTex(scene, tileKey(theme, 'mid', mute), painterly(c, 0, 0.8, 11));
   }
   // near: sides
   {
@@ -821,22 +830,24 @@ export const ensureTheme = (scene: Phaser.Scene, theme: Theme) => {
         break;
       case 'rock':
       case 'shore':
-      case 'lanka':
         paintNearRocks(g, spec, r);
+        break;
+      case 'lanka':
+        paintNearLanterns(g, spec, r);
         break;
       default:
         paintNearWisps(g, spec, r);
     }
-    addTex(scene, themeKey(theme, 'near'), c);
+    muteCanvas(c, mute);
+    // the nearest layer sits closer than focus: a touch of lens softness
+    addTex(scene, tileKey(theme, 'near', mute), painterly(c, 1.2, 0.8, 13));
   }
-  if (spec.extras.includes('stars') && !scene.textures.exists('bg_stars')) {
+  if (!scene.textures.exists('bg_stars')) {
     const { c, g } = makeCanvas(BW, BH);
     paintStarsTile(g, rng(5));
     addTex(scene, 'bg_stars', c);
   }
 };
-
-const LEAF_W = '#5E8A4A';
 
 /** Lotus/peacock temple-pillar strip for the letterbox side borders (tiles vertically). */
 export const ensureFrame = (scene: Phaser.Scene, theme: Theme) => {
