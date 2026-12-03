@@ -24,7 +24,9 @@ export type ResultData = {
   streak: number;
   /** null when the run could not be uploaded (saved locally) or was rejected */
   server: SubmitOk | null;
-  status: 'ok' | 'offline' | 'rejected';
+  status: 'ok' | 'offline' | 'rejected' | 'practice';
+  /** practice / replay of a chapter that is not today's: a personal best, no ranking */
+  practice?: { bestMs: number; verified: boolean; today: number };
   /** jai % before this run (for the meter animation) */
   jaiBefore: number;
   jaiAfter: number;
@@ -41,6 +43,7 @@ export type ResultData = {
 export type ResultActions = {
   onShare(btn: HTMLButtonElement): void;
   onMap(): void;
+  onChoose(): void;
   onJoin(btn: HTMLButtonElement): void;
   onReplay(): void;
   onWatchBest(): void;
@@ -82,7 +85,7 @@ export const renderResult = (d: ResultData, a: ResultActions): { el: HTMLElement
     { class: 'rc-head' },
     artEl,
     h('div', { class: 'rc-art-shade' }),
-    h('div', { class: 'rc-chapter' }, h('span', { class: 'rc-day' }, `Day ${d.day} · Chapter complete`), h('h2', { class: 'rc-title' }, ch.title)),
+    h('div', { class: 'rc-chapter' }, h('span', { class: 'rc-day' }, `Day ${d.day} · ${d.practice ? 'Practice complete' : 'Chapter complete'}`), h('h2', { class: 'rc-title' }, ch.title)),
     ribbon,
     invBadge,
   );
@@ -132,7 +135,17 @@ export const renderResult = (d: ResultData, a: ResultActions): { el: HTMLElement
   // ---------------- army: rank / top 3 / neighbours + fall map
   let armyLeft: HTMLElement;
   let rankNum: HTMLElement | null = null;
-  if (s) {
+  if (d.practice && d.status === 'practice') {
+    const p = d.practice;
+    armyLeft = h(
+      'div',
+      { class: 'rc-rankcol rc-practice' },
+      h('div', { class: 'rc-pr-tag' }, d.day === p.today ? 'Practice' : 'Practice · Replay'),
+      h('p', { class: 'rc-pr-best' }, 'Your best on this chapter ', h('b', null, formatTime(msToTicks(p.bestMs)))),
+      h('p', { class: 'rc-pr-note' }, p.verified ? '✓ Verified by the server. ' : 'Saved on this device. ', `Only today's chapter (Day ${p.today}) counts for the daily ranks and your streak.`),
+      btn(`Choose a chapter · today is Day ${p.today}`, () => a.onChoose(), { kind: 'link', cls: 'inline-link' }),
+    );
+  } else if (s) {
     rankNum = h('b', { class: 'rk-num' }, `#${s.of}`);
     const above = s.neighbors.filter((n) => n.ms < s.ms && !n.me).sort((x, y) => y.ms - x.ms)[0];
     const below = s.neighbors.filter((n) => n.ms > s.ms && !n.me).sort((x, y) => x.ms - y.ms)[0];
@@ -189,8 +202,9 @@ export const renderResult = (d: ResultData, a: ResultActions): { el: HTMLElement
     'nav',
     { class: 'rc-links', 'aria-label': 'More' },
     btn('↻ Replay', () => a.onReplay(), { kind: 'link', aria: 'Replay this chapter' }),
-    btn("▶ Today's best", () => a.onWatchBest(), { kind: 'link', aria: "Watch today's best climb" }),
-    btn(`Become ${role.name}`, () => a.onEnemy(), { kind: 'link' }),
+    btn('☰ Chapters', () => a.onChoose(), { kind: 'link', aria: 'Choose a chapter' }),
+    d.practice ? null : btn("▶ Today's best", () => a.onWatchBest(), { kind: 'link', aria: "Watch today's best climb" }),
+    d.practice ? null : btn(`Become ${role.name}`, () => a.onEnemy(), { kind: 'link' }),
     btn('⚔ Trials', () => a.onTrials(), { kind: 'link', aria: 'Trials of Lanka' }),
   );
   const forgeCta = btn(
@@ -205,7 +219,7 @@ export const renderResult = (d: ResultData, a: ResultActions): { el: HTMLElement
     'article',
     { class: `rc paper framed medal-${d.medal}` },
     head,
-    h('div', { class: 'rc-col rc-a' }, hero, blessing, jai),
+    h('div', { class: 'rc-col rc-a' }, hero, blessing, d.practice ? null : jai),
     h('div', { class: 'rc-col rc-b' }, army, actions, links, forgeCta),
   );
   const el = h('section', { class: 'screen result', 'aria-label': 'Result' }, h('div', { class: 'rc-glow', 'aria-hidden': 'true' }), card);

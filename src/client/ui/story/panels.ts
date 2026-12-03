@@ -2,6 +2,7 @@
 // a chapter's pre/post lines over Pattachitra scenes, with Ken-Burns drift,
 // parallax, ink-wash transitions, optional narrator voice, tap / auto-advance
 // and an always-visible Skip.
+import { cineAllowed, cineFor, playCine } from './cine';
 import { voiceFile } from './voice';
 import '../tokens.css';
 import './story.css';
@@ -53,7 +54,17 @@ const inkBlot = (seed: number) => {
 };
 
 
-export function playStory(root: HTMLElement, opts: StoryOpts): Promise<void> {
+/** A beat with a motion video plays it; otherwise (or if it fails) the painted panels. */
+export async function playStory(root: HTMLElement, opts: StoryOpts): Promise<void> {
+  const film = cineFor(opts.day, opts.phase);
+  if (film && cineAllowed(opts.reducedMotion)) {
+    const how = await playCine(root, film, { day: opts.day, phase: opts.phase, lines: opts.lines, muted: opts.muted });
+    if (how === 'done') return;
+  }
+  return playPanels(root, opts);
+}
+
+function playPanels(root: HTMLElement, opts: StoryOpts): Promise<void> {
   const items: Item[] = [];
   if (opts.recap) items.push({ kind: 'recap', text: opts.recap });
   opts.lines.forEach((text, index) => {

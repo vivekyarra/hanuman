@@ -18,6 +18,10 @@ export type StartOpts = {
   muted: boolean;
   onLeap(day: number): void;
   onMap(): void;
+  /** open the 30-chapter picker */
+  onChoose(): void;
+  /** this chapter is not today's: it plays as practice */
+  practice: boolean;
   onEnemy(): void;
   onInvade(c: OpenClimb): void;
   /** Trials of Lanka hub */
@@ -25,6 +29,9 @@ export type StartOpts = {
   onSettings(): void;
   onMute(muted: boolean): void;
 };
+
+const chaptersSvg =
+  '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>';
 
 const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -83,7 +90,7 @@ export const renderStart = (o: StartOpts): HTMLElement => {
     ? h('p', { class: 'climbed-line' }, '✓ You climbed today · ', h('b', null, formatTime(Math.round((init.climbed.ms * 60) / 1000))), ` · rank #${init.climbed.rank}`)
     : null;
 
-  const leap = btn(h('span', { class: 'leap-label' }, o.playable ? (init.climbed && day === init.postDay ? 'LEAP AGAIN' : 'LEAP') : 'STORY MAP'), () => (o.playable ? o.onLeap(day) : o.onMap()), {
+  const leap = btn(h('span', { class: 'leap-label' }, o.playable ? (o.practice ? 'PRACTICE' : init.climbed && day === init.postDay ? 'LEAP AGAIN' : 'LEAP') : 'STORY MAP'), () => (o.playable ? o.onLeap(day) : o.onMap()), {
     kind: 'primary',
     size: 'xl',
     cls: 'leap-btn',
@@ -99,6 +106,12 @@ export const renderStart = (o: StartOpts): HTMLElement => {
         btn(`Become ${role.name}`, () => o.onInvade(invasion), { kind: 'gold', size: 'sm', icon: roleIconSvg(role.icon, 24), cls: 'invade-go' }),
       )
     : null;
+
+  const practiceNote = o.practice
+    ? h('p', { class: 'practice-line' }, `Practice — only today's chapter (Day ${o.todayPlayable ?? 1}) counts for the daily ranks.`)
+    : null;
+
+  const choose = btn('Choose chapter', () => o.onChoose(), { kind: 'gold', size: 'sm', icon: chaptersSvg, cls: 'choose-btn', aria: 'Choose any of the 30 chapters to play' });
 
   const row = h(
     'div',
@@ -131,6 +144,8 @@ export const renderStart = (o: StartOpts): HTMLElement => {
     statsLine,
     climbed,
     leap,
+    practiceNote,
+    choose,
     invadeBox,
     row,
     trials,

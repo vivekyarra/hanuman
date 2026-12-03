@@ -2362,6 +2362,12 @@ export const ensureGada = (scene: Phaser.Scene, l: HeroLook, T: number) => {
   bake(scene, key, T, [-0.6, -0.75, 0.6, 0.75], (g) => drawGada(g, dir(SLING_A, -0.27), SLING_A, 1, palFor(l)));
   return key;
 };
+/** Photo-puppet days: Dronagiri on its own (origin = where it rests on his shoulder). */
+export const ensureMountainProp = (scene: Phaser.Scene, T: number) => {
+  const key = 'hero_dronagiri';
+  bake(scene, key, T, [-0.7, -0.85, 0.7, 0.4], (g) => drawMountain(g, { wrF: [0, -0.08], armFa: [0, 0] } as unknown as Skel));
+  return key;
+};
 /** Where the slung gada's strap point sits on the back (body coords), and its rotation. */
 export const slingAnchor = (l: HeroLook, pose: HeroPose): { x: number; y: number; rot: number } => {
   const s = skeleton(l, pose);

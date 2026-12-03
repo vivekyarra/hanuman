@@ -716,6 +716,8 @@ export class ClimbScene extends Phaser.Scene {
           return Math.hypot(fp.x - x, fp.y - y) < 4;
         }),
     );
+    // stance: planted for a boss duel, head-first on the descending chapters
+    this.hero.setMode(duel ? 'arena' : lvl.dir === 'down' && s.vy < -6 ? 'dive' : 'climb');
     this.hero.update(dt, {
       x,
       y,

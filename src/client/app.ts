@@ -10,7 +10,7 @@ import { chapter, medalFor } from '../shared/story';
 import { PRASAD, TRIAL_ID_RE, tierFor, trialLevel, type TrialLayout } from '../shared/trial';
 import type { Level } from '../shared/types';
 import type { AmbushController, ClimbController, ClimbFinish, InvadeController } from './bridge';
-import { api, flushPending, offlineInit, savePending } from './net/api';
+import { api, flushPending, offlineInit, savePending, type PracticeOk } from './net/api';
 import { subscribeClimb, type ClimbSub } from './net/realtime';
 import { showBackdrop, startAmbushEditor, startClimb, startInvade, whenReady } from './scenes/index';
 import { installArtVars } from './ui/art';
@@ -25,6 +25,7 @@ import { renderResult, type ResultData } from './ui/result';
 import { roleFor } from './ui/roles';
 import { openSettings } from './ui/settings';
 import { sfx } from './ui/sound';
+import { renderPicker } from './ui/picker';
 import { renderStart } from './ui/start';
 import { renderDefend, renderHub, renderMyTrials, renderTrialCard, renderTrialResult, type TrialResultData } from './ui/trials';
 
@@ -49,6 +50,8 @@ export class App {
   private init!: InitResponse;
   private online = true;
   private bests: Record<number, MyBest> = {};
+  /** personal bests from practice / replay runs (never ranked) */
+  private practice: Record<number, MyBest> = {};
   private cleanup: (() => void) | null = null;
   private climb: ClimbController | null = null;
   private invade: InvadeController | null = null;
@@ -83,6 +86,10 @@ export class App {
     this.online = !!res;
     this.init = res ?? offlineInit();
     this.bests = { ...prefs.localBests(), ...this.init.myBests };
+    if (this.online && this.init.user.loggedIn)
+      void api.practiceBests().then((p) => {
+        if (p) this.practice = { ...p.bests, ...this.practice };
+      });
     void flushPending().then((n) => {
       if (n > 0) toast(n === 1 ? 'Your saved climb has synced ✦' : `${n} saved climbs synced ✦`);
     });
@@ -165,8 +172,19 @@ export class App {
 
   // ================================================================ helpers
 
+  /** any built chapter can be played: today's counts, the rest are practice */
   private playable(day: number) {
+    return day >= 1 && !!LEVELS[day];
+  }
+
+  /** chapters open for ranked play / invasions (today and earlier) */
+  private ranked(day: number) {
     return day >= 1 && day <= this.init.todayDay && !!LEVELS[day];
+  }
+
+  /** only today's chapter counts for the daily board, Jai and the streak */
+  private isPractice(day: number) {
+    return day !== this.todayPlayable();
   }
 
   private todayPlayable(): number {
@@ -225,6 +243,8 @@ export class App {
       muted: sfx.muted,
       onLeap: (d) => this.guard(() => this.playDay(d)),
       onMap: () => this.guard(() => this.openMap(day)),
+      onChoose: () => this.openPicker(),
+      practice: this.isPractice(day),
       onEnemy: () => this.guard(() => this.openLobby(day)),
       onInvade: (c) => this.guard(() => this.joinInvasion(c)),
       onTrials: () => this.guard(() => this.openHub()),
@@ -234,10 +254,32 @@ export class App {
     await this.show(el, wipe);
   }
 
+  /** "Choose chapter": all 30 chapters in one sheet */
+  private openPicker() {
+    const sheet = renderPicker({
+      init: this.init,
+      bests: this.bests,
+      practice: this.practice,
+      today: this.todayPlayable(),
+      onPick: (d) => {
+        sheet.remove();
+        this.guard(() => this.playDay(d));
+      },
+      onMap: () => {
+        sheet.remove();
+        this.guard(() => this.openMap(this.todayPlayable()));
+      },
+      onClose: () => sheet.remove(),
+    });
+    this.ui.append(sheet);
+  }
+
   private async openMap(focusDay: number, wipe: Wipe = 'curtain', back?: () => Promise<void>) {
     const m = renderMap({
       init: this.init,
       bests: this.bests,
+      practice: this.practice,
+      today: this.todayPlayable(),
       focusDay: Math.max(1, Math.min(30, focusDay)),
       backLabel: this.lastResult ? 'Back to result' : 'Back',
       onPlay: (d) => this.guard(() => this.playDay(d)),
@@ -279,7 +321,8 @@ export class App {
   private async beginClimb(level: Level) {
     await this.show(null, 'curtain');
     this.destroyGame();
-    const ambush = level.day === this.init.todayDay ? this.init.ambush : [];
+    const practice = this.isPractice(level.day);
+    const ambush = !practice && level.day === this.init.todayDay ? this.init.ambush : [];
     this.climb = startClimb(
       this.game,
       { level, ambush, goldenTail: this.init.goldenTail, showHints: this.firstTime(), muted: sfx.muted, reducedMotion: prefs.reducedMotion },
@@ -289,7 +332,8 @@ export class App {
         onMuteChange: (m) => sfx.setMuted(m),
       },
     );
-    this.beginLive(level.day, null);
+    // practice is a solo climb: no presence, no invaders
+    if (!practice) this.beginLive(level.day, null);
   }
 
   private destroyGame() {
@@ -414,8 +458,8 @@ export class App {
       if (this.lastResult) return this.reshowResult();
       return this.openStart(level.day);
     }
-    const everInvader = this.endLive(true);
-    const climbId = this.live?.climbId ?? null;
+    const everInvader = this.isPractice(level.day) ? null : this.endLive(true);
+    const climbId = this.isPractice(level.day) ? null : (this.live?.climbId ?? null);
     const invader = f.invader ?? everInvader ?? null;
     prefs.markSeen();
 
@@ -438,6 +482,7 @@ export class App {
   }
 
   private async submit(level: Level, f: ClimbFinish, climbId: string | null, invader: string | null, choice: number | null): Promise<ResultData> {
+    if (this.isPractice(level.day)) return this.submitPractice(level, f, choice);
     const req: SubmitRequest = {
       day: level.day,
       inputs: f.inputs,
@@ -499,6 +544,55 @@ export class App {
     };
   }
 
+  /** a practice / replay run: verified by the server, a personal best per chapter, no ranking */
+  private async submitPractice(level: Level, f: ClimbFinish, choice: number | null): Promise<ResultData> {
+    const ms = ticksToMs(f.ticks);
+    const res =
+      this.online && this.init.user.loggedIn
+        ? await api.practice({
+            day: level.day,
+            inputs: f.inputs,
+            claimedTick: f.finishTick,
+            falls: f.falls,
+            motes: f.motes,
+            practice: true,
+            ...(choice !== null ? { choice } : {}),
+          })
+        : null;
+    let server: PracticeOk | null = null;
+    if (res?.ok) server = res;
+    else if (res) toast(res.reason || 'This climb could not be verified.');
+    const prev = this.practice[level.day];
+    const official = this.bests[level.day];
+    const medal = server?.medal ?? medalFor(ms, f.falls, level.parTimeSec);
+    const newBest = server ? server.newBest : !prev || ms < prev.ms;
+    if ((res === null || server) && newBest) this.practice[level.day] = { ms, falls: f.falls, motes: f.motes, medal };
+    const bestMs = server?.bestMs ?? Math.min(ms, prev?.ms ?? Infinity, official?.ms ?? Infinity);
+    const stats = this.init.postStats;
+    return {
+      day: level.day,
+      level,
+      ticks: f.ticks,
+      falls: f.falls,
+      motes: f.motes,
+      medal,
+      newBest,
+      streak: this.init.streak,
+      server: null,
+      status: res !== null && !res.ok ? 'rejected' : 'practice',
+      practice: { bestMs, verified: !!server, today: this.todayPlayable() },
+      jaiBefore: Math.min(100, stats.jaiPct),
+      jaiAfter: Math.min(100, stats.jaiPct),
+      jaiAdded: 0,
+      players: stats.players,
+      invader: null,
+      fallYs: f.fallYs,
+      isSubscribed: this.init.isSubscribed || !this.init.user.loggedIn,
+      subredditName: this.init.subredditName,
+      blessing: null,
+    };
+  }
+
   // ---------------------------------------------------------------- result
 
   private async showResult(data: ResultData, animate = true) {
@@ -508,6 +602,7 @@ export class App {
       onShare: (b) => this.guard(() => this.share(data, b)),
       onJoin: (b) => this.guard(() => this.join(b)),
       onMap: () => this.guard(() => this.openMap(data.day)),
+      onChoose: () => this.openPicker(),
       onReplay: () => this.guard(() => this.playDay(data.day, true)),
       onWatchBest: () => this.guard(() => this.watchBest(data.day)),
       onEnemy: () => this.guard(() => this.openLobby(data.day, 'ink', () => this.reshowResult())),
@@ -604,7 +699,7 @@ export class App {
   // ================================================================ become the enemy
 
   private async openLobby(day: number, wipe: Wipe = 'ink', back?: () => Promise<void>) {
-    const d = this.playable(day) ? day : this.todayPlayable();
+    const d = this.ranked(day) ? day : this.todayPlayable();
     const goBack = back ?? (() => this.openStart(this.init.postDay));
     const render = (climbs: OpenClimb[] | null) =>
       renderLobby({

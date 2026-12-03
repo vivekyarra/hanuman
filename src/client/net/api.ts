@@ -13,6 +13,7 @@ import type {
   FallsResponse,
   InitResponse,
   LeaderboardResponse,
+  MyBest,
   OpenClimb,
   PresenceResponse,
   ShareRequest,
@@ -38,6 +39,22 @@ import { DEFAULT_SEASON_START, dayFor, rankTitle } from '../../shared/story';
 import { prefs } from '../ui/prefs';
 
 type Method = 'GET' | 'POST';
+
+/** Practice / replay of any chapter: verified by the server, personal best only (no daily boards). */
+export type PracticeRequest = SubmitRequest & { practice: true };
+export type PracticeOk = {
+  ok: true;
+  practice: true;
+  day: number;
+  ms: number;
+  falls: number;
+  motes: number;
+  medal: MyBest['medal'];
+  newBest: boolean;
+  bestMs: number;
+};
+export type PracticeResponse = PracticeOk | { ok: false; reason: string };
+export type PracticeBestsResponse = { ok: true; bests: Record<number, MyBest> };
 type Raw<T> = { status: number; body: T | null } | null;
 
 const raw = async <T>(method: Method, path: string, body?: unknown, timeoutMs = 7000): Promise<Raw<T>> => {
@@ -89,6 +106,9 @@ export const api = {
   /** null = network/server failure (keep it locally); {ok:false} = rejected by validation */
   submit: async (req: SubmitRequest): Promise<SubmitResponse | null> =>
     okOrErr(await raw<SubmitResponse>('POST', '/api/run/submit', req, 12000)),
+  practice: async (req: PracticeRequest): Promise<PracticeResponse | null> =>
+    okOrErr(await raw<PracticeResponse>('POST', '/api/run/submit', req, 12000)),
+  practiceBests: async (): Promise<PracticeBestsResponse | null> => okBody(await raw<PracticeBestsResponse>('GET', '/api/practice/bests', undefined, 6000)),
   share: async (req: ShareRequest): Promise<SimpleResponse | null> => okOrErr(await raw<SimpleResponse>('POST', '/api/share', req)),
   subscribe: async (): Promise<SimpleResponse | null> => okOrErr(await raw<SimpleResponse>('POST', '/api/subscribe', {})),
   climbStart: async (req: ClimbStartRequest): Promise<ClimbStartResponse | null> =>

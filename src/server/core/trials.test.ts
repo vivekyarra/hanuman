@@ -7,6 +7,7 @@ import { climbPos, climbStrike, joinClimb } from './climb';
 import { World } from './fakes';
 import { buildInit } from './init';
 import { prasadOf } from './prasad';
+import { submitPractice } from './practice';
 import { submitRun } from './submit';
 import { DAY1_NOON, DAY_MS, fakeReq, fakeSim, loadSolution, sampleLayout, type Fake } from './testkit';
 import {
@@ -248,10 +249,19 @@ test('isolation: Trial runs never touch daily boards, players, Jai, streaks or p
   const snapDaily = () => new Map([...w.store.snapshot()].filter(([k]) => isDaily(k)));
   const before = snapDaily();
   for (const u of ['t2_b', 't2_c', 't2_d']) {
-    const r = await attempt(w, id, u, { ticks: 700, falls: 2, fallYs: [5, 12] });
+    // a stray `practice` flag changes nothing: Trial runs never land in practice bests
+    const r = await attempt(w, id, u, { ticks: 700, falls: 2, fallYs: [5, 12] }, u === 't2_c' ? { practice: true } : {});
     assert.ok(r.ok);
   }
   assert.deepEqual(snapDaily(), before);
+  // practice runs (chapter select) never touch Trial state either
+  const snapTrial = () => new Map([...w.store.snapshot()].filter(([k]) => !isDaily(k)));
+  const trialBefore = snapTrial();
+  const pr = await submitPractice(w.as('t2_c', { name: 'c' }), { day: 1, inputs: sol.inputs, claimedTick: sol.finishTick, falls: sol.falls, motes: sol.motes, practice: true });
+  assert.ok(pr.ok);
+  assert.deepEqual(snapTrial(), trialBefore);
+  // nor can a Trial be submitted as a practice chapter
+  assert.equal((await submitPractice(w.as('t2_c'), { day: 0, inputs: sol.inputs, claimedTick: sol.finishTick, falls: 0, motes: 0, practice: true })).ok, false);
   // and the Trial board is its own
   assert.equal(await w.store.zCard(TK.lb(id)), 3);
   assert.equal(await w.store.zCard(K.lb(1)), 1);
