@@ -6,7 +6,7 @@
 //  * seeded integer RNG (rng.ts)
 // No Phaser / DOM imports here: this file runs on the server for validation.
 
-import type { AmbushTrap, DuelDef, InputEvent, Level, RunInput, RunResult, StrikeEvent, Tile } from '../types';
+import type { AmbushTrap, DuelDef, InputEvent, Level, RunInput, RunResult, Segment, SegKind, StrikeEvent, Tile } from '../types';
 import { makeRng, nextInt, type Rng } from './rng';
 
 export const TICK_HZ = 60;
@@ -89,6 +89,18 @@ export const DUEL: DuelDef = { walk: 70, windup: 60, strike: 18, vuln: 150, lane
  */
 export const ARENA = { lungeVx: 5, lungeVy: 10, beat: 36, walkV: 4.5, foeV: 1.25, chargeV: 7, crocV: 0.9, gateW: 2.2, stairW: 2 } as const;
 
+/**
+ * RUN segments: auto-run speed, the jump, the high leap (a second right tap in the air), the
+ * slide (left tap on the ground: half height) and the drop (left tap in the air).
+ */
+export const RUN = { v: 5.5, jumpVy: 12.5, boostVy: 11.5, slideTicks: 34, dropVy: -16, fallBelow: 4 } as const;
+
+/** DIVE segments: lighter gravity, a capped plunge, taps push him sideways. */
+export const DIVE = { g: 0.45, maxFall: 9, steer: 5.5, drag: 0.93, hopVy: 5, hopVx: 3 } as const;
+
+/** Taps in a RUN or DIVE are acted on at once; elsewhere the solver decides only when he lands. */
+export const DECIDE_EVERY = 6;
+
 /** Ordinary foe attack timings (ticks). */
 export const FOE_ATK = { rate: 150, throwWindup: 42, chargeWindup: 32, charge: 26, chargeV: 12 } as const;
 
@@ -99,9 +111,11 @@ export type ArenaPart = 'floor' | 'ceil' | 'gate' | 'stair' | 'top';
 type Plat = Extract<Tile, { k: 'plat' }> & { i: number; ar?: number; part?: ArenaPart };
 type Block = { i: number; x: number; y: number; w: number; h: number; brittle: boolean; gap: boolean; storm: boolean; gate: boolean; ar: number; part?: ArenaPart };
 type Hazard = Extract<Tile, { k: 'hazard' }> & { i: number };
-type Enemy = Extract<Tile, { k: 'enemy' }> & { i: number; maxHp: number; d: DuelDef; ar: number };
-/** A fighting ground: floor y, ceiling y + h; its foes, the stair plats and the gate block on the right. */
-export type Arena = { i: number; y: number; h: number; foes: number[]; stairs: number[]; gate: number; boss: boolean };
+type Enemy = Extract<Tile, { k: 'enemy' }> & { i: number; maxHp: number; d: DuelDef; ar: number; bx0: number; bx1: number };
+/** A fighting ground: floor y, ceiling y + h, left edge x0; its foes, the stair plats and the gate block on the right (side arenas: none). */
+export type Arena = { i: number; x0: number; y: number; h: number; foes: number[]; stairs: number[]; gate: number; boss: boolean; side: boolean };
+/** A compiled journey segment (index i). */
+export type Seg = Segment & { i: number };
 type Seal = Extract<Tile, { k: 'seal' }> & { i: number };
 type Trigger = Extract<Tile, { k: 'trigger' }> & { i: number };
 type Wind = Extract<Tile, { k: 'wind' }>;
@@ -113,11 +127,16 @@ export type Compiled = {
   hazards: Hazard[];
   enemies: Enemy[];
   motes: { x: number; y: number }[];
-  shrines: { x: number; y: number }[];
+  /** checkpoints in journey order (j: journey distance) */
+  shrines: { x: number; y: number; j: number }[];
   seals: Seal[];
   winds: Wind[];
   triggers: Trigger[];
   arenas: Arena[];
+  /** the journey (legacy levels: one climb segment over the whole level) */
+  segs: Seg[];
+  /** a level without segments: the original rules (world floor at y 0, y is progress) */
+  legacy: boolean;
   goal: { x: number; y: number; w: number; h: number };
   seed: number;
 };
@@ -135,6 +154,8 @@ export const compile = (level: Level): Compiled => {
     winds: [],
     triggers: [],
     arenas: [],
+    segs: (level.segments ?? [{ k: 'climb' as SegKind, x0: 0, x1: VIEW_W, y0: 0, y1: level.height, j0: 0, j1: level.height }]).map((g, i) => ({ ...g, i })),
+    legacy: !level.segments,
     goal: { x: 0, y: level.height, w: 9, h: 2 },
     seed: (level.day * 2654435761) >>> 0,
   };
@@ -165,14 +186,14 @@ export const compile = (level: Level): Compiled => {
         break;
       case 'enemy': {
         const maxHp = t.hp ?? (t.type === 'boss' ? COMBAT.bossHp : t.type === 'croc' ? COMBAT.crocHp : COMBAT.rakshasaHp);
-        c.enemies.push({ ...t, i: c.enemies.length, maxHp, d: { ...DUEL, ...(t.duel ?? {}) }, ar: -1 });
+        c.enemies.push({ ...t, i: c.enemies.length, maxHp, d: { ...DUEL, ...(t.duel ?? {}) }, ar: -1, bx0: 0, bx1: VIEW_W });
         break;
       }
       case 'mote':
         c.motes.push({ x: t.x, y: t.y });
         break;
       case 'shrine':
-        c.shrines.push({ x: t.x, y: t.y });
+        c.shrines.push({ x: t.x, y: t.y, j: 0 });
         break;
       case 'seal':
         c.seals.push({ ...t, i: c.seals.length });
@@ -187,21 +208,28 @@ export const compile = (level: Level): Compiled => {
         c.goal = { x: t.x, y: t.y, w: t.w, h: t.h };
         break;
       case 'arena':
-        addArena(c, t.y, t.h);
+        addArena(c, t.x ?? 0, t.y, t.h, t.side === true);
         break;
       default:
         break;
     }
   });
+  for (const e of c.enemies) {
+    // a foe keeps to the segment it stands in
+    const g = segAt(c, e.x, e.y);
+    e.bx0 = g.x0;
+    e.bx1 = g.x1;
+  }
   for (const a of c.arenas) {
     for (const e of c.enemies) {
-      if (!isCombatant(e) || e.ar >= 0 || e.y < a.y - 0.06 || e.y > a.y + 0.06) continue;
+      if (!isCombatant(e) || e.ar >= 0 || e.y < a.y - 0.06 || e.y > a.y + 0.06 || e.x < a.x0 || e.x > a.x0 + VIEW_W) continue;
       e.ar = a.i;
       a.foes.push(e.i);
       if (e.type === 'boss') a.boss = true;
     }
   }
-  c.shrines.sort((a, b) => (level.dir === 'down' ? b.y - a.y : a.y - b.y));
+  for (const sh of c.shrines) sh.j = journeyOf(c, sh.x, sh.y);
+  c.shrines.sort((a, b) => a.j - b.j);
   return c;
 };
 
@@ -210,9 +238,9 @@ export const compile = (level: Level): Compiled => {
  * fight is won), the stair up the right-hand shaft (raised once the fight is won) and a landing
  * on top of the gate.
  */
-const addArena = (c: Compiled, y: number, h: number) => {
+const addArena = (c: Compiled, x0: number, y: number, h: number, side: boolean) => {
   const i = c.arenas.length;
-  const gx = VIEW_W - ARENA.gateW;
+  const gx = x0 + VIEW_W - ARENA.gateW;
   const plat = (x: number, py: number, w: number, part: ArenaPart) => {
     c.plats.push({ k: 'plat', x, y: py, w, i: c.plats.length, ar: i, part });
     return c.plats.length - 1;
@@ -221,14 +249,86 @@ const addArena = (c: Compiled, y: number, h: number) => {
     c.blocks.push({ i: c.blocks.length, x, y: by, w, h: bh, brittle: false, gap: false, storm: false, gate: false, ar: part === 'gate' ? i : -1, part });
     return c.blocks.length - 1;
   };
-  plat(0, y, VIEW_W, 'floor');
-  block(0, y + h, gx, 0.5, 'ceil');
+  plat(x0, y, VIEW_W, 'floor');
+  if (side) {
+    // open ground: he leaves at floor level, into the next stretch of the journey
+    c.arenas.push({ i, x0, y, h, foes: [], stairs: [], gate: -1, boss: false, side });
+    return;
+  }
+  block(x0, y + h, gx - x0, 0.5, 'ceil');
   const gate = block(gx, y + h, ARENA.gateW, 0.5, 'gate');
   const stairs: number[] = [];
   // each stair is a comfortable leap above the last, until the landing on top is in reach
-  for (let reach = 0; reach + 3 < h + 0.5; reach += 2.6) stairs.push(plat(VIEW_W - ARENA.stairW, y + reach + 2.6, ARENA.stairW, 'stair'));
+  for (let reach = 0; reach + 3 < h + 0.5; reach += 2.6) stairs.push(plat(x0 + VIEW_W - ARENA.stairW, y + reach + 2.6, ARENA.stairW, 'stair'));
   plat(gx, y + h + 0.5, ARENA.gateW, 'top');
-  c.arenas.push({ i, y, h, foes: [], stairs, gate, boss: false });
+  c.arenas.push({ i, x0, y, h, foes: [], stairs, gate, boss: false, side });
+};
+
+// ---------------------------------------------------------------- the journey
+
+/** The segment a world point belongs to (the first whose rectangle holds it; else the nearest by x). */
+export const segAt = (c: { segs: Seg[] }, x: number, y: number): Seg => {
+  let best: Seg | undefined;
+  let bd = 1e9;
+  for (const g of c.segs) {
+    if (x >= g.x0 - 0.01 && x <= g.x1 + 0.01 && y >= g.y0 - 1.5 && y <= g.y1 + 1.5) return g;
+    const d = (x < g.x0 ? g.x0 - x : x > g.x1 ? x - g.x1 : 0) + (y < g.y0 ? g.y0 - y : y > g.y1 ? y - g.y1 : 0);
+    if (d < bd) {
+      bd = d;
+      best = g;
+    }
+  }
+  return best ?? (c.segs[0] as Seg);
+};
+
+/** Journey distance of a point inside segment g (climb: up, dive: down, run / arena: right). */
+export const segJ = (g: Segment, x: number, y: number) => {
+  const d = g.k === 'climb' ? y - g.y0 : g.k === 'dive' ? g.y1 - y : x - g.x0;
+  const len = g.j1 - g.j0;
+  return g.j0 + (d < 0 ? 0 : d > len ? len : d);
+};
+
+/** Journey distance of any world point (legacy levels: its height; a descent counts down). */
+export const journeyOf = (c: Compiled, x: number, y: number) => {
+  if (c.legacy) return c.level.dir === 'down' ? c.level.height - y : y;
+  return segJ(segAt(c, x, y), x, y);
+};
+
+/** Hanuman's journey distance (by the segment he is in). */
+export const heroJ = (c: Compiled, s: SimState) => {
+  if (c.legacy) return c.level.dir === 'down' ? c.level.height - s.y : s.y;
+  const g = c.segs[s.seg];
+  return g ? segJ(g, s.x, s.y) : 0;
+};
+
+/** The world point (lane x 0..9 across the view) at journey distance j: for traps and the map. */
+export const journeyPoint = (c: Compiled, j: number, lane = VIEW_W / 2) => {
+  if (c.legacy) return { x: lane, y: c.level.dir === 'down' ? c.level.height - j : j, seg: c.segs[0] as Seg };
+  let g = c.segs[0] as Seg;
+  for (const q of c.segs) if (j >= q.j0) g = q;
+  const d = j - g.j0;
+  if (g.k === 'climb') return { x: g.x0 + lane, y: g.y0 + d, seg: g };
+  if (g.k === 'dive') return { x: g.x0 + lane, y: g.y1 - d, seg: g };
+  return { x: g.x0 + d, y: g.y0, seg: g };
+};
+
+/** The control feel Hanuman has right now. */
+export const modeOf = (c: Compiled, s: SimState): SegKind => {
+  if (s.arena >= 0) return 'arena';
+  return c.segs[s.seg]?.k ?? 'climb';
+};
+
+/**
+ * A moment the player (or the solver) can usefully tap: standing or clinging, or every few ticks
+ * in the air while running (the high leap / the drop) or diving (steering).
+ */
+export const decisionPoint = (c: Compiled, s: SimState) => {
+  if (s.dead || s.done || s.walking) return false;
+  if (s.grounded || s.wall !== 0) return true;
+  const k = modeOf(c, s);
+  if (k === 'dive') return s.tick % DECIDE_EVERY === 0;
+  if (k === 'run') return s.tick % DECIDE_EVERY === 0 && (s.boost > 0 || s.vy > -6);
+  return false;
 };
 
 // ---------------------------------------------------------------- periodic motion
@@ -249,6 +349,13 @@ export const platPos = (p: { x: number; y: number; move?: { dx: number; dy: numb
 
 export const enemyPos = (e: Extract<Tile, { k: 'enemy' }>, tick: number) => {
   const period = e.period ?? 240;
+  if (e.type === 'boulder' && e.roll) {
+    // rolls in from the right along the ground, over and over: x falls from x to x - path[0]
+    const span = e.path?.[0] ?? 12;
+    const p = ((tick + (e.phase ?? 0)) % period + period) % period;
+    const d = p * e.roll * DT;
+    return { x: e.x - d, y: e.y + 0.55, active: d <= span, dirX: -1 };
+  }
   if (e.type === 'boulder') {
     const fall = e.path?.[0] ?? 8;
     const p = ((tick + (e.phase ?? 0)) % period + period) % period;
@@ -310,8 +417,10 @@ export const foePos = (e: Enemy | Extract<Tile, { k: 'enemy' }>, f: Foe | undefi
   const p = enemyPos(e, tick);
   if (!f || f.kx === 0) return p;
   const m = e.atk === 'charge' ? 1.2 : 0.8;
-  const lo = Math.max(0.5, Math.min(e.path?.[0] ?? e.x, e.path?.[1] ?? e.x) - m);
-  const hi = Math.min(VIEW_W - 0.5, Math.max(e.path?.[0] ?? e.x, e.path?.[1] ?? e.x) + m);
+  const bx0 = 'bx0' in e ? e.bx0 : 0;
+  const bx1 = 'bx1' in e ? e.bx1 : VIEW_W;
+  const lo = Math.max(bx0 + 0.5, Math.min(e.path?.[0] ?? e.x, e.path?.[1] ?? e.x) - m);
+  const hi = Math.min(bx1 - 0.5, Math.max(e.path?.[0] ?? e.x, e.path?.[1] ?? e.x) + m);
   return { ...p, x: Math.max(lo, Math.min(hi, p.x + f.kx)) };
 };
 
@@ -424,6 +533,12 @@ export type SimEvent =
   | 'lunge'
   | 'walkStart'
   | 'walkEnd'
+  // the journey
+  | 'segment'
+  | 'highLeap'
+  | 'slide'
+  | 'drop'
+  | 'steer'
   // Day 26: the Brahmastra
   | 'bindWarn'
   | 'bound'
@@ -509,6 +624,19 @@ export type SimState = {
   /** the arena he is walking out of (-1: none); exitT: victory-beat ticks left before the walk */
   exit: number;
   exitT: number;
+  /** the journey segment he is in, and the camera's left edge */
+  seg: number;
+  camX: number;
+  /** segment of the last checkpoint */
+  cpSeg: number;
+  /** RUN: slide ticks left (half height), the high leap still available in this jump */
+  slide: number;
+  boost: number;
+  /** an automatic walk to the right (out of a won arena, off a summit or a landing) */
+  walking: boolean;
+  walkTo: number;
+  /** the walk leaves the segment (the next one starts at its end) */
+  walkSeg: boolean;
 };
 
 const shaktiStart = (lvl: Level): { shakti: number; on: boolean } => {
@@ -590,7 +718,21 @@ export const initState = (c: Compiled): SimState => {
     arenaClear: c.arenas.map(() => false),
     exit: -1,
     exitT: 0,
+    seg: 0,
+    camX: 0,
+    cpSeg: 0,
+    slide: 0,
+    boost: 0,
+    walking: false,
+    walkTo: 0,
+    walkSeg: false,
   };
+  if (!c.legacy) {
+    const g = segAt(c, lvl.start.x, lvl.start.y);
+    s.seg = g.i;
+    s.cpSeg = g.i;
+    placeCamera(c, s, true);
+  }
   for (const a of c.arenas) for (const i of a.stairs) s.platT[i] = STAIR_DOWN;
   if (lvl.rising) s.doomY = lvl.start.y - 8;
   return s;
@@ -625,7 +767,7 @@ export const cloneState = (s: SimState): SimState => ({
 
 export const hitbox = (s: SimState) => {
   const hw = PHYS.hw * s.scale;
-  const h = PHYS.h * s.scale;
+  const h = PHYS.h * s.scale * (s.slide > 0 ? 0.5 : 1);
   return { x0: s.x - hw, x1: s.x + hw, y0: s.y, y1: s.y + h, hw, h };
 };
 
@@ -662,11 +804,11 @@ const hazardBox = (hz: Hazard, tick: number) => {
 };
 
 /** Nearest x beside block `b` that keeps the hitbox inside the level, or null. */
-const sidePush = (x: number, hw: number, b: { x: number; w: number }): number | null => {
+const sidePush = (x: number, hw: number, b: { x: number; w: number }, bx0 = 0, bx1: number = VIEW_W): number | null => {
   const left = b.x - hw;
   const right = b.x + b.w + hw;
-  const leftOk = left - hw >= -1e-9;
-  const rightOk = right + hw <= VIEW_W + 1e-9;
+  const leftOk = left - hw >= bx0 - 1e-9;
+  const rightOk = right + hw <= bx1 + 1e-9;
   const preferLeft = x < b.x + b.w / 2;
   if (preferLeft && leftOk) return left;
   if (!preferLeft && rightOk) return right;
@@ -741,6 +883,16 @@ const respawn = (c: Compiled, s: SimState) => {
   s.arena = -1;
   s.exit = -1;
   s.exitT = 0;
+  s.walking = false;
+  s.walkSeg = false;
+  s.slide = 0;
+  s.boost = 0;
+  if (!c.legacy) {
+    s.seg = s.cpSeg;
+    placeCamera(c, s, true);
+    const g = c.segs[s.seg];
+    if (lvl.rising && g && g.k === 'climb') s.doomY = Math.min(s.doomY, s.checkpoint.y - 8);
+  }
   s.ev.push('respawn');
 };
 
@@ -755,6 +907,10 @@ const leap = (c: Compiled, s: SimState, dir: 0 | 1, fromWall: boolean) => {
     vy = ARENA.lungeVy;
     vx = ARENA.lungeVx;
     s.ev.push('lunge');
+  } else if (!c.legacy && c.segs[s.seg]?.k === 'dive') {
+    // standing on a rock mid-plunge: a hop off its edge
+    vy = DIVE.hopVy;
+    vx = DIVE.hopVx;
   }
   if (s.power === 'grow') vx *= 0.8;
   if (s.power === 'shrink') vy *= 0.85;
@@ -824,6 +980,9 @@ const bossStep = (c: Compiled, s: SimState) => {
   if (s.bound > 0 || (bind && s.bindT >= bind.every - bind.warn)) return;
   const inZone = s.y >= b.startY && s.y <= b.endY;
   if (!inZone) return;
+  const col = c.segs[s.seg];
+  if (!c.legacy && (!col || col.k !== 'climb')) return;
+  const ox = c.legacy || !col ? 0 : col.x0;
   if (s.bossNext === 0) s.bossNext = s.tick + 60;
   if (s.tick < s.bossNext) return;
   const prog = (s.y - b.startY) / Math.max(1, b.endY - b.startY);
@@ -831,13 +990,13 @@ const bossStep = (c: Compiled, s: SimState) => {
   const interval = b.intervals[phase] ?? 80;
   // half the strikes aim at the climber's lane, the rest are random
   const aim = nextInt(s.rng, 2) === 0;
-  const lane = aim ? laneOf(b.lanes, s.x).i : nextInt(s.rng, b.lanes);
+  const lane = aim ? laneOf(b.lanes, s.x - ox).i : nextInt(s.rng, b.lanes);
   const lw = VIEW_W / b.lanes;
-  s.strikes.push({ x0: lane * lw, x1: (lane + 1) * lw, start: s.tick, telegraph: b.telegraph, dur: b.strike, human: false, src: -2 });
+  s.strikes.push({ x0: ox + lane * lw, x1: ox + (lane + 1) * lw, start: s.tick, telegraph: b.telegraph, dur: b.strike, human: false, src: -2 });
   // phase 3 sometimes doubles up on a far lane
   if (phase === 2 && nextInt(s.rng, 3) === 0) {
     const l2 = (lane + 2 + nextInt(s.rng, b.lanes - 3)) % b.lanes;
-    s.strikes.push({ x0: l2 * lw, x1: (l2 + 1) * lw, start: s.tick, telegraph: b.telegraph, dur: b.strike, human: false, src: -2 });
+    s.strikes.push({ x0: ox + l2 * lw, x1: ox + (l2 + 1) * lw, start: s.tick, telegraph: b.telegraph, dur: b.strike, human: false, src: -2 });
   }
   s.ev.push('strikeWarn');
   s.bossNext = s.tick + interval;
@@ -847,10 +1006,16 @@ export const HUMAN_STRIKE = { telegraph: 48, dur: 15, width: 1.5 } as const;
 /** An ambush fires when the climber gets within this many wu (vertically) of it. */
 export const AMBUSH_RANGE = 2.5;
 
-const addHumanStrike = (s: SimState, x: number, src: number) => {
+const addHumanStrike = (c: Compiled, s: SimState, x: number, src: number) => {
   const hw = HUMAN_STRIKE.width / 2;
-  const cx = Math.max(hw, Math.min(VIEW_W - hw, x));
-  s.strikes.push({ x0: cx - hw, x1: cx + hw, start: s.tick, telegraph: HUMAN_STRIKE.telegraph, dur: HUMAN_STRIKE.dur, human: true, src });
+  const g = c.segs[s.seg];
+  const lo = c.legacy || !g ? 0 : g.x0;
+  const hi = c.legacy || !g ? VIEW_W : g.x1;
+  const cx = Math.max(lo + hw, Math.min(hi - hw, x));
+  if (!c.legacy && g && g.k === 'run') {
+    // on a run the blow is a burst along the ground ahead: leap it
+    s.strikes.push({ x0: cx - hw, x1: cx + hw, start: s.tick, telegraph: HUMAN_STRIKE.telegraph, dur: HUMAN_STRIKE.dur, human: true, src, y0: s.y - 2, y1: s.y + 1.1 });
+  } else s.strikes.push({ x0: cx - hw, x1: cx + hw, start: s.tick, telegraph: HUMAN_STRIKE.telegraph, dur: HUMAN_STRIKE.dur, human: true, src });
   s.ev.push('strikeWarn');
 };
 
@@ -905,6 +1070,63 @@ const damage = (c: Compiled, s: SimState, n: number, away: number) => {
   return true;
 };
 
+/**
+ * Walk him to the right automatically (taps are ignored): to x, or (x < 0) out of the current
+ * segment into the next one.
+ */
+const startWalk = (c: Compiled, s: SimState, x: number, beat: number) => {
+  s.walking = true;
+  s.walkSeg = x < 0;
+  const g = c.segs[s.seg];
+  s.walkTo = x < 0 ? (g ? g.x1 : VIEW_W) + PHYS.hw + 0.05 : x;
+  s.exitT = beat;
+  s.buffer = 0;
+  s.slide = 0;
+  if (beat === 0) s.ev.push('walkStart');
+};
+
+/** Step into the next segment of the journey. */
+const enterSeg = (c: Compiled, s: SimState, i: number) => {
+  const g = c.segs[i];
+  if (!g) return;
+  s.seg = i;
+  s.slide = 0;
+  s.boost = 0;
+  s.ev.push('segment');
+  // a fresh chase: the doom starts below this climb
+  if (c.level.rising && g.k === 'climb' && s.doomY < g.y0 - 8) s.doomY = g.y0 - 8;
+};
+
+/** The camera for the segment (and arena) he is in; snap: jump straight there. */
+const placeCamera = (c: Compiled, s: SimState, snap: boolean) => {
+  const g = c.segs[s.seg];
+  if (!g) return;
+  const a = s.arena >= 0 ? c.arenas[s.arena] : s.exit >= 0 ? c.arenas[s.exit] : undefined;
+  let tx = g.x0;
+  let ty: number;
+  let k = snap ? 1 : 0.1;
+  if (a) {
+    tx = a.x0;
+    ty = a.y - VIEW_H * 0.28;
+  } else if (g.k === 'run') {
+    const hi = g.x1 - VIEW_W > g.x0 ? g.x1 - VIEW_W : g.x0;
+    tx = s.x - VIEW_W * 0.3;
+    tx = tx < g.x0 ? g.x0 : tx > hi ? hi : tx;
+    ty = s.y - VIEW_H * 0.36;
+    if (!snap) k = 0.06;
+  } else if (g.k === 'dive') {
+    ty = s.y - VIEW_H * 0.62;
+    if (!snap) k = 0.2;
+  } else if (g.k === 'arena') {
+    ty = g.y0 - VIEW_H * 0.28;
+  } else {
+    const target = s.y - VIEW_H * 0.4;
+    ty = snap ? (target > g.y0 - 3 ? target : g.y0 - 3) : target > s.camY ? target : s.camY;
+  }
+  s.camX += (tx - s.camX) * (snap ? 1 : 0.12);
+  s.camY += (ty - s.camY) * k;
+};
+
 /** The last foe of an arena is down: the gate opens, the stair rises, Hanuman walks out. */
 const arenaCheck = (c: Compiled, s: SimState, ai: number) => {
   const a = c.arenas[ai];
@@ -916,7 +1138,7 @@ const arenaCheck = (c: Compiled, s: SimState, ai: number) => {
   if (s.arena === ai) {
     s.arena = -1;
     s.exit = ai;
-    s.exitT = ARENA.beat;
+    startWalk(c, s, a.side ? -1 : a.x0 + VIEW_W - PHYS.hw, ARENA.beat);
   }
 };
 
@@ -1066,12 +1288,12 @@ const windup = (s: SimState, e: Enemy, f: Foe) => {
   const mv = moveOf(e, f);
   if (mv === 'slam') {
     const hw = d.lane / 2;
-    const cx = Math.max(hw, Math.min(VIEW_W - hw, s.x));
+    const cx = Math.max(e.bx0 + hw, Math.min(e.bx1 - hw, s.x));
     s.strikes.push({ x0: cx - hw, x1: cx + hw, start: s.tick, telegraph: f.t, dur: d.strike, human: false, src: -10 - e.i });
   } else if (mv === 'sweep') {
     // a low sweep from the boss across two lanes toward Hanuman: leap over it
-    const x0 = f.face > 0 ? Math.max(0, f.x - 0.6) : Math.max(0, f.x - 5);
-    const x1 = f.face > 0 ? Math.min(VIEW_W, f.x + 5) : Math.min(VIEW_W, f.x + 0.6);
+    const x0 = f.face > 0 ? Math.max(e.bx0, f.x - 0.6) : Math.max(e.bx0, f.x - 5);
+    const x1 = f.face > 0 ? Math.min(e.bx1, f.x + 5) : Math.min(e.bx1, f.x + 0.6);
     s.strikes.push({ x0, x1, start: s.tick, telegraph: f.t, dur: d.strike, human: false, src: -10 - e.i, y0: e.y - 0.3, y1: e.y + 0.7 });
   }
   s.ev.push('bossWindup');
@@ -1085,8 +1307,8 @@ const pickMove = (s: SimState, e: Enemy, f: Foe) => {
 /** Boss duel cycle: walk → wind-up (telegraph) → attack → vulnerable (enraged: a 2-attack combo first). */
 const duelStep = (s: SimState, e: Enemy, f: Foe) => {
   const d = e.d;
-  const x1 = Math.max(0.9, Math.min(e.path?.[0] ?? e.x, e.path?.[1] ?? e.x));
-  const x2 = Math.min(VIEW_W - 0.9, Math.max(e.path?.[0] ?? e.x, e.path?.[1] ?? e.x));
+  const x1 = Math.max(e.bx0 + 0.9, Math.min(e.path?.[0] ?? e.x, e.path?.[1] ?? e.x));
+  const x2 = Math.min(e.bx1 - 0.9, Math.max(e.path?.[0] ?? e.x, e.path?.[1] ?? e.x));
   if (f.kv !== 0) {
     f.x += f.kv * DT;
     f.kv *= 0.86;
@@ -1126,7 +1348,7 @@ const duelStep = (s: SimState, e: Enemy, f: Foe) => {
           const hx = f.x + f.face * 0.5;
           throwAt(s, hx, e.y + 2, s.x, s.y + 0.45, kind, e.i);
           // spears come in a pair: the second one leads him
-          if (kind === 0) throwAt(s, hx, e.y + 1.7, Math.max(0.4, Math.min(VIEW_W - 0.4, s.x - f.face * 1.3)), s.y + 0.45, kind, e.i);
+          if (kind === 0) throwAt(s, hx, e.y + 1.7, Math.max(e.bx0 + 0.4, Math.min(e.bx1 - 0.4, s.x - f.face * 1.3)), s.y + 0.45, kind, e.i);
         }
         if (mv === 'charge') s.ev.push('bossCharge');
         s.ev.push('bossStrike');
@@ -1211,8 +1433,8 @@ const arenaFoeStep = (s: SimState, e: Enemy, f: Foe) => {
     f.kv *= 0.86;
     if (f.kv < 0.05 && f.kv > -0.05) f.kv = 0;
   }
-  const lo = 0.7;
-  const hi = VIEW_W - 0.7;
+  const lo = e.bx0 + 0.7;
+  const hi = e.bx1 - 0.7;
   if (f.x < lo) f.x = lo;
   if (f.x > hi) f.x = hi;
   if (s.arena !== e.ar || s.dead > 0) return;
@@ -1281,7 +1503,7 @@ const shotsStep = (c: Compiled, s: SimState) => {
     q.vy -= q.g * DT;
     q.x += q.vx * DT;
     q.y += q.vy * DT;
-    if (q.t > q.life || q.x < -1 || q.x > VIEW_W + 1) continue;
+    if (q.t > q.life || q.x < s.x - 12 || q.x > s.x + 12) continue;
     if (s.dead === 0 && s.inv === 0 && overlap(hb.x0 + 0.08, hb.x1 - 0.08, hb.y0 + 0.08, hb.y1 - 0.05, q.x - r, q.x + r, q.y - r, q.y + r)) {
       s.ev.push('shotHit');
       damage(c, s, COMBAT.shotDmg, q.vx < 0 ? -1 : 1);
@@ -1366,16 +1588,17 @@ export const step = (c: Compiled, s: SimState, feed: Feed = NO_FEED) => {
   while (s.strikeIdx < strikes.length) {
     const se = strikes[s.strikeIdx];
     if (!se || se[0] > s.tick) break;
-    if (se[0] === s.tick && s.dead === 0) addHumanStrike(s, se[1], -1);
+    if (se[0] === s.tick && s.dead === 0) addHumanStrike(c, s, se[1], -1);
     s.strikeIdx++;
   }
   if (s.dead === 0) {
     for (let i = 0; i < ambush.length; i++) {
       const a = ambush[i];
       if (!a || s.ambFired[i]) continue;
-      if (down ? s.y <= a.y + AMBUSH_RANGE : s.y >= a.y - AMBUSH_RANGE) {
+      const near = c.legacy ? (down ? s.y <= a.y + AMBUSH_RANGE : s.y >= a.y - AMBUSH_RANGE) : heroJ(c, s) >= journeyOf(c, a.x, a.y) - AMBUSH_RANGE;
+      if (near) {
         s.ambFired[i] = true;
-        addHumanStrike(s, a.x, i);
+        addHumanStrike(c, s, a.x, i);
       }
     }
   }
@@ -1411,21 +1634,60 @@ export const step = (c: Compiled, s: SimState, feed: Feed = NO_FEED) => {
   }
 
   // --- the Brahmastra (Day 26) holds off while he fights on an arena floor
-  const fighting = s.arena >= 0 || s.exit >= 0;
-  if (lvl.bind && !fighting) bindStep(c, s);
+  const fighting = s.arena >= 0 || s.walking;
+  const mode: SegKind = c.legacy ? 'climb' : modeOf(c, s);
+  if (lvl.bind && !fighting && mode === 'climb') bindStep(c, s);
 
-  // --- walking out of a won arena: taps are ignored until he reaches the right edge
-  if (s.exit >= 0) {
+  // --- walking out (a won arena, a summit, a landing): taps are ignored until he is through
+  if (s.walking) {
     s.buffer = 0;
     if (s.exitT > 0) {
       s.exitT -= 1;
       if (s.exitT === 0) s.ev.push('walkStart');
     }
   }
+  if (s.slide > 0) s.slide -= 1;
+
+  if (mode === 'run' && s.buffer > 0 && s.knock === 0) {
+    // --- RUN: right = jump (in the air: the high leap), left = slide (in the air: drop)
+    if (s.bufferDir === 1) {
+      if (s.grounded || s.coyote > 0) {
+        s.vy = RUN.jumpVy;
+        s.grounded = false;
+        s.ground = -1;
+        s.coyote = 0;
+        s.boost = 1;
+        s.slide = 0;
+        s.buffer = 0;
+        s.ev.push('leap');
+      } else if (s.boost > 0) {
+        s.vy = RUN.boostVy;
+        s.boost = 0;
+        s.buffer = 0;
+        s.ev.push('highLeap');
+      }
+    } else {
+      if (s.grounded) {
+        s.slide = RUN.slideTicks;
+        s.ev.push('slide');
+      } else {
+        s.vy = s.vy < RUN.dropVy ? s.vy : RUN.dropVy;
+        s.boost = 0;
+        s.ev.push('drop');
+      }
+      s.buffer = 0;
+    }
+  } else if (mode === 'dive' && !s.grounded && s.buffer > 0) {
+    // --- DIVE: a tap pushes him toward that side
+    s.vx = s.bufferDir === 1 ? DIVE.steer : -DIVE.steer;
+    s.facing = s.bufferDir === 1 ? 1 : -1;
+    s.buffer = 0;
+    s.ev.push('steer');
+  }
 
   // --- leap (a tap made while bound waits for the coils to loosen)
   const canLeap = (s.grounded || s.coyote > 0 || s.wall !== 0) && s.bound === 0;
-  if (s.buffer > 0 && canLeap && s.knock === 0) {
+  if (mode !== 'run' && s.buffer > 0 && canLeap && s.knock === 0) {
     leap(c, s, s.bufferDir, s.wall !== 0);
   }
   if (s.buffer > 0 && s.bound === 0) s.buffer -= 1;
@@ -1438,9 +1700,14 @@ export const step = (c: Compiled, s: SimState, feed: Feed = NO_FEED) => {
   }
 
   // --- forces
-  const gScale = s.power === 'grow' ? 1.2 : 1;
+  const gScale = (s.power === 'grow' ? 1.2 : 1) * (mode === 'dive' ? DIVE.g : 1);
   if (!s.grounded) {
     s.vy -= PHYS.gravity * gScale * DT;
+    if (mode === 'dive') {
+      s.vx *= DIVE.drag;
+      if (s.vy < -DIVE.maxFall) s.vy = -DIVE.maxFall;
+    }
+    if (mode === 'run' && s.knock === 0) s.vx = RUN.v;
     const hb = hitbox(s);
     for (const w of c.winds) {
       if (overlap(hb.x0, hb.x1, hb.y0, hb.y1, w.x, w.x + w.w, w.y, w.y + w.h)) {
@@ -1467,8 +1734,11 @@ export const step = (c: Compiled, s: SimState, feed: Feed = NO_FEED) => {
     }
     if (p && p.type === 'ice') s.vx *= 0.975;
     else s.vx = 0;
-    if (s.exit >= 0 && s.exitT === 0) {
+    if (s.walking && s.exitT === 0) {
       s.vx = ARENA.walkV;
+      s.facing = 1;
+    } else if (mode === 'run' && s.knock === 0) {
+      s.vx = RUN.v;
       s.facing = 1;
     }
   }
@@ -1476,12 +1746,17 @@ export const step = (c: Compiled, s: SimState, feed: Feed = NO_FEED) => {
   // --- move X
   const prevY = s.y;
   s.x += s.vx * DT + carryX;
+  // the walls of this stretch (a run, or a walk out of a segment, opens onto the next one)
+  const sg = c.segs[s.seg];
+  const nx1 = c.segs[s.seg + 1];
+  const bx0 = c.legacy || !sg ? 0 : sg.x0;
+  const bx1 = c.legacy || !sg ? VIEW_W : (sg.k === 'run' || s.walkSeg) && nx1 ? nx1.x1 : sg.x1;
   let hb = hitbox(s);
-  if (hb.x0 < 0) {
-    s.x = hb.hw;
+  if (hb.x0 < bx0) {
+    s.x = bx0 + hb.hw;
     s.vx = 0;
-  } else if (hb.x1 > VIEW_W) {
-    s.x = VIEW_W - hb.hw;
+  } else if (hb.x1 > bx1) {
+    s.x = bx1 - hb.hw;
     s.vx = 0;
   }
   for (const b of c.blocks) {
@@ -1489,7 +1764,7 @@ export const step = (c: Compiled, s: SimState, feed: Feed = NO_FEED) => {
     hb = hitbox(s);
     if (!overlap(hb.x0, hb.x1, hb.y0 + 0.001, hb.y1, b.x, b.x + b.w, b.y, b.y + b.h)) continue;
     if (s.power === 'grow' && b.brittle) continue; // smashed below
-    const nx = sidePush(s.x, hb.hw, b);
+    const nx = sidePush(s.x, hb.hw, b, bx0, bx1);
     if (nx === null) continue; // no room beside it (wall-to-wall lid): resolved vertically below
     s.x = nx;
     s.vx = 0;
@@ -1517,7 +1792,7 @@ export const step = (c: Compiled, s: SimState, feed: Feed = NO_FEED) => {
         s.y = b.y + b.h;
         ok = true;
       }
-    } else if (s.ground === -1 && s.y <= 0.0001 && !down) {
+    } else if (s.ground === -1 && s.y <= 0.0001 && !down && c.legacy) {
       ok = true;
       s.y = 0;
     }
@@ -1548,7 +1823,7 @@ export const step = (c: Compiled, s: SimState, feed: Feed = NO_FEED) => {
       landOn(c, s, best);
     }
     // the ground of the world (start floor)
-    if (!s.grounded && s.y <= 0 && !down) {
+    if (!s.grounded && s.y <= 0 && !down && c.legacy) {
       s.y = 0;
       landOn(c, s, -1);
     }
@@ -1568,7 +1843,7 @@ export const step = (c: Compiled, s: SimState, feed: Feed = NO_FEED) => {
     } else {
       // embedded (e.g. after a scale change): pop out sideways if there is room,
       // otherwise below the block (never outside the level walls)
-      const nx = sidePush(s.x, hb.hw, b);
+      const nx = sidePush(s.x, hb.hw, b, bx0, bx1);
       if (nx !== null) s.x = nx;
       else {
         s.y = b.y - hb.h;
@@ -1584,8 +1859,8 @@ export const step = (c: Compiled, s: SimState, feed: Feed = NO_FEED) => {
   s.wall = 0;
   if (!s.grounded) {
     hb = hitbox(s);
-    if (hb.x0 <= 0.02) s.wall = -1;
-    else if (hb.x1 >= VIEW_W - 0.02) s.wall = 1;
+    if (hb.x0 <= bx0 + 0.02) s.wall = -1;
+    else if (hb.x1 >= bx1 - 0.02) s.wall = 1;
     else {
       for (const b of c.blocks) {
         if (!blockSolid(s, b)) continue;
@@ -1612,13 +1887,27 @@ export const step = (c: Compiled, s: SimState, feed: Feed = NO_FEED) => {
   if (s.y > s.peakY) s.peakY = s.y;
 
   // --- arenas: stepping onto an unwon fighting ground starts the fight; walking out ends it
-  if (s.exit >= 0 && s.exitT === 0 && s.grounded && hb.x1 >= VIEW_W - 0.001) {
+  if (s.walking && s.exitT === 0 && s.x >= s.walkTo - 0.001) {
+    s.walking = false;
     s.exit = -1;
     s.ev.push('walkEnd');
+    if (s.walkSeg) {
+      s.walkSeg = false;
+      enterSeg(c, s, s.seg + 1);
+    }
   }
-  if (s.exit < 0) {
+  if (!c.legacy && !s.walking) {
+    // the end of a stretch: run past its end; top out a climb; land at the foot of a dive
+    const g = c.segs[s.seg];
+    if (g && c.segs[s.seg + 1]) {
+      if (g.k === 'run' && s.x >= g.x1) enterSeg(c, s, s.seg + 1);
+      else if (g.k === 'climb' && s.grounded && s.y >= g.y1 - 0.05) startWalk(c, s, -1, 10);
+      else if (g.k === 'dive' && s.grounded && s.y <= g.y0 + 0.05) startWalk(c, s, -1, 10);
+    }
+  }
+  if (!s.walking) {
     let ai = -1;
-    for (const a of c.arenas) if (!s.arenaClear[a.i] && s.y >= a.y - 0.05 && s.y < a.y + a.h) ai = a.i;
+    for (const a of c.arenas) if (!s.arenaClear[a.i] && s.y >= a.y - 0.05 && s.y < a.y + a.h && s.x >= a.x0 && s.x <= a.x0 + VIEW_W) ai = a.i;
     if (ai >= 0 && s.arena !== ai) {
       s.ev.push('arenaEnter');
       // the lane-strikes and the coils hold off on the fighting ground
@@ -1644,10 +1933,11 @@ export const step = (c: Compiled, s: SimState, feed: Feed = NO_FEED) => {
     if (!sh || i <= s.shrine) continue;
     // touching the shrine, or standing on any ledge at/past its height, lights it —
     // so an off-route checkpoint can never be missed
-    const passed = s.grounded && (down ? s.y <= sh.y + 0.05 : s.y >= sh.y - 0.05);
+    const passed = s.grounded && (c.legacy ? (down ? s.y <= sh.y + 0.05 : s.y >= sh.y - 0.05) : heroJ(c, s) >= sh.j - 0.05);
     if (passed || overlap(hb.x0, hb.x1, hb.y0, hb.y1, sh.x - 0.5, sh.x + 0.5, sh.y, sh.y + 1.4)) {
       s.shrine = i;
       s.checkpoint = { x: sh.x, y: sh.y };
+      s.cpSeg = c.legacy ? 0 : segAt(c, sh.x, sh.y).i;
       s.ev.push('shrine');
       // a shrine restores him whole
       if (s.hp < s.maxHp) {
@@ -1675,9 +1965,10 @@ export const step = (c: Compiled, s: SimState, feed: Feed = NO_FEED) => {
       s.ev.push('shrink');
     }
   }
+  const hj = c.legacy ? 0 : heroJ(c, s);
   for (const t of c.triggers) {
     if (s.trig[t.i]) continue;
-    if ((!down && s.y >= t.y) || (down && s.y <= t.y)) fireTrigger(c, s, t);
+    if (c.legacy ? (!down && s.y >= t.y) || (down && s.y <= t.y) : hj >= t.y) fireTrigger(c, s, t);
   }
 
   // --- hazards
@@ -1752,7 +2043,7 @@ export const step = (c: Compiled, s: SimState, feed: Feed = NO_FEED) => {
   }
 
   // --- boss
-  if (s.arena < 0 && s.exit < 0) bossStep(c, s);
+  if (s.arena < 0 && !s.walking) bossStep(c, s);
 
   // --- goal
   const g = c.goal;
@@ -1764,7 +2055,19 @@ export const step = (c: Compiled, s: SimState, feed: Feed = NO_FEED) => {
   }
 
   // --- camera & falling out
-  if (!s.done) {
+  if (!s.done && !c.legacy) {
+    placeCamera(c, s, false);
+    const g = c.segs[s.seg];
+    if (g && !s.dead) {
+      if (g.k === 'climb' && s.arena < 0 && !s.walking && s.y < s.camY - 2 && !s.grounded) die(c, s);
+      else if ((g.k === 'run' || g.k === 'arena') && s.y < g.y0 - RUN.fallBelow) die(c, s);
+      else if (g.k === 'dive' && s.y < g.y0 - 3) die(c, s);
+    }
+    if (lvl.rising && s.tick >= lvl.rising.delayTicks && g && g.k === 'climb' && s.arena < 0 && !s.walking) {
+      s.doomY += lvl.rising.speed * DT;
+      if (s.y < s.doomY) die(c, s);
+    }
+  } else if (!s.done) {
     if (down) {
       const target = s.y - VIEW_H * 0.6;
       if (target < s.camY) s.camY += (target - s.camY) * 0.12;
@@ -1779,7 +2082,7 @@ export const step = (c: Compiled, s: SimState, feed: Feed = NO_FEED) => {
       if (target > s.camY) s.camY += (target - s.camY) * 0.1;
       if (s.y < s.camY - 2 && !s.grounded) die(c, s);
     }
-    if (lvl.rising && s.tick >= lvl.rising.delayTicks && s.arena < 0 && s.exit < 0) {
+    if (lvl.rising && s.tick >= lvl.rising.delayTicks && s.arena < 0 && !s.walking) {
       s.doomY += lvl.rising.speed * DT;
       if (s.y < s.doomY) die(c, s);
     }
