@@ -152,7 +152,7 @@ export class ClimbScene extends Phaser.Scene {
         this.hud.flyMote(p.x, p.y, `mote_${lvl.moteKind ?? 'sun'}`);
       },
     });
-    this.hero = new HeroView(this, this.st.world, this.st.U, heroFormFor(lvl), ses.opts.goldenTail, this.parts);
+    this.hero = new HeroView(this, this.st.world, this.st.U, heroFormFor(lvl), ses.opts.goldenTail, this.parts, lvl);
     this.parts.toTop(this.st.world);
     if (lvl.dark) {
       const hole = this.add.image(0, 0, 'darkhole');
@@ -345,6 +345,7 @@ export class ClimbScene extends Phaser.Scene {
     const rm = this.session.opts.reducedMotion;
     const pan = Math.max(-1, Math.min(1, (s.x - 4.5) / 4.5));
     this.lv.onEvents(s, ev);
+    this.hero.events(ev);
     for (const e of ev) {
       switch (e) {
         case 'leap':
@@ -653,6 +654,8 @@ export class ClimbScene extends Phaser.Scene {
       vy: s.vy,
       power: s.power,
       hidden: s.dead > 0,
+      prog: lvl.dir === 'down' ? 0 : Math.min(1, y / Math.max(1, ses.c.goal.y)),
+      done: s.done,
     });
     this.parts.update(dt);
     this.updateFoe(dt);
