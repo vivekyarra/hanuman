@@ -1,12 +1,15 @@
-// Procedural Hanuman, Pattachitra / Kalighat style: a human hero with a vanara face.
+// Procedural Hanuman in painted realism: a raw human warrior with a vanara face and tail.
+// He wears no ornaments on any day (no crown, earrings, necklaces, garlands, armbands,
+// anklets or gold belt): only the dhoti with a cloth waistband, the tilak, his own wild
+// hair, and the gada he carries.
 // Everything is painted once into canvases (per look / pose / expression) and baked as
 // Phaser textures. The figure is split into three layers so the head can change
 // expression and the near arm can pass in front of the face:
-//   body  (back arm + mace, back leg, torso, dhoti, near leg, jewellery)
+//   body  (back arm + mace, back leg, torso, dhoti, near leg)
 //   head  (pivot at the top of the neck; expressions, blink, bruise, glowing eyes)
-//   arm   (near arm, bangles; the Dronagiri mountain on Days 29–30)
-// Shading: flat base + soft far-side shadow + warm rim + painterly sheen, all clipped
-// to each part, then a thin ink line per part and one heavy ink contour per layer.
+//   arm   (near arm; the Dronagiri mountain on Days 29–30)
+// Shading: core shadow, rim light, edge occlusion and layered muscle volumes; no ink
+// outlines, only a whisper of edge darkening.
 import type * as Phaser from 'phaser';
 import { addTex, makeCanvas, mix, VERM, type Ctx } from './paint';
 
@@ -516,7 +519,7 @@ const part = (g: Ctx, path: Path2D, o: Shade) => {
 
 const LW = 0.011;
 
-/** Gold: metal shading plus a hard specular glint. */
+/** Gold (the gada only — Hanuman wears no ornaments): metal shading plus a hard specular glint. */
 const goldPart = (g: Ctx, path: Path2D, P: Pal, at: J, r: number, lw = LW * 0.8) => {
   part(g, path, { base: P.gold, sh: P.goldSh, rim: '#FFE7A0', rimA: 0.55, hi: P.goldHi, hiAt: [at[0], at[1], r * 1.4], s: r * 0.6, lw });
   g.save();
@@ -681,25 +684,7 @@ const drawHand = (g: Ctx, wr: J, ang: number, kind: Hand, sz: number, P: Pal, fa
   g.restore();
 };
 
-const bangle = (g: Ctx, a: J, b: J, t: number, w: number, P: Pal, thick = 0.018) => {
-  // a gold band across a limb at fraction t between joints a and b
-  const c = lerpJ(a, b, t);
-  const ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
-  const p = ellipseP(c[0], c[1], thick, w, ang);
-  goldPart(g, p, P, [c[0] - thick * 0.2, c[1] - w * 0.45], Math.max(thick, w * 0.5));
-  if (thick > 0.025) {
-    // bracer: engraved rings at both ends
-    for (const f of [-0.7, 0.7]) {
-      const e = new Path2D();
-      const o: J = [Math.cos(ang) * thick * f, Math.sin(ang) * thick * f];
-      e.moveTo(c[0] + o[0] - Math.sin(ang) * w * 0.9, c[1] + o[1] + Math.cos(ang) * w * 0.9);
-      e.lineTo(c[0] + o[0] + Math.sin(ang) * w * 0.9, c[1] + o[1] - Math.cos(ang) * w * 0.9);
-      line(g, e, LW * 0.5, P.goldSh, 0.9);
-    }
-  }
-};
-
-const drawFoot = (g: Ctx, an: J, shinA: number, point: number, sz: number, P: Pal, far: boolean, withAnklet: boolean) => {
+const drawFoot = (g: Ctx, an: J, shinA: number, point: number, sz: number, P: Pal, far: boolean) => {
   const fa = shinA + Math.PI / 2 - point;
   g.save();
   g.translate(an[0], an[1]);
@@ -718,23 +703,6 @@ const drawFoot = (g: Ctx, an: J, shinA: number, point: number, sz: number, P: Pa
   t.lineTo(sz * 0.12, sz * 2.25);
   line(g, t, LW * 0.5, INK, 0.6);
   g.restore();
-  if (withAnklet) {
-    const ang = shinA;
-    const c = add(an, dir(ang + Math.PI, sz * 0.25));
-    const e = ellipseP(c[0], c[1], sz * 0.62, sz * 0.2, -ang + Math.PI / 2);
-    part(g, e, { base: P.gold, sh: P.goldSh, hi: P.goldHi, hiAt: [c[0] + 0.01, c[1] - 0.01, sz * 0.4], s: sz * 0.15, lw: LW * 0.8 });
-    for (let i = -1; i <= 1; i++) {
-      const b = add(c, dir(ang + Math.PI / 2, i * sz * 0.34));
-      const bb = add(b, dir(ang, sz * 0.24));
-      g.beginPath();
-      g.arc(bb[0], bb[1], sz * 0.1, 0, Math.PI * 2);
-      g.fillStyle = P.gold;
-      g.fill();
-      g.lineWidth = LW * 0.5;
-      g.strokeStyle = INK;
-      g.stroke();
-    }
-  }
 };
 
 /**
@@ -845,16 +813,6 @@ const drawArm = (g: Ctx, s: Skel, l: HeroLook, P: Pal, front: boolean, grown: bo
     dl.ellipse(dc[0], dc[1], dR * 0.95, dR * 1.45, -upA, 0.6, 2.4);
     crease(g, null, dl, 0.008, 0.3 * k);
   }
-  const half = (u: number) => {
-    const [x, y] = prof(u);
-    return ((x + y) / 2) * 1.12;
-  };
-  const w = child ? 0.036 : half(0.24);
-  // armband (bajuband) high on the upper arm, bracer on the forearm
-  bangle(g, sh, el, child ? 0.4 : 0.52, w, P, child ? 0.013 : 0.018);
-  if (!child) bangle(g, sh, el, 0.6, half(0.3), P, 0.008);
-  if (child) bangle(g, el, wr, 0.86, w * 0.78, P, 0.012);
-  else bangle(g, el, wr, 0.8, half(0.9) * 1.05, P, 0.034 + 0.01 * M);
   const holds = s.mace && s.mace.hand === (front ? 'F' : 'B');
   let hand: Hand = front ? s.p.handF : s.p.handB;
   if (holds) hand = 'grip';
@@ -862,28 +820,6 @@ const drawArm = (g: Ctx, s: Skel, l: HeroLook, P: Pal, front: boolean, grown: bo
   const fa = a[0] + a[1];
   const hs = child ? 0.036 : 0.038 + 0.004 * M;
   drawHand(g, wr, fa, hand, hs, P, far);
-  if (front && l.ring) {
-    // Rama's signet ring: gold band with an emerald seal across the fingers
-    const rc = add(wr, dir(fa, hs * (hand === 'fist' || hand === 'grip' ? 1.05 : 1.45)));
-    const rb = ellipseP(rc[0], rc[1], hs * 0.85, hs * 0.3, -fa + Math.PI / 2);
-    g.save();
-    g.lineWidth = LW * 1.8;
-    g.strokeStyle = INK;
-    g.stroke(rb);
-    g.lineWidth = LW * 1.0;
-    g.strokeStyle = '#FFD45A';
-    g.stroke(rb);
-    g.restore();
-    const st = add(rc, dir(fa + Math.PI / 2, hs * 0.55));
-    g.fillStyle = INK;
-    g.fill(ellipseP(st[0], st[1], hs * 0.38, hs * 0.38));
-    g.fillStyle = '#FFE48A';
-    g.fill(ellipseP(st[0], st[1], hs * 0.28, hs * 0.28));
-    g.fillStyle = '#2E9A6A';
-    g.fill(ellipseP(st[0], st[1], hs * 0.17, hs * 0.17));
-    g.fillStyle = '#FFFFFF';
-    g.fill(ellipseP(st[0] + hs * 0.08, st[1] - hs * 0.08, hs * 0.07, hs * 0.07));
-  }
 };
 
 const drawLeg = (g: Ctx, s: Skel, l: HeroLook, P: Pal, front: boolean, grown: boolean) => {
@@ -945,7 +881,7 @@ const drawLeg = (g: Ctx, s: Skel, l: HeroLook, P: Pal, front: boolean, grown: bo
       softStroke(g, v, '#4A1A10', LW * 0.6, 0.004, 0.45);
     }
   }
-  drawFoot(g, an, leg[0] + leg[1], front ? s.p.pointF : s.p.pointB, child ? 0.038 : 0.05, P, far, true);
+  drawFoot(g, an, leg[0] + leg[1], front ? s.p.pointF : s.p.pointB, child ? 0.038 : 0.05, P, far);
 };
 
 /** Dhoti over one thigh: loose draped cloth that billows past the thigh and ends above the knee. */
@@ -1004,12 +940,11 @@ const drawThighCloth = (g: Ctx, s: Skel, l: HeroLook, P: Pal, front: boolean) =>
   // occlusion where the cloth meets the waist
   softFill(g, ellipseP(top[0], top[1], w0 * 1.2, 0.04), 'rgba(40,16,4,0.35)', 0.02);
   g.restore();
-  // a thin woven border along the hem
+  // a plain woven border along the hem (cloth, not gold)
   const hem = new Path2D();
   hem.moveTo(f2[0], f2[1]);
   hem.bezierCurveTo(h0[0], h0[1], h1[0], h1[1] + 0.03, b2[0], b2[1] + 0.02);
-  line(g, hem, LW * 1.1, P.gold, 0.85);
-  line(g, hem, LW * 0.4, P.goldSh, 0.6);
+  softStroke(g, hem, P.sash, LW * 1.0, 0.003, 0.7);
 };
 
 const drawTorso = (g: Ctx, s: Skel, l: HeroLook, P: Pal, grown: boolean) => {
@@ -1235,34 +1170,48 @@ const drawWaist = (g: Ctx, s: Skel, l: HeroLook, P: Pal) => {
   }
   softFill(g, ellipseP(0, top + 0.02, w * 1.2, 0.03), 'rgba(40,16,4,0.4)', 0.015);
   g.restore();
-  // gold belt (kamarband): a band with a hard specular line, beads and a centre clasp
+  // plain cloth waistband: a twisted roll of the dhoti's own end, knotted at the front
+  const bh = child ? 0.024 : 0.032;
   const band = new Path2D();
-  const bh = child ? 0.018 : 0.026;
-  band.moveTo(-w - 0.01, top - bh * 0.5);
-  band.quadraticCurveTo(0, top + 0.022 - bh * 0.5, w + 0.02, top - 0.006 - bh * 0.5);
-  band.lineTo(w + 0.022, top - 0.006 + bh * 0.5);
-  band.quadraticCurveTo(0, top + 0.022 + bh * 0.5, -w - 0.01, top + bh * 0.5);
+  band.moveTo(-w - 0.012, top - bh * 0.5);
+  band.quadraticCurveTo(0, top + 0.02 - bh * 0.5, w + 0.022, top - 0.008 - bh * 0.5);
+  band.lineTo(w + 0.024, top - 0.008 + bh * 0.5);
+  band.quadraticCurveTo(0, top + 0.02 + bh * 0.5, -w - 0.012, top + bh * 0.5);
   band.closePath();
-  goldPart(g, band, P, [-0.02, top + 0.004], bh, LW * 0.5);
-  const spec = new Path2D();
-  spec.moveTo(-w + 0.01, top - bh * 0.15);
-  spec.quadraticCurveTo(-0.02, top + 0.01, w * 0.4, top + 0.004);
-  line(g, spec, LW * 0.35, '#FFFBE6', 0.75);
-  for (let i = -4; i <= 4; i++) {
-    const x = i * w * 0.24;
-    const y = top + 0.012 - i * i * 0.0004 + bh * 0.55;
-    g.fillStyle = P.goldSh;
-    g.fill(ellipseP(x, y, 0.006, 0.007));
-    g.fillStyle = P.goldHi;
-    g.fill(ellipseP(x - 0.0015, y - 0.002, 0.003, 0.003));
+  part(g, band, { base: P.sash, sh: P.sashSh, rim: mix(P.sash, '#FFFFFF', 0.35), rimA: 0.5, hi: mix(P.sash, '#FFFFFF', 0.4), hiAt: [-0.03, top - 0.004, 0.06], s: bh * 0.8, noLine: true });
+  g.save();
+  g.clip(band);
+  // the twist: diagonal shadow grooves along the roll
+  for (let i = -6; i <= 6; i++) {
+    const x = i * w * 0.17;
+    const y = top + 0.01 - i * i * 0.0003;
+    const tw = new Path2D();
+    tw.moveTo(x - 0.012, y - bh * 0.6);
+    tw.lineTo(x + 0.012, y + bh * 0.6);
+    softStroke(g, tw, P.sashSh, 0.006, 0.005, 0.6);
   }
-  // centre clasp with a red stone
-  const cl = ellipseP(w * 0.55, top + 0.012, 0.024, 0.02);
-  goldPart(g, cl, P, [w * 0.55, top + 0.006], 0.02, LW * 0.5);
-  g.fillStyle = '#9A1410';
-  g.fill(ellipseP(w * 0.55, top + 0.012, 0.01, 0.009));
-  g.fillStyle = '#FFB0A0';
-  g.fill(ellipseP(w * 0.55 - 0.003, top + 0.009, 0.003, 0.0025));
+  g.restore();
+  // the knot and its two short tucked ends
+  const kx = w * 0.55;
+  const ky = top + 0.012;
+  for (const [dx, a] of [
+    [-0.012, 0.25],
+    [0.014, -0.15],
+  ] as const) {
+    const e = new Path2D();
+    e.moveTo(kx + dx - 0.012, ky);
+    e.quadraticCurveTo(kx + dx - 0.016 + a * 0.05, ky + 0.05, kx + dx - 0.006 + a * 0.08, ky + 0.085);
+    e.lineTo(kx + dx + 0.012 + a * 0.08, ky + 0.08);
+    e.quadraticCurveTo(kx + dx + 0.01 + a * 0.05, ky + 0.045, kx + dx + 0.012, ky);
+    e.closePath();
+    part(g, e, { base: P.sash, sh: P.sashSh, rim: mix(P.sash, '#FFFFFF', 0.3), rimA: 0.4, s: 0.02, noLine: true });
+  }
+  const knot = ellipseP(kx, ky, 0.026, 0.021, -0.3);
+  part(g, knot, { base: P.sash, sh: P.sashSh, rim: mix(P.sash, '#FFFFFF', 0.35), rimA: 0.5, hi: mix(P.sash, '#FFFFFF', 0.45), hiAt: [kx - 0.008, ky - 0.008, 0.02], s: 0.02, noLine: true });
+  const kc = new Path2D();
+  kc.moveTo(kx - 0.016, ky - 0.008);
+  kc.quadraticCurveTo(kx, ky + 0.006, kx + 0.018, ky - 0.004);
+  softStroke(g, kc, P.sashSh, 0.006, 0.004, 0.7);
   g.restore();
 };
 
@@ -1322,101 +1271,6 @@ const drawThread = (g: Ctx, s: Skel, l: HeroLook, P: Pal) => {
   g.restore();
 };
 
-const drawNecklace = (g: Ctx, s: Skel, l: HeroLook, P: Pal) => {
-  const child = l.form === 'child';
-  g.save();
-  g.translate(s.hip[0], s.hip[1]);
-  g.rotate(s.lean);
-  if (child) {
-    // a small tiger-claw (vaghnakh) pendant on a red cord
-    const c = new Path2D();
-    c.moveTo(-0.03, -0.45);
-    c.quadraticCurveTo(0.04, -0.37, 0.1, -0.43);
-    line(g, c, LW * 0.9, VERM);
-    const pd = ellipseP(0.045, -0.39, 0.014, 0.018);
-    part(g, pd, { base: P.gold, sh: P.goldSh, s: 0.01, lw: LW * 0.7 });
-  } else {
-    // two strands of gold beads + a pendant
-    for (const [ry, n] of [
-      [0.06, 9],
-      [0.1, 11],
-    ] as const) {
-      for (let i = 0; i < n; i++) {
-        const t = i / (n - 1);
-        const ang = Math.PI * (0.05 + t * 0.9);
-        const x = 0.04 + Math.cos(ang) * 0.13;
-        const y = -0.6 + Math.sin(ang) * ry;
-        const b = ellipseP(x, y, 0.012, 0.012);
-        g.fillStyle = INK;
-        g.fill(ellipseP(x, y, 0.017, 0.017));
-        g.fillStyle = P.gold;
-        g.fill(b);
-        g.fillStyle = P.goldHi;
-        g.fill(ellipseP(x + 0.004, y - 0.004, 0.004, 0.004));
-      }
-    }
-    const pd = new Path2D();
-    pd.moveTo(0.04, -0.505);
-    pd.quadraticCurveTo(0.075, -0.48, 0.04, -0.445);
-    pd.quadraticCurveTo(0.005, -0.48, 0.04, -0.505);
-    part(g, pd, { base: P.gold, sh: P.goldSh, hi: P.goldHi, hiAt: [0.045, -0.49, 0.02], s: 0.01, lw: LW * 0.8 });
-    g.fillStyle = VERM;
-    g.fill(ellipseP(0.04, -0.478, 0.009, 0.011));
-    drawGarland(g, l);
-  }
-  g.restore();
-};
-
-/** Rudraksha mala for the wandering youth; a marigold-and-leaf garland for the hero. */
-const drawGarland = (g: Ctx, l: HeroLook) => {
-  const S = shoulderHalf(muscle(l, false));
-  const mala = l.build === 'lean';
-  const A: J = [-0.06, -0.615];
-  const C: J = mala ? [0.06, -0.3] : [0.09, -0.12];
-  const B: J = [S * 0.72, -0.575];
-  const at = (t: number): J => [
-    (1 - t) * (1 - t) * A[0] + 2 * (1 - t) * t * C[0] + t * t * B[0],
-    (1 - t) * (1 - t) * A[1] + 2 * (1 - t) * t * C[1] + t * t * B[1],
-  ];
-  const n = mala ? 22 : 26;
-  const r = mala ? 0.0095 : 0.019;
-  for (let i = 0; i <= n; i++) {
-    const t = i / n;
-    const [x, y] = at(t);
-    if (mala) {
-      const b = ellipseP(x, y, r, r);
-      part(g, b, { base: '#7A3A1E', sh: '#2E1208', hi: '#C07A50', hiAt: [x, y - r * 0.4, r], s: r * 0.6, lw: LW * 0.4 });
-      continue;
-    }
-    if (i % 4 === 2) {
-      // leaf pair
-      const lf = ellipseP(x - 0.012, y + 0.008, 0.018, 0.008, 0.9);
-      part(g, lf, { base: '#4E8A34', sh: '#1E3E14', hi: '#9AD06A', hiAt: [x - 0.01, y, 0.012], s: 0.008, lw: LW * 0.4 });
-    }
-    const c = i % 3 === 0 ? '#F7C531' : i % 3 === 1 ? '#F08A1C' : '#E8611A';
-    const b = ellipseP(x, y, r, r * 0.9);
-    part(g, b, { base: c, sh: mix(c, '#5A1A04', 0.6), rim: '#FFE7A0', rimA: 0.4, hi: '#FFF0B0', hiAt: [x, y - r * 0.3, r * 0.8], s: r * 0.6, lw: LW * 0.4 });
-    // petal ruffle
-    for (let k = 0; k < 3; k++) {
-      const a = k * 2.1 + i;
-      const pt = new Path2D();
-      pt.moveTo(x, y);
-      pt.lineTo(x + Math.cos(a) * r * 0.8, y + Math.sin(a) * r * 0.8);
-      line(g, pt, LW * 0.3, mix(c, '#5A1A04', 0.45), 0.7);
-    }
-  }
-  if (l.build === 'fierce') {
-    // a second strand of rudraksha under the flowers
-    for (let i = 0; i <= 16; i++) {
-      const t = i / 16;
-      const [x, y] = at(t);
-      const q: J = [x - 0.015 + t * 0.02, y - 0.03 + Math.sin(t * Math.PI) * -0.05];
-      g.fillStyle = '#4A1E0E';
-      g.fill(ellipseP(q[0], q[1], 0.008, 0.008));
-    }
-  }
-};
-
 const drawMace = (g: Ctx, s: Skel, l: HeroLook, P: Pal) => {
   // Kubera's gada, held low on the shaft (oversized for the child on Day 3)
   const ms = s.mace;
@@ -1459,7 +1313,7 @@ const drawMace = (g: Ctx, s: Skel, l: HeroLook, P: Pal) => {
   bulb.bezierCurveTo(R * 1.25, R * 0.75, R * 1.25, -R * 0.8, 0, -R * 1.15);
   bulb.bezierCurveTo(-R * 1.25, -R * 0.8, -R * 1.25, R * 0.75, 0, R * 0.95);
   bulb.closePath();
-  part(g, bulb, { base: P.gold, sh: P.goldSh, rim: '#FFE7A0', rimA: 0.6, hi: P.goldHi, hiAt: [R * 0.35, -R * 0.35, R * 0.7], s: R * 0.45, lw: LW * 1.1 });
+  goldPart(g, bulb, P, [-R * 0.3, -R * 0.35], R * 0.5, LW);
   for (const f of [-0.6, -0.2, 0.2, 0.6]) {
     const r = new Path2D();
     r.moveTo(f * R * 0.5, R * 0.9);
@@ -1830,8 +1684,8 @@ const drawHead = (g: Ctx, l: HeroLook, P: Pal, o: HeadOpts) => {
   drawEyes(g, e, o.blink, o.glow, P, child, l.build === 'fierce' || l.build === 'heroic' ? (l.build === 'fierce' ? 2 : 1) : 0);
 
   // --- tilak: vermilion U with a bright centre
-  const tx = 0.112;
-  const ty = -0.226;
+  const tx = 0.114;
+  const ty = -0.214;
   const tk = new Path2D();
   tk.moveTo(tx - 0.01, ty - 0.026);
   tk.quadraticCurveTo(tx - 0.01, ty + 0.008, tx, ty + 0.008);
@@ -1845,21 +1699,8 @@ const drawHead = (g: Ctx, l: HeroLook, P: Pal, o: HeadOpts) => {
 
   // --- hair / crown
   if (child) drawChildHair(g, P);
-  else drawCrown(g, P);
+  else drawWildHair(g, P, l);
 
-  // --- kundala: gold hoop on the ear lobe
-  const kx = -0.058;
-  const ky = -0.075;
-  const hoop = new Path2D();
-  hoop.arc(kx, ky, 0.024, 0, Math.PI * 2);
-  softStroke(g, hoop, '#2A1004', LW * 2.4, 0.004, 0.5);
-  line(g, hoop, LW * 1.7, P.gold);
-  line(g, hoop, LW * 0.6, P.goldSh, 0.6);
-  const hh = new Path2D();
-  hh.arc(kx, ky, 0.024, -2.4, -1.4);
-  line(g, hh, LW * 0.7, P.goldHi);
-  g.fillStyle = VERM;
-  g.fill(ellipseP(kx, ky + 0.026, 0.007, 0.007));
   g.restore();
 };
 
@@ -2139,9 +1980,8 @@ const drawChildHair = (g: Ctx, P: Pal) => {
   const bun = ellipseP(-0.02, -0.33, 0.045, 0.04, -0.3);
   part(g, bun, { base: P.hair, sh: '#0B0604', hi: P.hairHi, hiAt: [-0.005, -0.35, 0.03], s: 0.018, lw: LW });
   const tie = ellipseP(-0.005, -0.295, 0.03, 0.011, -0.25);
-  part(g, tie, { base: VERM, sh: '#7E1A10', s: 0.01, lw: LW * 0.8 });
-  g.fillStyle = P.gold;
-  g.fill(ellipseP(-0.005, -0.296, 0.008, 0.008));
+  // a plain strip of cloth ties the topknot (no jewel)
+  part(g, tie, { base: P.sash, sh: P.sashSh, s: 0.01, noLine: true });
   // a playful lock on the forehead
   const lock = new Path2D();
   lock.moveTo(0.075, -0.265);
@@ -2151,100 +1991,76 @@ const drawChildHair = (g: Ctx, P: Pal) => {
   part(g, lock, { base: P.hair, sh: '#0B0604', s: 0.01, lw: LW * 0.8 });
 };
 
-const drawCrown = (g: Ctx, P: Pal) => {
-  // kirita mukut: a broad, low gold crown of filigree tiers with a jewelled front plate
+const drawWildHair = (g: Ctx, P: Pal, l: HeroLook) => {
+  // no crown: long, untamed hair with volume, swept back by the wind
+  const big = l.build === 'fierce' ? 1.12 : l.build === 'heroic' ? 1.05 : 1;
+  const mass = curve(
+    [
+      [0.132, -0.262],
+      [0.12, -0.295],
+      [0.07, -0.335 * big],
+      [-0.03, -0.355 * big],
+      [-0.14, -0.33 * big],
+      [-0.25, -0.27 * big],
+      [-0.33, -0.2],
+      [-0.3, -0.16],
+      [-0.36, -0.1],
+      [-0.27, -0.09],
+      [-0.2, -0.13],
+      [-0.12, -0.17],
+      [-0.06, -0.2],
+      [0.02, -0.25],
+      [0.08, -0.258],
+    ],
+    true,
+  );
+  // dark core, then a broad lit crown of the head (light from the upper left)
+  softFill(g, mass, P.hair, 0.004);
   g.save();
-  g.translate(0, -0.012);
-  // side fan (karna phool) behind the ear
-  const fan = new Path2D();
-  fan.moveTo(-0.07, -0.23);
-  fan.bezierCurveTo(-0.17, -0.27, -0.2, -0.17, -0.16, -0.12);
-  fan.quadraticCurveTo(-0.13, -0.16, -0.095, -0.16);
-  fan.closePath();
-  goldPart(g, fan, P, [-0.14, -0.22], 0.03, 0);
-  for (let i = 0; i < 4; i++) {
-    const r = new Path2D();
-    r.moveTo(-0.09, -0.19);
-    r.lineTo(-0.16 - i * 0.008, -0.25 + i * 0.035);
-    softStroke(g, r, P.goldSh, 0.004, 0.003, 0.6);
-  }
-  // crown body: wider than the skull, flaring slightly at the top
-  const body = new Path2D();
-  body.moveTo(-0.125, -0.235);
-  body.quadraticCurveTo(0.01, -0.272, 0.152, -0.24);
-  body.lineTo(0.16, -0.31);
-  body.quadraticCurveTo(0.015, -0.345, -0.14, -0.305);
-  body.closePath();
-  goldPart(g, body, P, [-0.03, -0.3], 0.06, 0);
-  g.save();
-  g.clip(body);
-  // filigree: two tiers of scrolls and bead rows, cast shadows under each tier
-  for (const [y0, amp] of [
-    [-0.252, 0.012],
-    [-0.288, 0.012],
-  ] as const) {
-    const t = new Path2D();
-    t.moveTo(-0.14, y0 + 0.012);
-    t.quadraticCurveTo(0.01, y0 - 0.025, 0.16, y0 + 0.008);
-    softStroke(g, t, '#4A2C08', 0.006, 0.003, 0.7);
-    for (let i = 0; i < 11; i++) {
-      const x = -0.12 + i * 0.026;
-      const y = y0 - 0.01 * Math.sin((i / 10) * Math.PI) - 0.006;
-      const sc = new Path2D();
-      sc.arc(x, y, amp * 0.55, Math.PI * 0.1, Math.PI * 1.6);
-      line(g, sc, LW * 0.3, P.goldSh, 0.8);
-      g.fillStyle = P.goldHi;
-      g.fill(ellipseP(x - 0.003, y - 0.004, 0.0028, 0.0028));
-    }
-  }
-  softFill(g, ellipseP(0.0, -0.235, 0.16, 0.012), 'rgba(60,30,4,0.5)', 0.006);
+  g.clip(mass);
+  softFill(g, ellipseP(-0.06, -0.31, 0.12, 0.035, -0.15), 'rgba(150,108,72,0.55)', 0.03);
+  softFill(g, ellipseP(-0.22, -0.2, 0.08, 0.03, -0.5), 'rgba(120,84,56,0.4)', 0.03);
+  softFill(g, ellipseP(0.06, -0.255, 0.07, 0.02), 'rgba(10,5,3,0.5)', 0.012);
   g.restore();
-  // crest: a row of small petals (mostly spires) along the rim
-  for (let i = 0; i < 9; i++) {
-    const x = -0.12 + i * 0.033;
-    const y = -0.303 - 0.03 * Math.sin((i / 8) * Math.PI);
-    const p = new Path2D();
-    p.moveTo(x - 0.014, y + 0.008);
-    p.quadraticCurveTo(x - 0.004, y - 0.012, x, y - 0.03);
-    p.quadraticCurveTo(x + 0.004, y - 0.012, x + 0.014, y + 0.008);
-    p.closePath();
-    goldPart(g, p, P, [x - 0.003, y - 0.01], 0.012, 0);
-  }
-  // front plate: an arched fan rising over the brow, a big jewel at its heart
-  const fx = 0.09;
-  const plate = new Path2D();
-  plate.moveTo(fx - 0.05, -0.27);
-  plate.bezierCurveTo(fx - 0.06, -0.33, fx - 0.03, -0.375, fx, -0.39);
-  plate.bezierCurveTo(fx + 0.03, -0.375, fx + 0.06, -0.33, fx + 0.05, -0.27);
-  plate.quadraticCurveTo(fx, -0.255, fx - 0.05, -0.27);
-  plate.closePath();
-  goldPart(g, plate, P, [fx - 0.015, -0.34], 0.035, 0);
-  const inner = new Path2D();
-  inner.moveTo(fx - 0.033, -0.278);
-  inner.bezierCurveTo(fx - 0.04, -0.325, fx - 0.02, -0.355, fx, -0.365);
-  inner.bezierCurveTo(fx + 0.02, -0.355, fx + 0.04, -0.325, fx + 0.033, -0.278);
-  softStroke(g, inner, '#4A2C08', 0.005, 0.003, 0.7);
-  // jewel: ruby with a deep core, a bright facet and a pearl drop
-  const jw = ellipseP(fx, -0.31, 0.016, 0.019);
-  const jg = g.createRadialGradient(fx - 0.005, -0.316, 0, fx, -0.31, 0.02);
-  jg.addColorStop(0, '#FF8A70');
-  jg.addColorStop(0.4, '#C81E14');
-  jg.addColorStop(1, '#4A0604');
-  g.fillStyle = jg;
-  g.fill(jw);
-  g.fillStyle = 'rgba(255,255,255,0.9)';
-  g.fill(ellipseP(fx - 0.006, -0.318, 0.004, 0.003, -0.4));
-  for (const [x, y] of [
-    [fx - 0.03, -0.29],
-    [fx + 0.03, -0.29],
-    [fx, -0.355],
-  ] as const) {
-    g.fillStyle = '#2E7D5A';
-    g.fill(ellipseP(x, y, 0.006, 0.006));
-    g.fillStyle = 'rgba(220,255,230,0.8)';
-    g.fill(ellipseP(x - 0.002, y - 0.002, 0.002, 0.002));
-  }
-  g.restore();
+  // locks: from the hairline, swept back and up by the wind
+  strands(
+    g,
+    150,
+    71,
+    (u, v) => {
+      const a: J = [0.125 - u * 0.2, -0.262 - Math.sin(u * Math.PI) * 0.075 * big - v * 0.02];
+      const b: J = [a[0] - 0.12 - v * 0.14, a[1] + 0.03 + u * 0.1 - v * 0.03];
+      return [a, [(a[0] + b[0]) / 2, Math.min(a[1], b[1]) - 0.035 * big], b];
+    },
+    [P.hairHi, '#0A0503', mix(P.hair, P.hairHi, 0.5), P.hair, mix(P.hairHi, '#C89A70', 0.4)],
+    LW * 0.45,
+  );
+  // flyaway wisps past the silhouette
+  strands(
+    g,
+    26,
+    151,
+    (u, v) => {
+      const a: J = [-0.1 - u * 0.15, -0.3 * big + u * 0.12];
+      const b: J = [a[0] - 0.08 - v * 0.06, a[1] - 0.02 + v * 0.05];
+      return [a, [(a[0] + b[0]) / 2 + 0.01, Math.min(a[1], b[1]) - 0.025], b];
+    },
+    [P.hairHi, mix(P.hair, P.hairHi, 0.5)],
+    LW * 0.3,
+  );
+  // a few loose locks falling over the brow
+  strands(
+    g,
+    10,
+    191,
+    (u, v) => {
+      const a: J = [0.01 + u * 0.06, -0.255];
+      const b: J = [a[0] + 0.01 + v * 0.01, -0.225 + v * 0.01];
+      return [a, [a[0] + 0.014, -0.242], b];
+    },
+    ['#0A0503', P.hair],
+    LW * 0.4,
+  );
 };
 
 // ------------------------------------------------------------------ layers
@@ -2260,7 +2076,6 @@ const drawBodyLayer = (g: Ctx, l: HeroLook, pose: HeroPose, grown: boolean) => {
   drawTorso(g, s, l, P, grown);
   drawNeck(g, s, l, P);
   drawThread(g, s, l, P);
-  drawNecklace(g, s, l, P);
   drawLeg(g, s, l, P, true, grown);
   drawWaist(g, s, l, P);
   drawThighCloth(g, s, l, P, true);

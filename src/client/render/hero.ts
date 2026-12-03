@@ -562,8 +562,9 @@ export class HeroView {
       g.fillPoints(pts, true);
       const tip = P[P.length - 1];
       if (tip) {
-        g.fillStyle(hexNum(this.col.gold), 1);
-        g.fillCircle(tip.x, tip.y, w * 0.9);
+        // a frayed cloth end, not a gold tassel
+        g.fillStyle(hexNum(this.col.sashSh), 1);
+        g.fillCircle(tip.x, tip.y, w * 0.7);
       }
     });
   }
