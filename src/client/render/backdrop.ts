@@ -12,6 +12,7 @@ import { addTex, hexNum, makeCanvas, mix, rgbToHex, rng } from './paint';
 import { RES } from './res';
 import type { Layout } from './stage';
 import { ensureTheme, THEMES, tileKey, type ThemeSpec } from './themes';
+import { PhotoLayers, type HeroLighting } from './photo';
 import { Weather } from './weather';
 import { worldFor, type Frame, type WorldSpec } from './worlds';
 
@@ -108,6 +109,14 @@ const mulHex = (a: number, b: number) => {
   const bl = ((a & 255) * (b & 255)) / 255;
   return (Math.round(r) << 16) | (Math.round(g) << 8) | Math.round(bl);
 };
+/** Scale a colour so its brightest channel is full (a hue, without the darkening). */
+const normHex = (n: number) => {
+  const r = (n >> 16) & 255;
+  const g = (n >> 8) & 255;
+  const b = n & 255;
+  const m = Math.max(1, r, g, b) / 255;
+  return (Math.round(r / m) << 16) | (Math.round(g / m) << 8) | Math.round(b / m);
+};
 const hexOf = (n: number) => rgbToHex((n >> 16) & 255, (n >> 8) & 255, n & 255);
 
 /** Interpolated grade for climb progress p across evenly spaced frames. */
@@ -192,6 +201,10 @@ export class Backdrop {
   private fogLow: Phaser.GameObjects.Image;
   /** warm glow overlay driven by the sun (kept for callers) */
   readonly warm: Phaser.GameObjects.Image;
+  /** cinematic photo plates for this world (null: the painted fallback) */
+  private photo: PhotoLayers | null = null;
+  /** how the hero should be lit to sit in this world's plate (null: painted world, leave him be) */
+  lighting: HeroLighting | null = null;
 
   constructor(scene: Phaser.Scene, layer: Phaser.GameObjects.Layer, theme: Theme, L: Layout, opts: BackdropOpts = {}) {
     this.scene = scene;
@@ -209,6 +222,7 @@ export class Backdrop {
     // sky: three vertex-tinted bands (continuous time-of-day grading, zero overdraw)
     for (let i = 0; i < 3; i++) this.bands.push(this.add(scene.add.image(0, 0, 'white').setOrigin(0, 0)));
     this.stars = this.add(scene.add.tileSprite(0, 0, 4, 4, 'bg_stars').setOrigin(0, 0).setAlpha(0));
+    if (PhotoLayers.available(scene, theme, opts.day)) this.photo = new PhotoLayers(scene, theme, opts.day, (o) => this.add(o));
     // the light source
     const cel = w.celestial;
     const warmCol = cel?.k === 'moon' ? 0xb8c8ff : 0xffb850;
@@ -236,6 +250,7 @@ export class Backdrop {
     for (let i = 0; i < 2; i++) {
       this.nears.push(this.add(scene.add.tileSprite(0, 0, 4, 4, tileKey(theme, 'near', w.mute)).setOrigin(0, 0).setAlpha(this.spec.nearAlpha * 0.8)));
     }
+    this.photo?.addNear((o) => this.add(o));
     // mist pooling at the bottom of the frame, in front of the walls' feet
     this.fogLow = this.add(scene.add.image(0, 0, 'white').setOrigin(0, 1).setAlpha(0));
     this.layer.moveBelow(this.fogLow, this.nears[0] ?? this.mid);
@@ -288,6 +303,7 @@ export class Backdrop {
       t.tilePositionX = i ? 512 * (1 - NEAR_STRIP) : 0;
     });
     this.weather.layout(w, h);
+    this.photo?.layout(w, h);
     this.flash.setDisplaySize(w, h);
     this.vignette.setDisplaySize(w, h);
     this.warm.setDisplaySize(w * 2, w * 2);
@@ -399,6 +415,33 @@ export class Backdrop {
     }
   }
 
+  /** Photo mode: grade the plates like the painted world would be, then hide the painted sky and walls. */
+  private updatePhoto(cy: number, camX: number, ppu: number, alt: number, f: Frame, gloom: number, desat: number, dz: number) {
+    const ph = this.photo;
+    if (!ph) return;
+    // the time-of-day colour only nudges the photo (normalised so it never just darkens it)
+    const tod = normHex(toNum(f.land));
+    const dim = toNum(mix('#FFFFFF', mix('#9A90A8', '#3A3248', dz * 0.6), clamp01(gloom * 0.55 + desat * 0.2)));
+    const base = mulHex(mulHex(toNum(mix('#FFFFFF', hexOf(tod), 0.3)), this.grade), dim);
+    // the mid band is a touch hazier, the near strips darker (they are out-of-focus foreground)
+    ph.update(cy, camX, ppu, alt, base, mulHex(base, 0xf4f2f0), mulHex(base, 0xd8d4d0));
+    const sp = ph.spec0;
+    const tint = mulHex(sp.heroTint, dim);
+    if (!this.lighting || this.lighting.tint !== tint) this.lighting = { tint, rimColor: sp.rim, rimDir: sp.rimDir };
+    for (const b of this.bands) b.setVisible(false);
+    this.stars.setVisible(false);
+    this.disc?.setVisible(false);
+    this.sunGlow.setAlpha(0);
+    this.sunWash.setAlpha(0);
+    this.rainbow?.setVisible(false);
+    for (const l of this.lands) {
+      l.o.setVisible(false);
+      l.fog?.setVisible(false);
+    }
+    this.mid.setVisible(false);
+    for (const n of this.nears) n.setVisible(false);
+  }
+
   showElephant() {
     if (this.elephantT >= 0) return;
     this.elephantT = 0;
@@ -416,8 +459,9 @@ export class Backdrop {
    * @param prog story progress 0..1 (time of day, weather, grade)
    * @param dt seconds
    * @param altitude 0 (bottom of the level) .. 1 (top); defaults to prog
+   * @param camX world-units x of the view centre (horizontal runs pan the plates)
    */
-  update(cy: number, ppu: number, prog: number, dt: number, altitude?: number) {
+  update(cy: number, ppu: number, prog: number, dt: number, altitude?: number, camX = 0) {
     this.t += dt;
     const w = this.L.colW;
     const h = this.L.H;
@@ -504,6 +548,7 @@ export class Backdrop {
         l.fog.setAlpha(0, 0, 0.32, 0.32);
       }
     }
+    if (this.photo) this.updatePhoto(cy, camX, ppu, alt, f, gloom, desat, dz);
     // ---- far life
     const birdA = 1 - f.stars * 0.6;
     this.weather.update(dt, { w, h, dy, prog: p, alt, t: this.t, mist: mistCol, bird: birdA });

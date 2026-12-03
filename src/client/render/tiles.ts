@@ -2,6 +2,7 @@
 import type * as Phaser from 'phaser';
 import type { HazardType, PlatType, Theme } from '../../shared/types';
 import { addTex, circle, CREAM, ellipse, fillInk, GOLD, ink, INK, makeCanvas, mix, rgba, rng, shade, swirl, TURM, VERM } from './paint';
+import { photoSkin, platTexImage, skinFor } from './photo';
 import { paintPlatform } from './platforms';
 import { masonry } from './realism';
 import { THEMES } from './themes';
@@ -16,7 +17,9 @@ const q = (v: number) => Math.round(v * 10) / 10;
 export const platTex = (scene: Phaser.Scene, T: number, theme: Theme, type: PlatType, w: number): TexInfo => {
   const spec = THEMES[theme];
   const style = type === 'solid' ? spec.solid : type;
-  const key = `plat_${theme}_${style}_${q(w)}`;
+  const skin = skinFor(style, theme);
+  const photo = skin !== null && platTexImage(scene, skin) !== undefined;
+  const key = `plat_${theme}_${style}_${q(w)}${photo ? '_p' : ''}`;
   const pad = 0.22;
   const padTop = style === 'cloud' || style === 'moving' || style === 'dissolve' ? 0.3 : style === 'roof' ? 0.12 : 0.16;
   const bodyH = style === 'branch' ? 0.55 : style === 'cloud' || style === 'moving' || style === 'dissolve' ? 0.72 : 0.62;
@@ -42,6 +45,7 @@ export const platTex = (scene: Phaser.Scene, T: number, theme: Theme, type: Plat
   g.filter = 'none';
   g.restore();
   paintPlatform({ g, x0, y0, pw, bh: bodyH * T, T, lw, r, cloud: spec.cloud, stone: spec.stone }, style);
+  if (photo) photoSkin(scene, c, skin, T, Math.round(w * 13) + style.length);
   addTex(scene, key, c);
   return info;
 };
@@ -49,7 +53,9 @@ export const platTex = (scene: Phaser.Scene, T: number, theme: Theme, type: Plat
 // ---------------------------------------------------------------- blocks & hedges
 
 export const blockTex = (scene: Phaser.Scene, T: number, theme: Theme, type: 'stone' | 'brittle' | 'storm' | 'gap', w: number, h: number): TexInfo => {
-  const key = `block_${theme}_${type}_${q(w)}x${q(h)}`;
+  const skin = type === 'stone' ? skinFor('stone', theme) : null;
+  const photo = skin !== null && platTexImage(scene, skin) !== undefined;
+  const key = `block_${theme}_${type}_${q(w)}x${q(h)}${photo ? '_p' : ''}`;
   const pad = 0.15;
   const W = (w + pad * 2) * T;
   const H = (h + pad * 2) * T;
@@ -80,6 +86,7 @@ export const blockTex = (scene: Phaser.Scene, T: number, theme: Theme, type: 'st
     g.beginPath();
     g.rect(x0, y0, bw, bh);
     ink(g, lw * 0.6, rgba(INK, 0.45));
+    if (photo) photoSkin(scene, c, skin, T, Math.round(w * 37 + h * 91), 0.6);
   } else if (type === 'gap') {
     // woven thorn lattice hedge with tiny holes
     g.beginPath();
