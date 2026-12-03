@@ -11,7 +11,8 @@ export type HazardType = 'spike' | 'thorn' | 'fire' | 'ember' | 'lightning' | 'l
 
 export type Tile =
   | { k: 'plat'; x: number; y: number; w: number; type?: PlatType; move?: Move }
-  | { k: 'block'; x: number; y: number; w: number; h: number; type: 'stone' | 'brittle' | 'storm' }
+  /** gate = a boss barrier: solid until every 'boss' enemy of the level is defeated */
+  | { k: 'block'; x: number; y: number; w: number; h: number; type: 'stone' | 'brittle' | 'storm' | 'gate' }
   | {
       k: 'hazard';
       x: number;
@@ -29,11 +30,19 @@ export type Tile =
       k: 'enemy';
       x: number;
       y: number;
-      type: 'bird' | 'guard' | 'boulder';
-      /** bird/guard: patrol range [x1, x2]; boulder: [fallDistance] */
+      type: EnemyType;
+      /** bird/guard/rakshasa/croc: patrol range [x1, x2]; boss: arena range [x1, x2]; boulder: [fallDistance] */
       path?: number[];
       period?: number;
       phase?: number;
+      /** gada combat: hits to defeat (rakshasa 1–3, boss 5–8; default by type) */
+      hp?: number;
+      /** shown on the boss HP bar / title card (bosses and named elites) */
+      name?: string;
+      /** painted look (render only) */
+      look?: FoeLook;
+      /** boss duel timings (ticks) — see DUEL defaults in the engine */
+      duel?: Partial<DuelDef>;
     }
   | { k: 'gap'; x: number; y: number; w: number; h: number }
   | { k: 'seal'; x: number; y: number; power: 'grow' | 'shrink'; always?: boolean }
@@ -42,6 +51,30 @@ export type Tile =
   | { k: 'hint'; x: number; y: number; text: string }
   | { k: 'bubble'; y: number; who: string; text: string }
   | { k: 'deco'; x: number; y: number; kind: string; s?: number };
+
+/**
+ * bird/boulder: as always. guard: deadly sentry (without the gada) / smashable (with it).
+ * rakshasa: a gada-days foot soldier with hp. boss: a duel foe with hp, telegraphed lane
+ * attacks and a vulnerable window; defeating it opens 'gate' blocks and unlocks the goal.
+ * croc: lurks in a lake, surfaces periodically (lethal unless smashed from above).
+ */
+export type EnemyType = 'bird' | 'guard' | 'boulder' | 'rakshasa' | 'boss' | 'croc';
+
+export type FoeLook = 'guard' | 'rakshasa' | 'jambumali' | 'lankini' | 'akshaya' | 'kalanemi' | 'croc';
+
+/** Boss duel cycle: walk → wind-up (lane telegraph) → strike → vulnerable → walk. */
+export type DuelDef = {
+  walk: number;
+  windup: number;
+  strike: number;
+  vuln: number;
+  /** strike lane width (wu), aimed at Hanuman when the wind-up starts */
+  lane: number;
+  /** walk speed (wu/s) */
+  speed: number;
+  /** the duel is live while Hanuman is within [y - 0.3, y + reach] */
+  reach: number;
+};
 
 export type TriggerEvent = 'drainShakti' | 'flicker' | 'thunder' | 'elephant' | 'boon' | 'fillShakti';
 
@@ -77,6 +110,14 @@ export type Level = {
   shakti: ShaktiMode;
   /** multiplier on leap vy (Day 7 carrying the princes: heavier) */
   leapScale?: number;
+  /** Hanuman carries the gada (Days 18+): leaping into foes smashes them */
+  gada?: boolean;
+  /**
+   * Day 26: the Brahmastra's coils. In [startY, endY], every `every` ticks the coils
+   * glow (`warn` ticks before) and then bind Hanuman as soon as he stands on a ledge:
+   * he cannot leap for `hold` ticks (a tap made while bound fires when they loosen).
+   */
+  bind?: { startY: number; endY: number; every: number; warn: number; hold: number };
   /** extra feature flags for rendering */
   dark?: boolean;
   /** heat shimmer: platforms periodically fade out visually (still solid) */

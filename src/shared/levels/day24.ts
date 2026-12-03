@@ -1,6 +1,6 @@
 import type { Level, Tile } from '../types';
 
-// DAY 24 — Lanka by Night. Stealth: sweeping lamp cones (move), guards, lotus-seals to shrink past; sleeping-queen beat.
+// DAY 24 — Lanka by Night. Stealth: sweeping lamp cones (move), rakshasa guards (shrink past, or smash them), lotus-seals; sleeping-queen beat.
 
 const t: Tile[] = [
   // ---- 1. Over the walls (0-14): quiet rooftops, moonlit
@@ -38,6 +38,7 @@ const t: Tile[] = [
   { k: 'enemy', x: 4.5, y: 28.6, type: 'guard', path: [1.6, 7.4], period: 300, phase: 0 },
   { k: 'mote', x: 7.6, y: 29.6 },
   { k: 'plat', x: 4.8, y: 31, w: 3.4 },
+  { k: 'hint', x: 4.5, y: 32.4, text: 'Or leap in and smash' },
   { k: 'mote', x: 6.4, y: 32 },
   { k: 'plat', x: 0.4, y: 33.4, w: 8.2 },
   { k: 'enemy', x: 4.5, y: 33.4, type: 'guard', path: [7.4, 1.6], period: 270, phase: 40 },
@@ -55,7 +56,7 @@ const t: Tile[] = [
   { k: 'plat', x: 1, y: 43, w: 3.6 },
   { k: 'mote', x: 2.4, y: 44 },
   { k: 'plat', x: 0.4, y: 45.4, w: 8.2 },
-  { k: 'enemy', x: 4.5, y: 45.4, type: 'guard', path: [1.6, 7.4], period: 250, phase: 120 },
+  { k: 'enemy', x: 4.5, y: 45.4, type: 'rakshasa', path: [1.6, 7.4], period: 250, phase: 120, hp: 2 },
   { k: 'plat', x: 4.8, y: 47.8, w: 3.6, type: 'dissolve' },
   { k: 'plat', x: 1, y: 50.2, w: 3.6 },
   { k: 'mote', x: 2.4, y: 51.2 },
@@ -78,7 +79,7 @@ const t: Tile[] = [
   { k: 'plat', x: 4.8, y: 67, w: 3.4 },
   { k: 'mote', x: 6.4, y: 68 },
   { k: 'plat', x: 0.4, y: 69.4, w: 8.2 },
-  { k: 'enemy', x: 4.5, y: 69.4, type: 'guard', path: [7.2, 1.8], period: 230, phase: 100 },
+  { k: 'enemy', x: 4.5, y: 69.4, type: 'rakshasa', path: [7.2, 1.8], period: 230, phase: 100, hp: 2 },
   { k: 'plat', x: 1, y: 71.8, w: 3.4 },
   { k: 'shrine', x: 2.7, y: 71.8 },
   { k: 'plat', x: 0.4, y: 74.2, w: 8.2 },
@@ -107,7 +108,8 @@ export const day24: Level = {
   parTimeSec: 55,
   shakti: 'full',
   heroForm: 'mace',
+  gada: true,
   mood: 'night',
-  pre: ['Night falls on Lanka. Hanuman shrinks to the size of a cat.', 'He moves over the rooftops, unseen, searching every palace.'],
+  pre: ['Night falls on Lanka. Hanuman shrinks to the size of a cat.', 'He moves over the rooftops, unseen, searching every palace.', 'Rakshasa guards pace the roofs. Slip past them, or silence them.'],
   post: ['A sleeping queen, jewelled and fair. But no, this is not Sita.', 'Hanuman does not rest. He searches on.'],
 };

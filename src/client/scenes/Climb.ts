@@ -6,6 +6,7 @@ import { compile, DT, formatTime, initState, makeFeed, step, VIEW_H, type Compil
 import type { AmbushTrap, InputEvent, Level, StrikeEvent, Tile } from '../../shared/types';
 import { Backdrop } from '../render/backdrop';
 import { Chrome } from '../render/chrome';
+import { CombatView, duelStrikeOnly } from '../render/combat';
 import { Particles } from '../render/fx';
 import { HeroView } from '../render/hero';
 import type { HeroForm } from '../render/heroArt';
@@ -94,6 +95,7 @@ export class ClimbScene extends Phaser.Scene {
   private lv!: LevelView;
   private hero!: HeroView;
   private hud!: Hud;
+  private combat: CombatView | null = null;
   private parts!: Particles;
   private chrome!: Chrome;
   private acc = 0;
@@ -137,6 +139,7 @@ export class ClimbScene extends Phaser.Scene {
     this.dark = [];
     this.finishRays = [];
     this.foe = null;
+    this.combat = null;
     this.cleanups = [];
     this.time0 = 0;
     this.st = new Stage(this);
@@ -152,8 +155,38 @@ export class ClimbScene extends Phaser.Scene {
         this.hud.flyMote(p.x, p.y, `mote_${lvl.moteKind ?? 'sun'}`);
       },
     });
+    // gada combat layer: foes are created before the hero (drawn behind him), effects raised above
+    this.combat = CombatView.wanted(ses.c)
+      ? new CombatView(this, this.st, ses.c, {
+          reducedMotion: rm,
+          shake: (px) => {
+            if (!rm) this.shake = Math.max(this.shake, px);
+          },
+          hitStop: (sec) => {
+            this.hitstop = Math.max(this.hitstop, sec);
+          },
+          sfx: (n, pan) => this.play(n, pan),
+          flash: (color, a, dur) => this.hud.flashScreen(color, a, dur),
+          hero: {
+            playSmash: (dir, heavy) => {
+              // TODO(hero-merge): this.hero.playSmash(dir) — swing the gada toward dir (+1 right); heavy = boss hit / felling blow
+              void dir;
+              void heavy;
+            },
+            playHurt: (dir) => {
+              // TODO(hero-merge): this.hero.playHurt() — struck / parried, thrown back toward dir
+              void dir;
+            },
+            playBound: (on) => {
+              // TODO(hero-merge): Day 26 Brahmastra — e.g. this.hero.playBound?.(on) (strain pose while bound)
+              void on;
+            },
+          },
+        })
+      : null;
     this.hero = new HeroView(this, this.st.world, this.st.U, heroFormFor(lvl), ses.opts.goldenTail, this.parts);
     this.parts.toTop(this.st.world);
+    this.combat?.raiseFx();
     if (lvl.dark) {
       const hole = this.add.image(0, 0, 'darkhole');
       this.st.top.add(hole);
@@ -313,7 +346,8 @@ export class ClimbScene extends Phaser.Scene {
     if (this.hitstop > 0) {
       this.hitstop -= dt;
     } else if (!this.paused && !ses.s.done) {
-      this.acc += dt;
+      // boss-defeat slow-mo scales sim time (the sim stays tick-exact)
+      this.acc += dt * (this.combat?.timeScale ?? 1);
       let n = 0;
       while (this.acc >= DT && n < 5) {
         this.snapPrev();
@@ -345,6 +379,7 @@ export class ClimbScene extends Phaser.Scene {
     const rm = this.session.opts.reducedMotion;
     const pan = Math.max(-1, Math.min(1, (s.x - 4.5) / 4.5));
     this.lv.onEvents(s, ev);
+    this.combat?.onEvents(s, ev);
     for (const e of ev) {
       switch (e) {
         case 'leap':
@@ -389,6 +424,7 @@ export class ClimbScene extends Phaser.Scene {
           this.hero.reform(s.x, s.y);
           this.hud.showGather(false);
           this.lv.resetVisuals();
+          this.combat?.resetVisuals();
           this.snapPrev();
           break;
         case 'grow':
@@ -423,6 +459,7 @@ export class ClimbScene extends Phaser.Scene {
           this.play('strikeWarn');
           break;
         case 'strike':
+          if (duelStrikeOnly(ev)) break; // a duel boss's blow: render/combat.ts handles the slam
           this.play('strike');
           if (!rm) this.shake = Math.max(this.shake, 10);
           if (this.time0 - this.lastStrikeFlash > 0.34) {
@@ -643,6 +680,7 @@ export class ClimbScene extends Phaser.Scene {
     const prog = lvl.theme === 'sky' ? this.lv.sunProg : lvl.dir === 'down' ? 1 - this.st.cy / lvl.height : this.st.cy / lvl.height;
     this.bd.update(this.st.cy, this.st.L.ppu * this.st.zoomMul, prog, dt);
     this.lv.update(dt, s, tickF, x, y);
+    this.combat?.update(dt, s, tickF, x, y);
     this.hero.update(dt, {
       x,
       y,

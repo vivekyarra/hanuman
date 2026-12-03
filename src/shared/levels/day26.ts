@@ -1,6 +1,7 @@
 import type { Level, Tile } from '../types';
 
-// DAY 26 — Bound. Fight in the grove: Indrajit's glowing arrow strikes. The level ends at the goal; the story ends in capture.
+// DAY 26 — Bound. Fight in the grove, then Indrajit's arrows and the Brahmastra: glowing coils seize Hanuman on every ledge
+// for a moment; he strains free and climbs on. The level ends at the goal; the story ends in capture.
 
 const t: Tile[] = [
   // ---- 1. Into the grove (0-14): Hanuman has torn the garden — guards gather
@@ -8,8 +9,10 @@ const t: Tile[] = [
   { k: 'mote', x: 5, y: 3.2 },
   { k: 'plat', x: 0.4, y: 4.6, w: 4, type: 'branch' },
   { k: 'plat', x: 4.8, y: 7, w: 4, type: 'branch' },
+  { k: 'enemy', x: 6.8, y: 7, type: 'rakshasa', path: [5.6, 8], period: 280, hp: 1 },
   { k: 'mote', x: 7, y: 8 },
   { k: 'plat', x: 0.4, y: 9.4, w: 4.2, type: 'branch' },
+  { k: 'enemy', x: 2.4, y: 9.4, type: 'rakshasa', path: [1.2, 3.8], period: 300, phase: 90, hp: 2 },
   { k: 'plat', x: 4.8, y: 11.8, w: 4, type: 'branch' },
   { k: 'shrine', x: 6.8, y: 11.8 },
 
@@ -19,6 +22,7 @@ const t: Tile[] = [
   { k: 'plat', x: 4.2, y: 16.6, w: 4.6, type: 'branch' },
   { k: 'mote', x: 7.4, y: 17.6 },
   { k: 'plat', x: 0.4, y: 19, w: 4.6, type: 'branch' },
+  { k: 'hint', x: 4.5, y: 20.4, text: 'Bound? Tap. Break free!' },
   { k: 'plat', x: 4.2, y: 21.4, w: 4.6, type: 'dissolve' },
   { k: 'mote', x: 7.4, y: 22.4 },
   { k: 'plat', x: 0.4, y: 23.8, w: 4.6, type: 'branch' },
@@ -104,11 +108,13 @@ export const day26: Level = {
   theme: 'forest',
   start: { x: 2.2, y: 0 },
   boss: { kind: 'indrajit', lanes: 4, startY: 12, endY: 110.2, intervals: [150, 115, 90], telegraph: 50, strike: 18 },
+  bind: { startY: 16, endY: 110.2, every: 330, warn: 75, hold: 48 },
   tiles: t,
-  parTimeSec: 45,
+  parTimeSec: 52,
   shakti: 'full',
   heroForm: 'mace',
+  gada: true,
   mood: 'boss',
-  pre: ['Hanuman has shaken Ravana\'s grove, and the rakshasas rush upon him.', 'Last comes Indrajit, the king\'s great son, with a bow that never misses.'],
+  pre: ['Hanuman has shaken Ravana\'s grove, and the rakshasas rush upon him.', 'Last comes Indrajit, the king\'s great son, with a bow that never misses.', 'He looses the Brahmastra. Its coils bind, again and again.'],
   post: ['The Brahmastra binds him. Honouring Brahma, he does not break free.', 'Dragged before Ravana, Hanuman stands tall. He is Rama\'s messenger.'],
 };

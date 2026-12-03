@@ -46,10 +46,12 @@ export const solve = (level: Level, opts: SolveOpts = {}) => {
     }
     return top;
   };
-  const scoreOf = (s: SimState) => (down ? -s.y : s.y) * 10 - s.tick * 0.02 + s.moteCount * 0.5;
+  // combat: every blow landed on a boss is worth 4 wu of height (the gate above stays shut until it falls)
+  const bossDmg = (s: SimState) => c.enemies.reduce((a, e) => a + (e.type === 'boss' ? e.maxHp - (s.foes[e.i]?.hp ?? 0) : 0), 0);
+  const scoreOf = (s: SimState) => (down ? -s.y : s.y) * 10 - s.tick * 0.02 + s.moteCount * 0.5 + bossDmg(s) * 40;
   const seen = new Set<string>();
   const keyOf = (s: SimState) =>
-    `${Math.round(s.x * 6)},${Math.round(s.y * 6)},${s.wall},${s.power},${Math.floor(s.tick / 30)},${s.ground}`;
+    `${Math.round(s.x * 6)},${Math.round(s.y * 6)},${s.wall},${s.power},${Math.floor(s.tick / 30)},${s.ground},${s.bound > 0 ? 1 : 0},${s.foes.map((f) => f.hp).join('.')}`;
 
   // advance until next decision point (or failure)
   const advance = (s: SimState, inputs: InputEvent[]): boolean => {

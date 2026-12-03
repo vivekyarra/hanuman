@@ -1,6 +1,6 @@
 import type { Level, Tile } from '../types';
 
-// DAY 23 — Lankini. Guardian of the gate on Lanka's walls: wall-leap chimney, then lane-strike ramparts.
+// DAY 23 — Lankini. Guardian of the gate on Lanka's walls: wall-leap chimney, lane-strike ramparts, then a gada duel at the gate.
 
 const t: Tile[] = [
   // ---- 1. The outer wall (0-12): golden ramparts, solid stone
@@ -77,11 +77,20 @@ const t: Tile[] = [
   { k: 'plat', x: 3.4, y: 91, w: 3.2 },
   { k: 'plat', x: 1, y: 93.4, w: 3.4 },
   { k: 'mote', x: 2.4, y: 94.4 },
-  { k: 'plat', x: 4.8, y: 95.8, w: 3.6, type: 'dissolve' },
-  { k: 'mote', x: 7, y: 96.8 },
-  { k: 'plat', x: 1, y: 98.2, w: 3.4 },
-  { k: 'plat', x: 4.8, y: 100.6, w: 3.6 },
-  { k: 'mote', x: 6.4, y: 101.6 },
+
+  // ---- 5. The golden gate (96-104): Lankini herself bars the way. Dodge her mace, strike when she staggers.
+  { k: 'plat', x: 0, y: 95.8, w: 9 },
+  { k: 'shrine', x: 1.2, y: 95.8 },
+  { k: 'bubble', y: 95.8, who: 'Lankini', text: 'None passes my gate!' },
+  { k: 'hint', x: 4.5, y: 99.2, text: 'Smash her when she reels' },
+  { k: 'enemy', x: 5.6, y: 95.8, type: 'boss', path: [3.6, 7.2], hp: 6, name: 'Lankini', look: 'lankini', duel: { walk: 60, windup: 60, strike: 18, vuln: 150 } },
+  { k: 'plat', x: 0, y: 98.2, w: 2.2 },
+  { k: 'mote', x: 1, y: 99.2 },
+  { k: 'plat', x: 6.8, y: 98.2, w: 2.2 },
+  { k: 'mote', x: 8, y: 99.2 },
+  { k: 'block', x: 0, y: 100.2, w: 9, h: 0.4, type: 'gate' },
+  { k: 'plat', x: 3, y: 100.6, w: 3 },
+  { k: 'mote', x: 4.5, y: 101.6 },
   { k: 'plat', x: 1.4, y: 103, w: 3.4 },
   { k: 'plat', x: 4, y: 105.4, w: 3.8 },
   { k: 'plat', x: 1.6, y: 107.8, w: 4 },
@@ -98,10 +107,11 @@ export const day23: Level = {
   start: { x: 2.2, y: 0 },
   boss: { kind: 'lankini', lanes: 3, startY: 29, endY: 68, intervals: [165, 130, 105], telegraph: 54, strike: 18 },
   tiles: t,
-  parTimeSec: 45,
+  parTimeSec: 75,
   shakti: 'full',
   heroForm: 'mace',
+  gada: true,
   mood: 'boss',
-  pre: ['Lanka rises golden from the island, guarded by a fierce rakshasi.', 'Lankini bars the gate: "Who dares enter?"', 'Hanuman raises his mace. One blow is enough.'],
+  pre: ['Lanka rises golden from the island, guarded by a fierce rakshasi.', 'Lankini bars the gate: "Who dares enter?"', 'Hanuman raises his gada. Let her strike first, then answer.'],
   post: ['She falls, and remembers Brahma\'s words: Lanka\'s end is near.', 'The gate stands open. The city sleeps.'],
 };

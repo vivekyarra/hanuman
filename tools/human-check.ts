@@ -24,9 +24,10 @@ const check = (level: Level) => {
     heap.push(n);
     heap.sort((a, b) => b.score - a.score);
   };
-  const scoreOf = (s: SimState) => (down ? -s.y : s.y) * 10 - s.tick * 0.02;
+  const bossDmg = (s: SimState) => c.enemies.reduce((a, e) => a + (e.type === 'boss' ? e.maxHp - (s.foes[e.i]?.hp ?? 0) : 0), 0);
+  const scoreOf = (s: SimState) => (down ? -s.y : s.y) * 10 - s.tick * 0.02 + bossDmg(s) * 40;
   const seen = new Set<string>();
-  const keyOf = (s: SimState) => `${Math.round(s.x * 4)},${Math.round(s.y * 4)},${s.wall},${s.power},${Math.floor(s.tick / 30)},${s.ground}`;
+  const keyOf = (s: SimState) => `${Math.round(s.x * 4)},${Math.round(s.y * 4)},${s.wall},${s.power},${Math.floor(s.tick / 30)},${s.ground},${s.bound > 0 ? 1 : 0},${s.foes.map((f) => f.hp).join('.')}`;
 
   // run until the next decision point; false on a fall or a stall
   const advance = (s: SimState, inputs: InputEvent[], from: number): boolean => {

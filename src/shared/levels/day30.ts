@@ -111,6 +111,7 @@ export const day30: Level = {
   parTimeSec: 50,
   shakti: 'full',
   heroForm: 'mace',
+  gada: true,
   mood: 'triumph',
   pre: ['The mountain is in his hands, and the east grows pale.', 'Lakshmana lies waiting. Rama waits. Dawn must not come first.'],
   post: ['The herb\'s fragrance wakes Lakshmana, whole and strong.', 'Rama embraces Hanuman: "You are as dear to me as my brother Bharata."'],
