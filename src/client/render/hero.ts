@@ -64,7 +64,7 @@ export type HeroMode = 'run' | 'climb' | 'dive' | 'arena';
  */
 export type HeroLighting = { tint?: number; rimColor?: number; rimDir?: number };
 /** the photo hero is drawn this much bigger than the painted one (the hitbox never changes) */
-const PHOTO_BIG = 1.35;
+const PHOTO_BIG = 1.0;
 /** how far the key light's rim reaches (Shadow filter offset units) */
 const RIM_OFF = 0.6;
 
@@ -133,7 +133,7 @@ const track = (keys: Key[], t: number): [number, number] => {
 /** Visual size by chapter (hitbox unchanged): youth x1.1, Veera x1.3, battle form x1.45. */
 const sizeFor = (day: number, form: HeroForm) => {
   if (!day) return form === 'mace' ? 1.3 : form === 'adult' ? 1.1 : 1;
-  return day >= 23 ? 1.45 : day >= 18 ? 1.3 : day >= 4 ? 1.1 : 1;
+  return day >= 23 ? 1.15 : day >= 18 ? 1.1 : day >= 4 ? 1.05 : 1;
 };
 
 type XY = { x: number; y: number };
