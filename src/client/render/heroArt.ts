@@ -76,7 +76,7 @@ const headSig = (l: HeroLook) => `${l.build[0]}${l.rage}${l.palette[0]}${l.jaw}`
 /** muscle mass: lean 0.8 → heroic 1.15 → fierce 1.42 (+0.25 when grown colossal) */
 const muscle = (l: HeroLook, grown: boolean) => (l.build === 'lean' ? 0.8 : l.build === 'heroic' ? 1.15 : l.build === 'fierce' ? 1.36 + 0.07 * l.rage : 1) + (grown ? 0.25 : 0);
 /** half-width of the shoulders (wu): the waist stays ~0.125, so this is the V-taper */
-const shoulderHalf = (M: number) => 0.2 + 0.21 * (M - 0.8);
+const shoulderHalf = (M: number) => 0.2 + 0.25 * (M - 0.8);
 
 // ------------------------------------------------------------------ palette
 
@@ -402,6 +402,12 @@ export const backAnchors = (l: HeroLook, pose: HeroPose): { tail: { x: number; y
   return { tail: { x: t[0], y: t[1] }, sash: { x: w[0], y: w[1] } };
 };
 
+/** Near shoulder in body coords: the pivot the runtime swings the near-arm layer about. */
+export const shoulderAnchor = (l: HeroLook, pose: HeroPose): { x: number; y: number } => {
+  const s = skeleton(l, pose);
+  return { x: s.shF[0], y: s.shF[1] };
+};
+
 /** Colours the runtime (tail, sash ribbons) shares with the baked art. */
 export const heroColors = (l: HeroLook) => {
   const P = palFor(l);
@@ -619,8 +625,8 @@ const armProf = (M: number) => (u: number): [number, number] => {
   const m = 0.4 + 2.2 * (M - 0.8);
   // deltoid → biceps (anterior) / triceps (posterior) → elbow → forearm swell → wrist
   // biceps and forearm masses ~1.6x the previous pass
-  const ant = 0.037 + 0.02 * bump(u, 0.04, 0.13) * m + 0.026 * bump(u, 0.3, 0.19) * m - 0.008 * bump(u, 0.53, 0.06) + 0.021 * bump(u, 0.66, 0.17) * m - 0.014 * u;
-  const pos = 0.038 + 0.02 * bump(u, 0.05, 0.13) * m + 0.02 * bump(u, 0.25, 0.2) * m - 0.006 * bump(u, 0.53, 0.06) + 0.013 * bump(u, 0.64, 0.17) * m - 0.016 * u;
+  const ant = 0.037 + 0.02 * bump(u, 0.04, 0.13) * m + 0.026 * bump(u, 0.3, 0.19) * m - 0.008 * bump(u, 0.53, 0.06) + 0.029 * bump(u, 0.66, 0.17) * m - 0.014 * u;
+  const pos = 0.038 + 0.02 * bump(u, 0.05, 0.13) * m + 0.02 * bump(u, 0.25, 0.2) * m - 0.006 * bump(u, 0.53, 0.06) + 0.02 * bump(u, 0.64, 0.17) * m - 0.016 * u;
   return [ant * k, pos * k];
 };
 
@@ -814,7 +820,7 @@ const drawArm = (g: Ctx, s: Skel, l: HeroLook, P: Pal, front: boolean, grown: bo
       line(g, v, LW * 0.3, P.skinRim, 0.5 * k);
     }
     // deltoid: a huge rounded cap over the shoulder, overlapping trapezius and pec
-    const dR = 0.055 + 0.06 * (M - 0.8);
+    const dR = 0.055 + 0.075 * (M - 0.8);
     const dc = add(sh, dir(upA, dR * 0.7));
     const delt = ellipseP(dc[0], dc[1], dR * 0.95, dR * 1.45, -upA);
     part(g, delt, { base: far ? mix(P.skin, P.skinSh, 0.35) : P.skin, sh: P.skinSh, rim: P.skinRim, rimA: P.rimA * (far ? 0.5 : 1), s: dR * 0.5, noLine: true });
@@ -822,6 +828,18 @@ const drawArm = (g: Ctx, s: Skel, l: HeroLook, P: Pal, front: boolean, grown: bo
     const dl = new Path2D();
     dl.ellipse(dc[0], dc[1], dR * 0.95, dR * 1.45, -upA, 0.6, 2.4);
     crease(g, null, dl, 0.008, 0.3 * k);
+    if (l.build === 'fierce' && front) {
+      // battle form: veins branching over the deltoid into the biceps
+      const v = new Path2D();
+      const d0 = add(dc, dir(upA, -dR * 0.5));
+      const d1 = add(dc, dir(upA, dR * 1.2));
+      v.moveTo(d0[0] + nU[0] * dR * 0.2, d0[1] + nU[1] * dR * 0.2);
+      v.bezierCurveTo(dc[0] + nU[0] * dR * 0.5, dc[1] + nU[1] * dR * 0.5, dc[0] - nU[0] * dR * 0.1, dc[1], d1[0] + nU[0] * dR * 0.45, d1[1] + nU[1] * dR * 0.45);
+      v.moveTo(dc[0] + nU[0] * dR * 0.3, dc[1] + nU[1] * dR * 0.3);
+      v.quadraticCurveTo(dc[0] + nU[0] * dR * 0.7, dc[1] + 0.01, d1[0] + nU[0] * dR * 0.8, d1[1] + nU[1] * dR * 0.8);
+      softStroke(g, v, '#4A1A10', LW * 0.7, 0.004, 0.5);
+      line(g, v, LW * 0.3, P.skinRim, 0.45);
+    }
   }
   const holds = s.mace && s.mace.hand === (front ? 'F' : 'B');
   let hand: Hand = front ? s.p.handF : s.p.handB;
@@ -1004,7 +1022,7 @@ const drawTorso = (g: Ctx, s: Skel, l: HeroLook, P: Pal, grown: boolean) => {
   const path = curve(
     [
       [0.05, -0.645],
-      [S * 0.5, -0.615 - d * 0.1],
+      [S * 0.45, -0.625 - d * 0.34],
       [S * 0.9, -0.57 - d * 0.15],
       [S * 1.04, -0.5 - d * 0.1],
       [S * 0.92, -0.42],
@@ -1018,7 +1036,7 @@ const drawTorso = (g: Ctx, s: Skel, l: HeroLook, P: Pal, grown: boolean) => {
       [-W - 0.04 - d * 0.55, -0.33],
       [-S * 0.88, -0.45],
       [-S * 0.9, -0.55 - d * 0.12],
-      [-S * 0.5, -0.61 - d * 0.1],
+      [-S * 0.45, -0.62 - d * 0.3],
       [-0.045, -0.645],
     ],
     true,
@@ -1031,8 +1049,15 @@ const drawTorso = (g: Ctx, s: Skel, l: HeroLook, P: Pal, grown: boolean) => {
   // trapezius: a thick slope from neck to shoulder, shadowed below the ridge
   const tr = new Path2D();
   tr.moveTo(0.0, -0.64);
-  tr.quadraticCurveTo(S * 0.45, -0.62 - d * 0.1, S * 0.85, -0.57 - d * 0.15);
-  softStroke(g, tr, P.skinHi, 0.02 + d * 0.06, 0.012, 0.55);
+  tr.quadraticCurveTo(S * 0.42, -0.64 - d * 0.32, S * 0.85, -0.57 - d * 0.15);
+  softStroke(g, tr, P.skinHi, 0.02 + d * 0.08, 0.012, 0.55);
+  // the trapezius mass rising to the neck: shadowed where it meets the shoulder
+  if (d > 0.04) {
+    const tl = new Path2D();
+    tl.moveTo(S * 0.3, -0.6 - d * 0.2);
+    tl.quadraticCurveTo(S * 0.6, -0.57 - d * 0.12, S * 0.86, -0.55 - d * 0.12);
+    softStroke(g, tl, '#3A1206', 0.01 + d * 0.03, 0.01, 0.4 * a);
+  }
   // clavicle groove
   const cl = new Path2D();
   cl.moveTo(0.04, -0.6);
@@ -1126,7 +1151,7 @@ const drawNeck = (g: Ctx, s: Skel, l: HeroLook, P: Pal) => {
   const n = [Math.cos(a), Math.sin(a)] as J;
   const p = new Path2D();
   // a thick trapezius-to-neck line on the strong builds
-  const flare = child ? 1.25 : 1.35 + (M - 0.8) * 1.2;
+  const flare = child ? 1.25 : 1.35 + (M - 0.8) * 1.9;
   p.moveTo(bot[0] - n[0] * w * flare, bot[1] - n[1] * w * flare);
   p.lineTo(top[0] - n[0] * w, top[1] - n[1] * w);
   p.lineTo(top[0] + n[0] * w, top[1] + n[1] * w);
@@ -1603,7 +1628,21 @@ const drawHead = (g: Ctx, l: HeroLook, P: Pal, o: HeadOpts) => {
     // heavy brow ridge: a lit shelf over deep, shadowed eye sockets
     g.save();
     g.clip(head);
-    softFill(g, ellipseP(0.09, -0.17, 0.07, 0.02, -0.05), 'rgba(70,22,8,0.35)', 0.016);
+    softFill(g, ellipseP(0.09, -0.17, 0.07, 0.02, -0.05), `rgba(70,22,8,${l.build === 'fierce' ? 0.55 + l.rage * 0.05 : 0.35})`, 0.016);
+    if (l.build === 'fierce') {
+      // beast-warrior: a darker, rim-shadowed face and a permanent scowl furrow
+      const vg = g.createRadialGradient(0.09, -0.15, 0.04, 0.06, -0.14, 0.2);
+      vg.addColorStop(0, 'rgba(40,10,4,0)');
+      vg.addColorStop(1, `rgba(40,10,4,${0.42 + l.rage * 0.04})`);
+      g.fillStyle = vg;
+      g.fillRect(-0.4, -0.5, 0.8, 0.8);
+      const fur = new Path2D();
+      fur.moveTo(0.1, -0.205);
+      fur.lineTo(0.104, -0.18);
+      fur.moveTo(0.112, -0.207);
+      fur.lineTo(0.113, -0.183);
+      softStroke(g, fur, '#3A1206', 0.004, 0.003, 0.6);
+    }
     softFill(g, ellipseP(0.085, -0.205, 0.07, 0.016, -0.08), mix(P.skinHi, '#F6D2B4', 0.3), 0.012);
     // cheekbone light and the shadow under the jaw
     softFill(g, ellipseP(0.06, -0.125, 0.03, 0.016, -0.3), mix(P.skinHi, '#F6D2B4', 0.25), 0.014);
@@ -1854,7 +1893,7 @@ const drawEyes = (g: Ctx, e: HeroExpr, blink: boolean, glow: boolean, P: Pal, ch
     b.moveTo(outer, by + 0.008);
     b.quadraticCurveTo((outer + inner) / 2 + (ey.wing < 0 ? -0.006 : 0.004), by - 0.012, inner, by + 0.002 + knit + (e === 'wince' ? 0.006 : 0));
     // slim, hair-coloured brows; the ridge's shadow does the heavy lifting
-    const bw = (i === 0 ? 1.0 : 0.8) * (1 + fierce * 0.12 + (e === 'snarl' ? 0.15 : 0)) * (child ? 0.75 : 1);
+    const bw = (i === 0 ? 1.0 : 0.8) * (1 + fierce * 0.22 + (e === 'snarl' ? 0.15 : 0)) * (child ? 0.75 : 1);
     softStroke(g, b, P.hair, LW * bw * 1.4, 0.003, 0.35);
     line(g, b, LW * bw, mix(P.hair, P.skinSh, 0.25), 0.8);
   }
@@ -2341,6 +2380,70 @@ export const ensureHero = (scene: Phaser.Scene, form: HeroForm, T: number, look:
   ensureBody(scene, look, T);
   ensureHead(scene, look, T, 'determined');
   ensureHead(scene, look, T, 'determined', true);
+};
+
+/** Day 1's finish: the sun ripens into a mango (stem, two leaves, blush, gloss). 256 px, centred. */
+export const ensureMango = (scene: Phaser.Scene) => {
+  if (scene.textures.exists('hero_mango')) return 'hero_mango';
+  const S = 256;
+  const { c, g } = makeCanvas(S, S);
+  g.translate(S / 2, S / 2 + 10);
+  PX = S / 2.4;
+  g.scale(S / 2.4, S / 2.4);
+  // body: a plump kidney shape, tipped a little
+  const m = new Path2D();
+  m.moveTo(0.05, -0.78);
+  m.bezierCurveTo(0.62, -0.8, 0.86, -0.2, 0.7, 0.3);
+  m.bezierCurveTo(0.56, 0.78, 0.0, 0.92, -0.38, 0.66);
+  m.bezierCurveTo(-0.62, 0.5, -0.5, 0.2, -0.62, -0.1);
+  m.bezierCurveTo(-0.74, -0.5, -0.4, -0.78, 0.05, -0.78);
+  m.closePath();
+  const gr = g.createRadialGradient(-0.15, -0.3, 0.05, 0.05, 0.05, 0.95);
+  gr.addColorStop(0, '#FFE680');
+  gr.addColorStop(0.45, '#FFB830');
+  gr.addColorStop(1, '#D86A10');
+  g.fillStyle = gr;
+  g.fill(m);
+  g.save();
+  g.clip(m);
+  // blush on the sun-ripened shoulder, and a green tinge near the stem
+  softFill(g, ellipseP(0.42, -0.25, 0.38, 0.42, 0.3), 'rgba(230,50,40,0.55)', 0.18);
+  softFill(g, ellipseP(0.02, -0.72, 0.3, 0.14), 'rgba(120,170,40,0.45)', 0.08);
+  softFill(g, ellipseP(0.25, 0.65, 0.6, 0.25, -0.3), 'rgba(140,50,0,0.4)', 0.12);
+  // gloss
+  softFill(g, ellipseP(-0.3, -0.35, 0.12, 0.22, 0.5), 'rgba(255,255,240,0.85)', 0.05);
+  softFill(g, ellipseP(-0.2, -0.05, 0.05, 0.07, 0.5), 'rgba(255,255,240,0.6)', 0.03);
+  g.restore();
+  line(g, m, 0.02, '#8A3A08', 0.6);
+  // stem and two leaves
+  const st = new Path2D();
+  st.moveTo(0.05, -0.76);
+  st.quadraticCurveTo(0.02, -0.92, 0.1, -1.0);
+  line(g, st, 0.05, '#5A3A1A');
+  const leaf = (a: number, l: number) => {
+    g.save();
+    g.translate(0.08, -0.94);
+    g.rotate(a);
+    const p = new Path2D();
+    p.moveTo(0, 0);
+    p.quadraticCurveTo(l * 0.5, -0.2, l, 0);
+    p.quadraticCurveTo(l * 0.5, 0.2, 0, 0);
+    p.closePath();
+    const lg = g.createLinearGradient(0, -0.15, 0, 0.15);
+    lg.addColorStop(0, '#6FBF3A');
+    lg.addColorStop(1, '#2E7A1E');
+    g.fillStyle = lg;
+    g.fill(p);
+    const v = new Path2D();
+    v.moveTo(0.02, 0);
+    v.lineTo(l * 0.9, 0);
+    line(g, v, 0.012, '#D6F0A0', 0.6);
+    g.restore();
+  };
+  leaf(-0.35, 0.62);
+  leaf(-2.6, 0.45);
+  addTex(scene, 'hero_mango', c);
+  return 'hero_mango';
 };
 
 /** Ray halo used behind the hero when he is divine / grown. */
