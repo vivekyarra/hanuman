@@ -9,7 +9,8 @@ import type {
 } from '../../shared/api';
 import type { Deps } from './types';
 import { fail } from './types';
-import { K, currentName, isInt, isNum, isRecord, isPlayable, jparse, todayDay } from './util';
+import { countAttempt, holdBonus, loadTrial } from './trialstore';
+import { K, TK, currentName, isInt, isNum, isRecord, isPlayable, jparse, todayDay } from './util';
 
 export const CLIMB_TTL_S = 240;
 export const OPEN_CLIMB_MAX = 5;
@@ -28,6 +29,10 @@ export type ClimbRec = {
   invaderUid?: string;
   invader?: string;
   ended?: boolean;
+  /** Trials of Lanka: the Trial being attempted (day is 0). Only its forger may invade (defend). */
+  trialId?: string;
+  /** the attempt was counted for the Trial (once per climb) */
+  counted?: boolean;
 };
 
 const parseRec = (raw: string | undefined): ClimbRec | null => {
@@ -38,21 +43,29 @@ const parseRec = (raw: string | undefined): ClimbRec | null => {
   if (typeof j.invaderUid === 'string') rec.invaderUid = j.invaderUid;
   if (typeof j.invader === 'string') rec.invader = j.invader;
   if (j.ended === true) rec.ended = true;
+  if (typeof j.trialId === 'string') rec.trialId = j.trialId;
+  if (j.counted === true) rec.counted = true;
   return rec;
 };
 
+/** Daily climbs are `d{day}_{n}`, Trial climbs `t{trial}_{n}`: both realtime-channel safe. */
+export const CLIMB_ID_RE = /^(d\d{1,2}|t\d{1,9})_\d+$/;
+
 export const loadClimb = async (deps: Deps, id: string): Promise<ClimbRec | null> => {
-  if (!/^d\d{1,2}_\d+$/.test(id)) return null;
+  if (!CLIMB_ID_RE.test(id)) return null;
   return parseRec(await deps.redis.get(K.climb(id)));
 };
 
-/** Persist a climb: the durable record, and the 4-minute `climbing:{day}:{id}` open-for-invasion marker. */
+/** Persist a climb: the durable record, and (daily climbs) the 4-minute `climbing:{day}:{id}` open-for-invasion marker. */
 export const saveClimb = async (deps: Deps, rec: ClimbRec): Promise<void> => {
   const blob = JSON.stringify(rec);
   const openUntil = new Date(rec.startedAt + CLIMB_TTL_S * 1000);
   await deps.redis.set(K.climb(rec.id), blob, { expiration: new Date(rec.startedAt + 3600 * 1000) });
-  if (openUntil.getTime() > deps.now()) await deps.redis.set(K.climbing(rec.day, rec.id), blob, { expiration: openUntil });
+  if (!rec.trialId && openUntil.getTime() > deps.now()) await deps.redis.set(K.climbing(rec.day, rec.id), blob, { expiration: openUntil });
 };
+
+/** The open-climb index a climb is listed in (daily chapter or Trial). */
+const indexKey = (rec: ClimbRec) => (rec.trialId ? TK.climbs(rec.trialId) : K.climbs(rec.day));
 
 export const startClimb = async (deps: Deps, body: unknown): Promise<ClimbStartResponse | { ok: false; reason: string }> => {
   const uid = deps.ctx.userId;
@@ -74,7 +87,7 @@ export const startClimb = async (deps: Deps, body: unknown): Promise<ClimbStartR
   return { ok: true, climbId: id, channel: climbChannel(id) };
 };
 
-const isOpen = (rec: ClimbRec, now: number) =>
+export const isOpen = (rec: ClimbRec, now: number) =>
   !rec.peace && !rec.ended && rec.invaderUid === undefined && now - rec.startedAt < CLIMB_TTL_S * 1000;
 
 export const openClimbs = async (deps: Deps, day: number): Promise<OpenClimb[]> => {
@@ -107,15 +120,21 @@ export const joinClimb = async (deps: Deps, id: string): Promise<ClimbJoinRespon
   if (rec.uid === uid) return fail('You cannot invade your own climb.');
   if (rec.peace) return fail('This climber prefers to climb in peace.');
   if (!isOpen(rec, deps.now())) return fail('That climb already has an invader or has ended.');
+  if (rec.trialId) {
+    // Trials of Lanka: only the Trial's forger may defend it
+    const trial = await loadTrial(deps, rec.trialId);
+    if (!trial || trial.status !== 'live') return fail('That Trial is no longer open.');
+    if (trial.creatorUid !== uid) return fail("Only the Trial's forger can defend it.");
+  }
   const name = await currentName(deps);
   // atomic claim: first writer wins
   await deps.redis.set(K.climbInvader(id), uid, { nx: true, expiration: new Date(rec.startedAt + 3600 * 1000) });
   if ((await deps.redis.get(K.climbInvader(id))) !== uid) return fail('Someone else already became the enemy.');
   const next: ClimbRec = { ...rec, invaderUid: uid, invader: name };
   await saveClimb(deps, next);
-  await deps.redis.zRem(K.climbs(rec.day), [id]);
+  await deps.redis.zRem(indexKey(rec), [id]);
   await send(deps, id, { t: 'join', invader: name });
-  return { ok: true, climbId: id, channel: climbChannel(id), climber: rec.name, day: rec.day };
+  return { ok: true, climbId: id, channel: climbChannel(id), climber: rec.name, day: rec.day, ...(rec.trialId ? { trialId: rec.trialId } : {}) };
 };
 
 export const climbPos = async (deps: Deps, body: unknown): Promise<SimpleResponse> => {
@@ -127,15 +146,28 @@ export const climbPos = async (deps: Deps, body: unknown): Promise<SimpleRespons
   const rec = await loadClimb(deps, body.climbId);
   if (!rec || rec.uid !== uid) return fail('not your climb');
   const done = body.done === true;
+  const quit = done && body.quit === true;
   if (rec.invaderUid !== undefined && !rec.ended) {
     // nobody listens until an invader joins, so skip the relay otherwise
     await send(deps, rec.id, { t: 'pos', x, y, tick, falls });
-    if (done) await send(deps, rec.id, { t: 'end', reason: 'finished', falls });
+    if (done) await send(deps, rec.id, { t: 'end', reason: quit ? 'left' : 'finished', falls });
+  }
+  let cur = rec;
+  if (rec.trialId && !rec.ended) {
+    const trial = await loadTrial(deps, rec.trialId);
+    // a real attempt: the run has been played for at least a second
+    if (trial && !rec.counted && tick >= 60) {
+      await countAttempt(deps, trial, uid);
+      cur = { ...cur, counted: true };
+      if (!done) await saveClimb(deps, cur);
+    }
+    // the challenger gave up while the forger defended: the gate held
+    if (trial && quit && cur.counted && rec.invaderUid &&rec.invaderUid === trial.creatorUid) await holdBonus(deps, rec.id, rec.invaderUid);
   }
   if (done) {
-    await saveClimb(deps, { ...rec, ended: true });
-    await deps.redis.zRem(K.climbs(rec.day), [rec.id]);
-    await deps.redis.del(K.climbing(rec.day, rec.id));
+    await saveClimb(deps, { ...cur, ended: true });
+    await deps.redis.zRem(indexKey(rec), [rec.id]);
+    if (!rec.trialId) await deps.redis.del(K.climbing(rec.day, rec.id));
   }
   return { ok: true };
 };

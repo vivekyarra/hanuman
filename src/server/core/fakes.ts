@@ -1,10 +1,13 @@
 // In-process fakes shared by the unit tests and the dev server (tools/dev-server.ts).
 import type { ClimbMsg } from '../../shared/api';
 import { MemStore } from './memstore';
-import type { CommentHandle, Ctx, Deps, RealtimeLike, RedditLike, SimFn } from './types';
+import type { CommentHandle, Ctx, Deps, PostData, RealtimeLike, RedditLike, SimFn } from './types';
 
 export type FakeComment = { id: string; postId: string; text: string; runAs: 'USER' | 'APP'; by: string; distinguished?: boolean };
-export type FakePost = { id: string; title: string; subredditName: string; postData: { day: number }; textFallback: string };
+export type FakePost = { id: string; title: string; subredditName: string; postData: PostData; textFallback: string; removed?: boolean };
+
+/** Day of a daily chapter post (undefined for Trial posts). */
+export const postDayOf = (p: FakePost): number | undefined => ('day' in p.postData ? p.postData.day : undefined);
 
 export class RedditState {
   comments: FakeComment[] = [];
@@ -50,6 +53,10 @@ export class FakeReddit implements RedditLike {
   async subscribeToCurrentSubreddit() {
     const u = this.who();
     if (u) this.state.subscribed.add(u);
+  }
+  async removePost(id: string) {
+    const p = this.state.posts.find((x) => x.id === id);
+    if (p) p.removed = true;
   }
 }
 

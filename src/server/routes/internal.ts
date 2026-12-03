@@ -2,6 +2,7 @@
 import { Hono } from 'hono';
 import type { TriggerResponse, UiResponse } from '@devvit/web/shared';
 import { createDayPost, ensureSeasonStart, postTodaysChapter, postUrl, setSeasonStart } from '../core/posts';
+import { modFeatureTrial, modRemoveTrial, postTrialOfTheDay } from '../core/trials';
 import type { GetDeps } from '../core/types';
 import { isRecord, isValidSeasonDate, seasonStart, todayDay } from '../core/util';
 
@@ -16,6 +17,26 @@ export const makeMenu = (getDeps: GetDeps): Hono => {
     } catch (e) {
       console.error('post-today failed', e);
       return c.json<UiResponse>({ showToast: 'Failed to create the post' }, 200);
+    }
+  });
+
+  // Trials of Lanka moderation (post menu)
+  menu.post('/trial-remove', async (c) => {
+    try {
+      const r = await modRemoveTrial(await getDeps(c.req.raw));
+      return c.json<UiResponse>({ showToast: { text: r.message, appearance: r.ok ? 'success' : 'neutral' } }, 200);
+    } catch (e) {
+      console.error('trial-remove failed', e);
+      return c.json<UiResponse>({ showToast: 'Could not remove the Trial' }, 200);
+    }
+  });
+  menu.post('/trial-feature', async (c) => {
+    try {
+      const r = await modFeatureTrial(await getDeps(c.req.raw));
+      return c.json<UiResponse>({ showToast: { text: r.message, appearance: r.ok ? 'success' : 'neutral' } }, 200);
+    } catch (e) {
+      console.error('trial-feature failed', e);
+      return c.json<UiResponse>({ showToast: 'Could not feature the Trial' }, 200);
     }
   });
 
@@ -68,6 +89,16 @@ export const makeScheduler = (getDeps: GetDeps): Hono => {
     } catch (e) {
       console.error('daily-chapter failed', e);
       return c.json({ status: 'error', message: 'Failed to create the daily post' }, 500);
+    }
+  });
+  // after the 30-day season: a daily "Trial of the Day" post keeps the subreddit alive
+  sched.post('/trial-of-the-day', async (c) => {
+    try {
+      const r = await postTrialOfTheDay(await getDeps(c.req.raw));
+      return c.json({ status: 'ok', ...r }, 200);
+    } catch (e) {
+      console.error('trial-of-the-day failed', e);
+      return c.json({ status: 'error', message: 'Failed to post the Trial of the Day' }, 500);
     }
   });
   return sched;

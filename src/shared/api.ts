@@ -1,5 +1,6 @@
 // Client <-> server contract. Every /api route returns one of these shapes.
-import type { AmbushTrap, InputEvent, StrikeEvent } from './types';
+import type { AmbushTrap, InputEvent, StrikeEvent, Theme } from './types';
+import type { PieceKind, TrialLayout } from './trial';
 
 export type Medal = 'gold' | 'silver' | 'bronze';
 
@@ -46,6 +47,11 @@ export type InitResponse = {
   ambush: AmbushTrap[];
   asuraPoints: number;
   peaceMode: boolean;
+  /** set when this post is a player-forged Trial post (Trials of Lanka) */
+  postTrial: TrialCard | null;
+  /** Trials economy: Prasad balance and forger rank */
+  prasad: number;
+  forgerRank: string;
 };
 
 export type SubmitRequest = {
@@ -117,11 +123,11 @@ export type ClimbStartRequest = { day: number; peace?: boolean };
 export type ClimbStartResponse = { ok: true; climbId: string; channel: string };
 
 export type ClimbJoinResponse =
-  | { ok: true; climbId: string; channel: string; climber: string; day: number }
+  | { ok: true; climbId: string; channel: string; climber: string; day: number; trialId?: string }
   | { ok: false; reason: string };
 
-/** sent by the climber every ~300 ms */
-export type ClimbPosRequest = { climbId: string; x: number; y: number; tick: number; falls: number; done?: boolean };
+/** sent by the climber every ~300 ms; `quit` marks a run abandoned without a clear */
+export type ClimbPosRequest = { climbId: string; x: number; y: number; tick: number; falls: number; done?: boolean; quit?: boolean };
 
 /** invader strike request: lane centre x in world units */
 export type ClimbStrikeRequest = { climbId: string; x: number };
@@ -138,3 +144,87 @@ export type ClimbMsg =
   | { t: 'hb'; invader: string };
 
 export const climbChannel = (climbId: string) => `climb_${climbId}`;
+
+// ---- Trials of Lanka (player-forged challenges; see shared/trial.ts)
+export type TrialCard = {
+  id: string;
+  title: string;
+  taunt: string;
+  creator: string;
+  theme: Theme;
+  height: number;
+  /** unique player-days (a player counts once per UTC day) */
+  attempts: number;
+  /** players who have cleared it */
+  clears: number;
+  bestMs: number | null;
+  bestName: string | null;
+  /** the creator's verified clear time: the Forger's mark */
+  forgerMs: number;
+  undefeated: boolean;
+  featured: boolean;
+  createdAt: number;
+  postId: string | null;
+};
+
+export type TrialMine = { ms: number; rank: number; of: number; beatMark: boolean } | null;
+
+export type TrialInfo = TrialCard & { layout: TrialLayout; isCreator: boolean; removed: boolean; mine: TrialMine; top: LbEntry[] };
+export type TrialResponse = { ok: true; trial: TrialInfo } | { ok: false; reason: string };
+
+export type TrialTab = 'hot' | 'new' | 'top' | 'undefeated' | 'rivals';
+export type TrialListResponse = { ok: true; tab: TrialTab; trials: TrialCard[] };
+
+export type ForgerProfile = {
+  prasad: number;
+  tier: string;
+  nextTier: string | null;
+  nextAt: number | null;
+  maxPieces: number;
+  maxFoes: number;
+  maxHeight: number;
+  kinds: PieceKind[];
+  publishedToday: number;
+  publishLimit: number;
+};
+
+export type MyTrial = TrialCard & { earned: number; todayAttempts: number; removed: boolean };
+export type ForgeMeResponse = { ok: true; profile: ForgerProfile; trials: MyTrial[]; defend: DefendAlert[] };
+
+/** "u/x is attempting your Trial: Defend!" */
+export type DefendAlert = { climbId: string; trialId: string; title: string; challenger: string; startedAt: number };
+export type DefendResponse = { ok: true; alerts: DefendAlert[] };
+
+export type ProveRequest = { layout: TrialLayout; inputs: InputEvent[]; claimedTick: number; falls: number; motes: number };
+export type ProveResponse = { ok: true; draftId: string; forgerMs: number } | { ok: false; reason: string };
+
+export type PublishRequest = { draftId: string; title: string; taunt?: string };
+export type PublishResponse = { ok: true; trialId: string; postId: string; url: string; message: string } | { ok: false; reason: string };
+
+export type TrialStartRequest = { peace?: boolean };
+export type TrialStartResponse = { ok: true; climbId: string; channel: string } | { ok: false; reason: string };
+
+export type TrialSubmitOk = {
+  ok: true;
+  ms: number;
+  falls: number;
+  motes: number;
+  /** null for the forger's own runs (never ranked) */
+  rank: number | null;
+  of: number;
+  percentile: number;
+  newBest: boolean;
+  bestMs: number;
+  forgerMs: number;
+  beatMark: boolean;
+  firstClear: boolean;
+  /** the first vanara ever to clear this Trial */
+  conqueror: boolean;
+  isCreator: boolean;
+  /** Prasad earned by this run, and the new balance */
+  prasad: number;
+  prasadTotal: number;
+  top3: LbEntry[];
+  neighbors: LbEntry[];
+};
+export type TrialSubmitResponse = TrialSubmitOk | SubmitErr;
