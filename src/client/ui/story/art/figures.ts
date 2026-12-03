@@ -4,6 +4,7 @@
 // a warm rim light); vanaras carry their nature in the face and the tail —
 // the way temple painting and Pattachitra show them.
 import { anim, beads, C, Defs, glow, ink, n, smooth, type Pt } from './core';
+import { acts, type Act } from './motion';
 
 /** angles in degrees: 0 = hanging down, 90 = pointing forward, 180 = up, −90 = back */
 export type Pose = {
@@ -279,7 +280,7 @@ const band = (p: Pt, along: Pt, w: number, thick: number, color: string = C.gold
 // ---------------------------------------------------------------------------
 // Faces
 
-export type Face = 'calm' | 'joy' | 'bite' | 'hurt' | 'closed' | 'sad' | 'fierce' | 'wonder' | 'smile' | 'snarl';
+export type Face = 'calm' | 'joy' | 'bite' | 'hurt' | 'closed' | 'sad' | 'fierce' | 'wonder' | 'smile' | 'snarl' | 'puff';
 export type Jaw = 'child' | 'marked' | 'bruise';
 
 type HeadKind = 'hanuman' | 'simian' | 'bear' | 'human';
@@ -531,7 +532,9 @@ const head = (d: Defs, st: Style, R: number, face: Face, jaw: Jaw, dull: boolean
     const ox = R * 0.4;
     const sx = (x: number) => ox + (x - ox) * big;
     const bite = face === 'bite';
-    const drop = bite ? R * 0.5 : 0;
+    // 'puff': the sun swallowed, cheeks ballooning, mouth shut tight in delight
+    const puffed = face === 'puff';
+    const drop = bite ? R * 0.5 : puffed ? R * 0.12 : 0;
     const chinX = jaw === 'marked' ? 1.2 : jaw === 'bruise' ? 1.18 : jaw === 'child' ? 1.06 : 1.12;
     const mz: Pt[] = [
       [sx(R * 0.42), R * 0.02],
@@ -551,7 +554,7 @@ const head = (d: Defs, st: Style, R: number, face: Face, jaw: Jaw, dull: boolean
     // under-jaw shade
     h += `<path d="M${n(sx(R * 0.5))} ${n(R * 0.92 + drop * 0.6)}Q${n(sx(R * 0.85))} ${n(R * 1.0 + drop)} ${n(sx(R * chinX) - R * 0.04)} ${n(R * 0.82 + drop)}" fill="none" stroke="${st.muzzleShade}" stroke-width="${n(R * 0.16)}" stroke-linecap="round" opacity="0.8"/>`;
     // cheeks: chubby on the child, bulging when he bites the sun
-    if (bite) {
+    if (bite || puffed) {
       // puffed hamster cheeks, ballooning out past the jaw
       const puff = d.rgrad([[0, '#FFF0DC'], [0.35, st.muzzle], [1, st.muzzleShade]], 0.4, 0.32, 0.7);
       h +=
@@ -578,7 +581,7 @@ const head = (d: Defs, st: Style, R: number, face: Face, jaw: Jaw, dull: boolean
     } else if (bite) {
       h += `<path d="M${n(sx(R * 1.32))} ${n(R * 0.42)}Q${n(sx(R * 1.1))} ${n(R * 0.52)} ${n(sx(R * 0.9))} ${n(R * 0.56)}Q${n(sx(R * 1.0))} ${n(R * 0.5 + drop * 1.3)} ${n(sx(R * 1.24))} ${n(R * 0.56 + drop)}Z" fill="#7A1E16" ${ink(R * 0.07)}/>` + `<path d="M${n(sx(R * 1.0))} ${n(R * 0.64 + drop * 0.7)}q${n(R * 0.12)} ${n(-R * 0.1)} ${n(R * 0.22)} ${n(0)}" fill="none" stroke="#E8707A" stroke-width="${n(R * 0.1)}" stroke-linecap="round"/>` + `<path d="M${n(sx(R * 1.08))} ${n(R * 0.47)}l${n(R * 0.04)} ${n(R * 0.08)}l${n(R * 0.05)} ${n(-R * 0.09)}" fill="#FFFFFF"/>`;
     } else {
-      const curve = face === 'joy' || face === 'smile' ? -R * 0.12 : face === 'sad' || face === 'hurt' ? R * 0.1 : face === 'wonder' ? 0 : -R * 0.04;
+      const curve = face === 'joy' || face === 'smile' || puffed ? -R * 0.12 : face === 'sad' || face === 'hurt' ? R * 0.1 : face === 'wonder' ? 0 : -R * 0.04;
       h += `<path d="M${n(sx(R * 1.3))} ${n(R * 0.48)}Q${n(sx(R * 1.1))} ${n(R * 0.56)} ${n(sx(R * 0.88))} ${n(R * 0.54 + curve)}" fill="none" ${ink(R * 0.07)}/>`;
       if (face === 'joy') h += `<path d="M${n(sx(R * 1.24))} ${n(R * 0.52)}Q${n(sx(R * 1.06))} ${n(R * 0.72)} ${n(sx(R * 0.92))} ${n(R * 0.5)}Z" fill="#8A2A1E"/>`;
       if (face === 'wonder') h += `<ellipse cx="${n(sx(R * 1.14))}" cy="${n(R * 0.58)}" rx="${n(R * 0.09)}" ry="${n(R * 0.07)}" fill="#7A1E16"/>`;
@@ -609,7 +612,15 @@ const head = (d: Defs, st: Style, R: number, face: Face, jaw: Jaw, dull: boolean
   const ey = -R * 0.2;
   const ew = R * 0.3;
   if (burn) h += glow(d, ex + ew * 0.2, ey, R * 0.75, '#FFC23A', 0.9);
-  h += eye(R, face, ex, ey, ew, burn) + brow(R, face, ex, ey, ew, human ? C.ink : st.child ? '#3A2214' : C.ink);
+  const ef: Face = face === 'puff' ? 'joy' : face;
+  h += eye(R, ef, ex, ey, ew, burn);
+  if (face !== 'closed' && face !== 'hurt' && !burn) {
+    const eh = ew * 0.5;
+    const t = ey - eh * 1.5;
+    const b2 = ey + eh * 0.95;
+    h += `<path class="hl-blink" style="transform-origin:${n(ex)}px ${n(t)}px;animation-delay:-${n((R * 1.7) % 4.6)}s" d="M${n(ex - ew * 1.08)} ${n(ey)}C${n(ex - ew * 0.6)} ${n(t)} ${n(ex + ew * 0.5)} ${n(t)} ${n(ex + ew * 1.08)} ${n(ey)}C${n(ex + ew * 0.5)} ${n(b2)} ${n(ex - ew * 0.5)} ${n(b2)} ${n(ex - ew * 1.08)} ${n(ey)}Z" fill="${st.skin.base}" stroke="#1A0E08" stroke-width="${n(R * 0.05)}" opacity="0"/>`;
+  }
+  h += brow(R, ef, ex, ey, ew, human ? C.ink : st.child ? '#3A2214' : C.ink);
   // the war-frown: a knot of muscle between the brows
   if (face === 'snarl' || face === 'fierce') h += `<path d="M${n(ex + ew * 1.15)} ${n(ey - R * 0.5)}q${n(R * 0.12)} ${n(R * 0.1)} ${n(R * 0.06)} ${n(R * 0.26)}M${n(ex + ew * 0.7)} ${n(ey - R * 0.56)}q${n(R * 0.1)} ${n(R * 0.04)} ${n(R * 0.14)} ${n(R * 0.14)}" fill="none" stroke="${C.ink}" stroke-width="${n(R * 0.055)}" stroke-linecap="round" opacity="0.8"/>`;
   if (simian) h += `<path d="M${n(R * 0.1)} ${n(-R * 0.62)}q${n(R * 0.4)} ${n(-R * 0.2)} ${n(R * 0.8)} ${n(-R * 0.05)}" fill="none" stroke="${st.skin.shade}" stroke-width="${n(R * 0.06)}" opacity="0.7"/>`;
@@ -776,6 +787,26 @@ export type FigOpts = {
   maceBurst?: boolean;
   /** 0-1: the fiery aura of the Lanka battles, hotter each chapter */
   fury?: number;
+  /** one-shot actions on the whole figure (pivot defaults to its feet) */
+  acts?: readonly Act[];
+};
+
+/** where a vanara's mouth (or its head, or what its front hand holds) lands on the stage */
+export const mouthAt = (kind: VanaraKind, o: FigOpts, at: 'mouth' | 'head' | 'hand' = 'mouth'): Pt => {
+  const st = STYLES[kind];
+  const b = kind === 'hanuman' ? BONES[o.build ?? (o.dull ? 'lean' : 'hero')] : st.bones;
+  const pose: Pose = typeof o.pose === 'string' ? POSES[o.pose] : (o.pose ?? POSES.stand);
+  const j = solve(b, pose);
+  const R = b.headR;
+  const minY = pose.root === 'hip' ? 0 : Math.max(j.ff[1], j.bf[1]) + b.leg * 0.4;
+  const ha = rad(j.headDeg * 0.6);
+  const m: Pt = at === 'head' ? [0, 0] : [R * 1.12, R * 0.56];
+  const hand = add(j.fh, unit(sub(j.fh, j.fe)), R * 0.35);
+  const p: Pt = at === 'hand' ? [hand[0], hand[1] - minY] : [j.head[0] + m[0] * Math.cos(ha) - m[1] * Math.sin(ha), j.head[1] + m[0] * Math.sin(ha) + m[1] * Math.cos(ha) - minY];
+  const s = o.s ?? 1;
+  const q: Pt = [p[0] * s * (o.facing ?? 1), p[1] * s];
+  const r = rad(o.rot ?? 0);
+  return [o.x + q[0] * Math.cos(r) - q[1] * Math.sin(r), o.y + q[0] * Math.sin(r) + q[1] * Math.cos(r)];
 };
 
 /** Hanuman and the vanaras (and the bear-elder Jambavan) */
@@ -826,6 +857,8 @@ const paint = (d: Defs, base: Style, o: FigOpts, hn: boolean, x: Extras) => {
   // tail: long S-curve, tapering, with a darker tuft
   if (j.tail.length > 2 && st.tailC) {
     const tw0 = b.arm * 0.72;
+    const t0 = j.tail[0]!;
+    out += `<g class="hl-tail" style="transform-origin:${n(t0[0])}px ${n(t0[1])}px;animation-delay:-${n((R * 2.3) % 2.8)}s">`;
     out += `<path d="${tailShape(j.tail, tw0, tw0 * 0.45)}" fill="${st.tailC}" ${ink(ow)}/>`;
     out += `<path d="${smooth(j.tail.slice(1, -1), false, 1)}" fill="none" stroke="${o.dull ? '#C08060' : '#F09A50'}" stroke-width="${n(tw0 * 0.18)}" stroke-linecap="round" opacity="0.6" transform="translate(0 ${n(-tw0 * 0.18)})"/>`;
     const tip = j.tail[j.tail.length - 1]!;
@@ -843,14 +876,18 @@ const paint = (d: Defs, base: Style, o: FigOpts, hn: boolean, x: Extras) => {
       fire += fireTongue(tip[0], tip[1] + 3, 1.25, 9);
       out += fire;
     }
+    out += '</g>';
   }
 
-  // the shouldered gada lies behind the body, over the far shoulder
-  if (shoulderMace) {
-    const rest: Pt = [j.bs[0] - R * 1.0, j.bs[1] - R * 0.3];
-    const v = sub(rest, j.fh);
-    const ang = (Math.atan2(v[0], -v[1]) * 180) / Math.PI;
-    out += mace(j.fh, ang, R * 1.65);
+  // Veera Hanuman keeps the gada slung across his back until he fights:
+  // head up behind the far shoulder, handle toward the near hip
+  const slung = hero && !o.dull && !(o.mace && !shoulderMace);
+  if (slung) {
+    const grip: Pt = [j.fhip[0] - R * 0.5, j.fhip[1] + R * 0.2];
+    const top: Pt = [j.bs[0] - R * 0.8, j.bs[1] - R * 1.6];
+    const v = sub(top, grip);
+    const len = Math.hypot(v[0], v[1]);
+    out += mace(grip, (Math.atan2(v[0], -v[1]) * 180) / Math.PI, Math.max(R * 1.1, Math.min(R * 1.7, len / 2.75)));
   }
   // sash streaming from the back of the waist
   const sashAt = add(j.hip, unit(sub(j.neck, j.hip)), L * 0.12);
@@ -878,6 +915,14 @@ const paint = (d: Defs, base: Style, o: FigOpts, hn: boolean, x: Extras) => {
 
   // torso
   out += rotT(torso(d, st, L, tw, ow, rim, hero));
+  if (slung) {
+    // the sling: a plain leather strap from the near shoulder across the chest
+    const a = mix(j.neck, j.fs, 0.6);
+    const b2 = mix(j.bhip, j.hip, 0.3);
+    const c = add(mix(a, b2, 0.5), unit(sub(j.fs, j.bs)), R * 0.7);
+    const sp = `M${n(a[0])} ${n(a[1])}Q${n(c[0])} ${n(c[1])} ${n(b2[0])} ${n(b2[1])}`;
+    out += `<path d="${sp}" fill="none" stroke="#1E1008" stroke-width="${n(R * 0.36)}" stroke-linecap="round"/><path d="${sp}" fill="none" stroke="#5A3820" stroke-width="${n(R * 0.24)}" stroke-linecap="round"/><path d="${sp}" fill="none" stroke="#8A5E3A" stroke-width="${n(R * 0.05)}" opacity="0.7" transform="translate(${n(-R * 0.05)} ${n(-R * 0.07)})"/>`;
+  }
   if (child) out += rotT(`<ellipse cx="${n(tw * 0.1)}" cy="${n(-L * 0.42)}" rx="${n(tw * 0.5)}" ry="${n(L * 0.46)}" fill="${d.rgrad([[0, sk.rim, 0.5], [0.45, sk.base, 0], [1, sk.shade, 0.45]], 0.66, 0.32, 0.72)}"${soft(1.2)}/><path d="M${n(tw * 0.25)} ${n(-L * 0.2)}q${n(tw * 0.12)} ${n(L * 0.06)} ${n(tw * 0.2)} 0" fill="none" stroke="${sk.shade}" stroke-width="0.7" opacity="0.6"/>`);
   if (x.belly) out += rotT(`<ellipse cx="${n(tw * 0.18)}" cy="${n(-L * 0.36)}" rx="${n(tw * 0.55)}" ry="${n(L * 0.32)}" fill="${d.rgrad([[0, sk.rim], [0.45, sk.base], [1, sk.shade]], 0.62, 0.35, 0.7)}" stroke="${darker(sk.shade)}" stroke-width="1"/><circle cx="${n(tw * 0.3)}" cy="${n(-L * 0.3)}" r="0.9" fill="${sk.shade}"/>`);
   // front leg
@@ -944,8 +989,11 @@ const paint = (d: Defs, base: Style, o: FigOpts, hn: boolean, x: Extras) => {
   const f = o.facing ?? 1;
   const minY = air ? 0 : Math.max(j.ff[1], j.bf[1]) + b.leg * 0.4;
   const glowS = o.glow ? glow(d, o.x, o.y - (air ? 0 : b.torso * s), (b.torso + R * 3) * s * 1.6, o.glow, 0.55) : '';
-  const body = `<g transform="translate(${n(o.x)} ${n(o.y)}) rotate(${n(o.rot ?? 0)}) scale(${n(s * f)} ${n(s)}) translate(0 ${n(-minY)})">${out}${o.extra ?? ''}</g>`;
-  return glowS + (o.bob ? `<g ${anim('hl-bob', o.bob)}>${body}</g>` : body);
+  // breathing: a slow swell of the whole figure from the feet
+  const breath = `<g class="hl-breath" style="transform-origin:${n(j.hip[0])}px ${n(minY)}px;animation-delay:-${n((o.x * 0.37) % 3.4)}s">${out}</g>`;
+  const body = `<g transform="translate(${n(o.x)} ${n(o.y)}) rotate(${n(o.rot ?? 0)}) scale(${n(s * f)} ${n(s)}) translate(0 ${n(-minY)})">${breath}${o.extra ?? ''}</g>`;
+  const fig = glowS + (o.bob ? `<g ${anim('hl-bob', o.bob)}>${body}</g>` : body);
+  return o.acts ? acts(fig, o.acts.map((a) => ({ o: [o.x, o.y] as const, ...a }))) : fig;
 };
 
 /** long robe falling over the shin (sages, gods, kings) */

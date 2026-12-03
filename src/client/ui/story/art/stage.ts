@@ -3,11 +3,24 @@
 // so one composition serves the 400×240 chapter art and full-screen panels.
 import { C, Defs, n, rng, type RNG } from './core';
 import { frame, grain, vignette } from './frame';
+import { act } from './motion';
 import { cloud, stars } from './sky';
 
 /** `focus` = the subject's box [x0, y0, x1, y1] in stage units: portrait panels
  *  frame it closer, so the subject fills the upper-middle of the screen */
-export type Layers = { sky: string; far?: string; mid?: string; near?: string; fx?: string; focus?: readonly [number, number, number, number] };
+export type Layers = {
+  sky: string;
+  far?: string;
+  mid?: string;
+  near?: string;
+  fx?: string;
+  focus?: readonly [number, number, number, number];
+  /** an animated panel: how long (ms) the player holds it before moving on */
+  hold?: number;
+  /** times (s) of a camera shake and of a white screen flash */
+  shake?: readonly number[];
+  flash?: readonly number[];
+};
 export type Kit = { d: Defs; r: RNG; top: number; bot: number; v: number; seed: number };
 export type SceneFn = (k: Kit) => Layers;
 
@@ -75,6 +88,10 @@ export const renderScene = (fn: SceneFn, o: RenderOpts) => {
   const v = o.focusAnchor && L.focus ? reframe(o, L.focus, o.focusAnchor) : o;
   const wrap = (cls: string, s: string | undefined) => (s ? (o.layered ? `<g class="hl-L hl-L-${cls}">${s}</g>` : s) : '');
   let body = wrap('sky', L.sky) + wrap('far', L.far) + wrap('mid', L.mid) + wrap('near', L.near) + wrap('fx', L.fx);
+  // impacts shake the camera; the shake group is padded so no edge shows
+  for (const t of L.shake ?? []) body = act(body, { k: 'shake', t, d: 0.55, v: { dx: 4 } });
+  for (const t of L.flash ?? [])
+    body += act(`<rect x="${n(v.x - 10)}" y="${n(v.top - 10)}" width="${n(v.w + 20)}" height="${n(v.h + 20)}" fill="#FFF8E8"/>`, { k: 'fl', t, d: 0.7 });
   if (o.framed) {
     body += vignette(d, 0, 0, STAGE_W, STAGE_H, 0.35);
     if (o.grainOp !== 0) body += grain(d, 0, 0, STAGE_W, STAGE_H, o.grainOp ?? 0.5);
@@ -93,7 +110,8 @@ export const renderScene = (fn: SceneFn, o: RenderOpts) => {
     }
   }
   const vb = `${n(v.x)} ${n(v.top)} ${n(v.w)} ${n(v.h)}`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" preserveAspectRatio="xMidYMid slice" class="hl-art" role="img" aria-hidden="true">${d.render()}${body}</svg>`;
+  const hold = L.hold ? ` data-hold="${Math.round(L.hold)}"` : '';
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb}" preserveAspectRatio="xMidYMid slice" class="hl-art" role="img" aria-hidden="true"${hold}>${d.render()}${body}</svg>`;
 };
 
 /**

@@ -2,6 +2,7 @@
 // a chapter's pre/post lines over Pattachitra scenes, with Ken-Burns drift,
 // parallax, ink-wash transitions, optional narrator voice, tap / auto-advance
 // and an always-visible Skip.
+import { cineAllowed, cineFor, playCine } from './cine';
 import { voiceFile } from './voice';
 import '../tokens.css';
 import './story.css';
@@ -53,7 +54,17 @@ const inkBlot = (seed: number) => {
 };
 
 
-export function playStory(root: HTMLElement, opts: StoryOpts): Promise<void> {
+/** A beat with a motion video plays it; otherwise (or if it fails) the painted panels. */
+export async function playStory(root: HTMLElement, opts: StoryOpts): Promise<void> {
+  const film = cineFor(opts.day, opts.phase);
+  if (film && cineAllowed(opts.reducedMotion)) {
+    const how = await playCine(root, film, { day: opts.day, phase: opts.phase, lines: opts.lines, muted: opts.muted });
+    if (how === 'done') return;
+  }
+  return playPanels(root, opts);
+}
+
+function playPanels(root: HTMLElement, opts: StoryOpts): Promise<void> {
   const items: Item[] = [];
   if (opts.recap) items.push({ kind: 'recap', text: opts.recap });
   opts.lines.forEach((text, index) => {
@@ -129,16 +140,18 @@ export function playStory(root: HTMLElement, opts: StoryOpts): Promise<void> {
       );
     };
 
+    // an animated panel asks to be held until its action has played
+    let holdMs = AUTO_MS;
     const scheduleAuto = () => {
       clearTimers();
       timer = setTimeout(() => {
         if (voiceLive) {
           // let the narrator finish the line, but never hang
-          capTimer = setTimeout(next, Math.max(0, VOICE_CAP_MS - AUTO_MS));
+          capTimer = setTimeout(next, Math.max(0, VOICE_CAP_MS - holdMs));
           return;
         }
         next();
-      }, AUTO_MS);
+      }, holdMs);
     };
 
     const playVoice = (it: Item) => {
@@ -154,7 +167,7 @@ export function playStory(root: HTMLElement, opts: StoryOpts): Promise<void> {
         a.onended = () => {
           if (audio !== a) return;
           voiceLive = false;
-          if (Date.now() - shownAt >= AUTO_MS) {
+          if (Date.now() - shownAt >= holdMs) {
             clearTimers();
             timer = setTimeout(next, 600);
           }
@@ -188,6 +201,8 @@ export function playStory(root: HTMLElement, opts: StoryOpts): Promise<void> {
       shownAt = Date.now();
       const scene = el('div', `hs-scene kb${i % 3}${it.kind === 'recap' ? ' hs-sepia' : ''}`);
       scene.innerHTML = paint(it);
+      const want = Number(scene.querySelector('svg')?.getAttribute('data-hold'));
+      holdMs = !reduced && want > AUTO_MS ? Math.min(12000, want) : AUTO_MS;
       const prev = Array.from(stage.children);
       stage.appendChild(scene);
       // clean old scenes after the wash has covered them

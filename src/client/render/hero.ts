@@ -11,11 +11,15 @@ import {
   bodyKey,
   COMBAT_POSES,
   ensureBody,
+  ensureGada,
+  ensureMango,
+  ensureMountainProp,
   ensureHead,
   ensureHeroRays,
   headAnchor,
   headKey,
   headScale,
+  gadaKey,
   HERO_META,
   HERO_RES,
   heroColors,
@@ -23,13 +27,17 @@ import {
   lookFor,
   mountainAnchor,
   MOVE_POSES,
+  shoulderAnchor,
+  slingAnchor,
   type HeroExpr,
   type HeroForm,
   type HeroLook,
   type HeroPose,
 } from './heroArt';
 import type { Particles } from './fx';
+import { PHOTO_FRAMES, PHOTO_GADA, PHOTO_KEY, PHOTO_PPW, photoReady, type PhotoPose } from './heroPhoto';
 import { GOLD_N, hexNum } from './paint';
+import type { Stage } from './stage';
 
 export type HeroInput = {
   x: number;
@@ -47,7 +55,76 @@ export type HeroInput = {
   done?: boolean;
 };
 
+/** What the scene is doing with him; picks the photo puppet's base stance (no-op when painted). */
+export type HeroMode = 'run' | 'climb' | 'dive' | 'arena';
+
 type Action = { kind: 'smash' | 'hurt' | 'stagger'; t: number; dir: -1 | 1 | 0 };
+/** gada on the back (slung) → reaching over the shoulder (drawing) → in hand (armed) → back again */
+type ArmPhase = 'slung' | 'drawing' | 'armed' | 'sheathing';
+const DRAW_T = 0.17;
+const SHEATH_T = 0.25;
+/** seconds with no foe in range before he slings the gada back */
+const CALM_T = 1.5;
+/** gada swing: wind-up → impact → recoil */
+const WINDUP_T = 0.13;
+const SMASH_T = 0.46;
+/** pose cross-fade (s): the outgoing frame lingers ~4 frames, faint */
+const GHOST_T = 0.07;
+/** Day 1 finish beats (s after the finish): grow · jaws open · chomp · cheeks full, hold → hand-over */
+export const MANGO = { grow: 0.45, bite: 0.9, chomp: 1.05, end: 2.25 };
+
+type Key = [number, number, number];
+const LEAP_SQ: Key[] = [
+  [0, 1.16, 0.84],
+  [0.05, 0.87, 1.15],
+  [0.22, 1, 1],
+];
+const LAND_SQ: Key[] = [
+  [0, 1.2, 0.8],
+  [0.09, 0.95, 1.05],
+  [0.18, 1.02, 0.98],
+  [0.26, 1, 1],
+];
+const BIG_LAND_SQ: Key[] = [
+  [0, 1.28, 0.72],
+  [0.11, 0.93, 1.07],
+  [0.22, 1.03, 0.97],
+  [0.32, 1, 1],
+];
+const IMPACT: Key[] = [
+  [0, 1.1, 0.92],
+  [0.12, 1, 1],
+];
+const clamp01 = (v: number) => (v < 0 ? 0 : v > 1 ? 1 : v);
+/** ease out with a little overshoot */
+const backOut = (k: number) => {
+  const c = 1.9;
+  const x = k - 1;
+  return 1 + (c + 1) * x * x * x + c * x * x;
+};
+/** smooth (smoothstep) interpolation through [time, sx, sy] keys */
+const track = (keys: Key[], t: number): [number, number] => {
+  const first = keys[0];
+  if (!first || t <= first[0]) return first ? [first[1], first[2]] : [1, 1];
+  for (let i = 1; i < keys.length; i++) {
+    const b = keys[i];
+    const a = keys[i - 1];
+    if (!a || !b) continue;
+    if (t <= b[0]) {
+      const u = (t - a[0]) / Math.max(1e-4, b[0] - a[0]);
+      const e = u * u * (3 - 2 * u);
+      return [a[1] + (b[1] - a[1]) * e, a[2] + (b[2] - a[2]) * e];
+    }
+  }
+  const z = keys[keys.length - 1];
+  return z ? [z[1], z[2]] : [1, 1];
+};
+
+/** Visual size by chapter (hitbox unchanged): youth x1.1, Veera x1.3, battle form x1.45. */
+const sizeFor = (day: number, form: HeroForm) => {
+  if (!day) return form === 'mace' ? 1.3 : form === 'adult' ? 1.1 : 1;
+  return day >= 23 ? 1.45 : day >= 18 ? 1.3 : day >= 4 ? 1.1 : 1;
+};
 
 type XY = { x: number; y: number };
 /** Graphics point lists only read x/y; skip allocating Vector2s every frame. */
@@ -92,9 +169,29 @@ export class HeroView {
   private saffronExt = -1;
   private pts: Pt[] = [];
   private sash: Pt[][] = [[], []];
-  private squashT = 0;
-  private squashX = 1;
-  private squashY = 1;
+  private sq: { t: number; keys: Key[] } | null = null;
+  /** visual size multiplier for this chapter (feet-anchored; the hitbox never changes) */
+  readonly size: number;
+  private scaleV = 0;
+  private scaleVel = 0;
+  private scaleTo = 0;
+  private ringT = -1;
+  private ringCol = 0xffd070;
+  private ghosts: Phaser.GameObjects.Image[] = [];
+  private ghostT = [0, 0, 0];
+  private armRot = 0;
+  private grabT = 9;
+  private wasCling = false;
+  private bound = false;
+  private felledT = -1;
+  private gadaA = 1;
+  private hair: Phaser.GameObjects.Graphics | null = null;
+  private aura: Phaser.GameObjects.Graphics | null = null;
+  private steamT = 0;
+  /** world-px position of the mouth (Day 1's mango flies into it) */
+  mouth = { x: 0, y: 0 };
+  /** reduced motion: Day 1's finish becomes a short crossfade */
+  reducedMotion = false;
   private blinkT = 2;
   private t = 0;
   private alpha = 1;
@@ -114,6 +211,23 @@ export class HeroView {
   extraScale = 1;
   private parts: Particles | null;
   private last: HeroInput | null = null;
+  /** adult with the gada: it rides slung on his back out of combat */
+  private canSling: boolean;
+  private slung: HeroLook;
+  private gada: Phaser.GameObjects.Image | null = null;
+  private armPhase: ArmPhase = 'slung';
+  private armT = 0;
+  private foeNear = false;
+  private calm = 99;
+  private mode: HeroMode = 'climb';
+  /** adult days: the photo puppet replaces the painted layers once the atlas has loaded */
+  private canPhoto: boolean;
+  private photoOn = false;
+  private photo: Phaser.GameObjects.Image | null = null;
+  private pgada: Phaser.GameObjects.Image | null = null;
+  private pgadaBack = false;
+  private mount: Phaser.GameObjects.Image | null = null;
+  private swing: XY[] = [];
 
   constructor(scene: Phaser.Scene, layer: Phaser.GameObjects.Layer, U: number, form: HeroForm, goldenTail: boolean, parts: Particles | null, level?: Level) {
     this.scene = scene;
@@ -126,6 +240,10 @@ export class HeroView {
     this.hasGrow = !!level && (!!level.growPerLedge || level.tiles.some((t) => t.k === 'seal' && t.power === 'grow'));
     this.burning = !!level?.burnRoofs;
     this.col = heroColors(this.look);
+    this.size = sizeFor(this.day, form);
+    this.canSling = this.look.mace && this.look.form === 'adult';
+    this.slung = this.canSling ? { ...this.look, sling: true } : this.look;
+    this.canPhoto = this.look.form === 'adult';
     this.bakeAll();
     ensureHeroRays(scene);
     const add = (key: string, tint: number) => scene.add.image(0, 0, key).setBlendMode(Phaser.BlendModes.ADD).setTint(tint).setAlpha(0);
@@ -136,11 +254,32 @@ export class HeroView {
     this.fire = add('glow', 0xff4a18);
     this.rage = this.look.build === 'fierce' ? Math.min(1, Math.max(0.15, (this.day - 22) / 8)) : 0;
     this.tail = scene.add.graphics();
-    this.body = scene.add.image(0, 0, bodyKey(this.look, 'idle'));
+    this.body = scene.add.image(0, 0, bodyKey(this.slung, 'idle'));
     this.head = scene.add.image(0, 0, headKey(this.look, 'determined'));
-    this.arm = scene.add.image(0, 0, armKey(this.look, 'idle'));
+    this.arm = scene.add.image(0, 0, armKey(this.slung, 'idle'));
     this.eyeGlow = add('glow', 0xffe080);
-    this.rig = scene.add.container(0, 0, [this.body, this.head, this.arm, this.eyeGlow]);
+    // ghost frames for pose cross-fades sit just under their live layer
+    const gh = () => scene.add.image(0, 0, '__WHITE').setVisible(false);
+    this.ghosts = [gh(), gh(), gh()];
+    const [g0, g1, g2] = this.ghosts;
+    const kids: Phaser.GameObjects.GameObject[] = [g0 ?? this.body, this.body, g1 ?? this.head, this.head];
+    if (this.look.form === 'adult') {
+      // loose locks streaming in the wind, over the baked hair
+      this.hair = scene.add.graphics();
+      kids.push(this.hair);
+    }
+    kids.push(g2 ?? this.arm, this.arm, this.eyeGlow);
+    this.rig = scene.add.container(0, 0, kids);
+    if (this.look.build === 'fierce' || this.look.build === 'heroic') {
+      // readability against busy Lanka backdrops: a tight dark rim, then a warm halo
+      const f = this.rig.enableFilters().filters;
+      f?.external.addGlow(0x1a0804, 2.2, 0, 1, false, 6, 3);
+      f?.external.addGlow(0xff8a3a, this.look.build === 'fierce' ? 1.6 : 1.1, 0, 1, false, 6, 7);
+    }
+    if (this.canSling) {
+      this.gada = scene.add.image(0, 0, gadaKey(this.look));
+      this.rig.addAt(this.gada, 0);
+    }
     if (this.look.ring) {
       this.ringGlint = add('p_spark', 0xfff0a0);
       this.rig.add(this.ringGlint);
@@ -153,7 +292,13 @@ export class HeroView {
       this.herbGlow = add('glow', 0xb8ff70);
       this.rig.add(this.herbGlow);
     }
-    layer.add([this.fire, this.saffron, this.rays, this.auraGrow, this.auraShrink, this.tail]);
+    layer.add([this.fire, this.saffron, this.rays, this.auraGrow, this.auraShrink]);
+    if (this.rage > 0) {
+      // the battle aura licks upward like flame
+      this.aura = scene.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
+      layer.add(this.aura);
+    }
+    layer.add(this.tail);
     if (this.burning) {
       this.flames = scene.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
       layer.add(this.flames);
@@ -177,9 +322,15 @@ export class HeroView {
     const sc = this.scene;
     const l = this.look;
     const U = this.U;
-    ensureBody(sc, l, U, false, MOVE_POSES);
-    ensureHead(sc, l, U, 'determined');
     const q = this.queue;
+    if (this.canSling) {
+      // out of combat he starts with the gada slung; the in-hand set follows first in the queue
+      ensureBody(sc, this.slung, U, false, MOVE_POSES);
+      ensureGada(sc, l, U);
+      for (const p of [...MOVE_POSES, 'draw'] as HeroPose[]) q.push(() => ensureBody(sc, l, U, false, [p]));
+      if (this.hasGrow) for (const p of MOVE_POSES) q.push(() => ensureBody(sc, this.slung, U, true, [p]));
+    } else ensureBody(sc, l, U, false, MOVE_POSES);
+    ensureHead(sc, l, U, 'determined');
     q.push(() => ensureHead(sc, l, U, 'determined', true));
     const exprs: HeroExpr[] = ['eager', 'wince', 'joy'];
     if (l.form !== 'child') exprs.push('snarl');
@@ -208,22 +359,35 @@ export class HeroView {
     return this.rig.y;
   }
 
-  leap() {
-    this.squashT = 0.1;
-    this.squashX = 0.85;
-    this.squashY = 1.15;
+  private squash(keys: Key[]) {
+    this.sq = { t: 0, keys };
   }
 
+  /** take-off: a crouch squash, then extend and stretch */
+  leap() {
+    this.squash(LEAP_SQ);
+  }
+
+  /** touch-down: squash, rebound, settle (Climb adds the dust puff) */
   land(big: boolean) {
-    this.squashT = 0.1;
-    this.squashX = big ? 1.22 : 1.15;
-    this.squashY = big ? 0.78 : 0.85;
+    this.squash(big ? BIG_LAND_SQ : LAND_SQ);
     this.whip = big ? 1 : 0.6;
   }
 
   /** Gada swing: wind-up then impact (combat hook). dir overrides facing for the swing. */
   playSmash(dir: -1 | 1 | 0 = 0) {
     this.action = { kind: 'smash', t: 0, dir };
+    // the swing always has the gada in hand: drawn in this very frame
+    this.armPhase = 'armed';
+    this.calm = 0;
+  }
+
+  /**
+   * A foe or a live boss duel is in range (Climb.ts, every frame): draw the gada; once
+   * nothing has been near for CALM_T, sling it back.
+   */
+  setArmed(on: boolean) {
+    this.foeNear = on;
   }
 
   /** Took a hit: recoil and wince (combat hook). */
@@ -231,6 +395,35 @@ export class HeroView {
     this.action = { kind: 'hurt', t: 0, dir: 0 };
     this.hurtT = 0.45;
     if (this.day === 2) this.bruised = true;
+  }
+
+  /** Day 26: the Brahmastra's coils hold him (strain pose) or let go. */
+  setBound(on: boolean) {
+    this.bound = on;
+    if (!on) this.playStagger();
+  }
+
+  /** HP gone: collapse to the knees, then fall forward (cleared on respawn). */
+  playFelled() {
+    if (this.felledT >= 0) return;
+    this.felledT = 0;
+    this.action = null;
+    this.bound = false;
+  }
+
+  /** Day 1: mango juice bursting from the chomp. */
+  juice() {
+    if (!this.parts) return;
+    const U = this.U;
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * Math.PI * 2;
+      this.parts.emit({ key: 'p_dot', x: this.mouth.x, y: this.mouth.y, vx: Math.cos(a) * U * 2.2, vy: Math.sin(a) * U * 2.2 - U, drag: 2.5, life: 0.5, s0: U / 70, s1: 0, a0: 1, a1: 0, tint: i % 2 ? 0xffb020 : 0xffe060 });
+    }
+  }
+
+  /** Skip Day 1's mango beat (tap): jump to the hand-over. */
+  skipFinish(t: number) {
+    if (this.finishT >= 0 && this.finishT < t) this.finishT = t;
   }
 
   /** Knocked off balance. */
@@ -260,8 +453,13 @@ export class HeroView {
         case 'finish':
           this.finishT = 0;
           break;
+        case 'heroFelled':
+          this.playFelled();
+          break;
         case 'respawn':
           this.action = null;
+          this.felledT = -1;
+          this.bound = false;
           break;
       }
     }
@@ -339,35 +537,121 @@ export class HeroView {
     if (job) job();
     const U = this.U;
     const L = this.look;
+    const t = this.t;
     const humble = L.build === 'lean' ? 0.96 : 1;
-    const sc = h.scale * this.extraScale * humble;
+    // ---- grow / shrink: a sprung tween toward the sim's scale, with a burst ring
+    if (Math.abs(h.scale - this.scaleTo) > 0.05) {
+      if (this.scaleTo > 0) {
+        this.ringT = 0;
+        this.ringCol = h.scale > this.scaleTo ? 0xffd070 : 0x8ab8ff;
+      }
+      this.scaleTo = h.scale;
+    }
+    if (this.scaleV <= 0) this.scaleV = h.scale;
+    {
+      const k = Math.min(dt, 1 / 30);
+      this.scaleVel += ((h.scale - this.scaleV) * 260 - this.scaleVel * 22) * k;
+      this.scaleV += this.scaleVel * k;
+    }
     const divine = L.palette === 'divine';
     // ---- pose (combat actions override movement)
     let pose: HeroPose = 'idle';
     let facing = h.facing;
-    if (!h.grounded && h.wall !== 0) {
+    const cling = !h.grounded && h.wall !== 0;
+    if (cling) {
       pose = 'cling';
       facing = h.wall > 0 ? 1 : -1;
     } else if (!h.grounded) pose = h.vy > 1 ? 'leap' : 'fall';
+    if (cling && !this.wasCling) this.grabT = 0;
+    this.wasCling = cling;
+    this.grabT += dt;
+    if (this.bound) pose = 'stagger';
     const act = this.action;
+    let actK = 0;
     if (act) {
       act.t += dt;
-      const dur = act.kind === 'smash' ? 0.36 : act.kind === 'hurt' ? 0.4 : 0.5;
+      const dur = act.kind === 'smash' ? SMASH_T : act.kind === 'hurt' ? 0.4 : 0.5;
+      actK = Math.min(1, act.t / dur);
       if (act.t >= dur) this.action = null;
       else {
-        pose = act.kind === 'smash' ? (act.t < 0.13 ? 'windup' : 'smash') : act.kind;
+        pose = act.kind === 'smash' ? (act.t < WINDUP_T ? 'windup' : 'smash') : act.kind;
         if (act.dir) facing = act.dir;
+        if (act.kind === 'smash' && act.t >= WINDUP_T && act.t - dt < WINDUP_T) this.squash(IMPACT);
       }
     }
     if (this.hurtT > 0) this.hurtT -= dt;
     if (this.finishT >= 0) this.finishT += dt;
+    const ft = this.finishT;
+    const fin = h.done || ft >= 0;
+    const mango = this.day === 1 && fin && !this.reducedMotion;
+    // ---- gada: slung ↔ in hand (the battle-day finish raises it in a roar)
+    let armed = !this.canSling;
+    const roar = fin && this.canSling && !L.mountain;
+    if (this.canSling) {
+      this.calm = this.foeNear || roar ? 0 : this.calm + dt;
+      const want = this.calm < CALM_T || act?.kind === 'smash';
+      this.armT += dt;
+      const ph = this.armPhase;
+      if (ph === 'slung' && want) this.setPhase('drawing');
+      else if (ph === 'drawing' && this.armT >= DRAW_T) this.setPhase('armed');
+      else if (ph === 'armed' && !want) this.setPhase('sheathing');
+      else if (ph === 'sheathing' && want) this.setPhase('drawing', DRAW_T * Math.max(0, 1 - this.armT / SHEATH_T));
+      else if (ph === 'sheathing' && this.armT >= SHEATH_T) this.setPhase('slung');
+      armed = this.armPhase !== 'slung';
+      // the reach over the shoulder (an action — smash, hurt — takes precedence)
+      if ((this.armPhase === 'drawing' || this.armPhase === 'sheathing') && !this.action) pose = 'draw';
+    }
+    // ---- felled (HP gone): sink to the knees, then topple forward and stay down
+    const felled = this.felledT >= 0;
+    if (felled) {
+      this.felledT += dt;
+      pose = 'hurt';
+    }
+    // ---- finish celebrations by act
+    let hop = 0;
+    let finScale = 1;
+    let armTarget = 0;
+    if (fin && !felled) {
+      const f = Math.max(0, ft);
+      if (mango) {
+        // Day 1: grow in a burst, open wide, chomp the mango-sun, cheeks balloon
+        if (f >= MANGO.grow && f - dt < MANGO.grow) {
+          this.ringT = 0;
+          this.ringCol = 0xffd070;
+        }
+        finScale = 1 + 0.6 * backOut(clamp01((f - MANGO.grow) / 0.3));
+        if (f < MANGO.grow) pose = 'idle';
+        else if (f < MANGO.chomp) pose = 'leap';
+      } else if (L.form === 'child') {
+        // a child's joy: two happy hops
+        const k = f % 0.55;
+        if (f < 1.1 && k < 0.45) {
+          hop = Math.sin((k / 0.45) * Math.PI) * 0.45;
+          pose = 'leap';
+        }
+      } else if (L.mountain) {
+        // Day 29–30: heave the mountain overhead
+        hop = Math.max(0, Math.sin(Math.min(1, f / 0.6) * Math.PI)) * 0.12;
+        armTarget = -0.3 * (1 - backOut(clamp01(f / 0.6)));
+      } else if (roar) {
+        // battle days: the gada raised high, a roar
+        if (f > 0.18 && f < 2.4) pose = 'windup';
+      } else {
+        // the humbled youth: one hop, a fist to the sky
+        if (f < 0.45) hop = Math.sin((f / 0.45) * Math.PI) * 0.3;
+        if (f < 1.2) pose = 'leap';
+      }
+    }
     // ---- expression
     const day1 = this.day === 1;
     const prog = h.prog ?? 0;
     let expr: HeroExpr = 'determined';
-    if (h.done || this.finishT >= 0) {
-      const ft = Math.max(0, this.finishT);
-      expr = day1 ? (ft < 0.3 ? 'bite' : ft < 1.1 ? 'puff' : 'joy') : 'joy';
+    if (felled) expr = 'wince';
+    else if (fin) {
+      const f = Math.max(0, ft);
+      if (mango) expr = f < MANGO.grow ? 'awe' : f < MANGO.bite ? 'eager' : f < MANGO.chomp ? 'bite' : f < MANGO.end ? 'puff' : 'joy';
+      else if (day1) expr = f < 0.3 ? 'bite' : f < 1.1 ? 'puff' : 'joy';
+      else expr = roar && f > 0.18 && f < 2.4 ? 'snarl' : 'joy';
     } else if (this.hurtT > 0 || pose === 'hurt' || pose === 'stagger') expr = 'wince';
     else if (pose === 'windup' || pose === 'smash') expr = L.form === 'child' ? 'eager' : 'snarl';
     else if (pose === 'fall' && h.vy < -17) expr = 'wince';
@@ -379,61 +663,191 @@ export class HeroView {
     this.blinkT -= dt;
     if (this.blinkT < -0.12) this.blinkT = 2 + Math.random() * 2.5;
     const blink = this.blinkT < 0 && (expr === 'determined' || expr === 'awe');
-    const glow = divine && (h.power === 'grow' || this.finishT >= 0 || pose === 'smash' || pose === 'windup' || this.extraScale > 1.3);
+    const sc = this.scaleV * this.extraScale * humble * this.size * finScale;
+    const glow = divine && (h.power === 'grow' || ft >= 0 || pose === 'smash' || pose === 'windup' || this.extraScale > 1.3);
     const glowExpr = glow && (expr === 'determined' || expr === 'snarl' || expr === 'joy' || expr === 'eager');
     const bruise = this.day === 2 && this.bruised;
-    const grown = this.hasGrow && MOVE_POSES.includes(pose) && (sc / humble > 1.4);
-    // ---- squash & stretch
+    const grown = this.hasGrow && MOVE_POSES.includes(pose) && this.scaleV * this.extraScale > 1.4;
+    // ---- squash & stretch: keyed tracks (anticipation → stretch → settle), idle breath
     let sx = 1;
     let sy = 1;
-    if (this.squashT > 0) {
-      this.squashT -= dt;
-      const k = Math.max(0, this.squashT / 0.1);
-      sx = 1 + (this.squashX - 1) * k;
-      sy = 1 + (this.squashY - 1) * k;
-    } else if (h.grounded && !act) {
-      const b = Math.sin(this.t * 3.2) * 0.018;
+    let rot = 0;
+    let offX = 0;
+    let offY = 0;
+    if (this.sq) {
+      this.sq.t += dt;
+      const v = track(this.sq.keys, this.sq.t);
+      sx = v[0];
+      sy = v[1];
+      if (this.sq.t >= (this.sq.keys[this.sq.keys.length - 1]?.[0] ?? 0)) this.sq = null;
+    } else if (h.grounded && !act && !felled) {
+      // breathing: the chest rises, the shoulders lift a touch
+      const b = Math.sin(t * 2.6) * 0.016;
       sy = 1 + b;
       sx = 1 - b * 0.5;
     }
-    const X = h.x * U;
-    const Y = -h.y * U;
-    const tilt = !h.grounded && pose !== 'cling' && !act ? Math.max(-0.25, Math.min(0.25, -h.vy * 0.012)) * facing : 0;
-    this.rig.setPosition(X, Y).setScale(sx * sc * facing, sy * sc).setRotation(tilt);
-    // ---- layers
-    const movePose: HeroPose = !h.grounded ? (h.vy > 1 ? 'leap' : 'fall') : 'idle';
-    const bk = this.pick(bodyKey(L, pose, grown), bodyKey(L, MOVE_POSES.includes(pose) ? pose : movePose));
-    const ak = this.pick(armKey(L, pose, grown), armKey(L, MOVE_POSES.includes(pose) ? pose : movePose));
-    this.place(this.body, bk, 0, 0);
-    this.place(this.arm, ak, 0, 0);
-    const ha = headAnchor(L, bk === bodyKey(L, pose, grown) ? pose : MOVE_POSES.includes(pose) ? pose : movePose);
-    // shrunk: keep the face readable (head scales up relative to the body)
-    let hs = 1 + Math.max(0, 1 - h.scale) * 0.7;
-    if (expr === 'puff') hs *= 1 + Math.sin(this.t * 16) * 0.025;
-    if (expr === 'bite') hs *= 1.06;
-    const nod = h.grounded && !act ? Math.sin(this.t * 3.2 + 0.6) * 0.004 * U : 0;
-    const hk = headKey(L, expr, blink, bruise, glowExpr);
-    this.place(this.head, this.pick(hk, headKey(L, 'determined')), ha.x * U, ha.y * U + nod, ha.rot, hs);
-    // eye glow (divine): a warm bloom over the eyes
-    const rc = Math.cos(ha.rot);
-    const rs = Math.sin(ha.rot);
-    const hk0 = hs * headScale(L);
-    const ex = (ha.x + (0.09 * rc + 0.17 * rs) * hk0) * U;
-    const ey = (ha.y + (0.09 * rs - 0.17 * rc) * hk0) * U;
-    // battle form: the eyes burn red
-    const rageEye = this.rage > 0 && !glowExpr && expr !== 'wince' ? 0.25 + 0.3 * this.rage + Math.sin(this.t * 7) * 0.08 : 0;
-    this.eyeGlow.setTint(glowExpr ? 0xffe080 : 0xff3818);
-    this.eyeGlow.setPosition(ex, ey + nod).setScale((U * 0.32) / 128).setAlpha(glowExpr ? 0.55 + Math.sin(this.t * 9) * 0.15 : rageEye);
-    // ---- story items
-    if (this.ringGlint || this.jewelGlow) {
-      const ia = itemAnchors(L, pose);
-      const tw = 0.5 + 0.5 * Math.sin(this.t * 3.1);
-      this.ringGlint?.setPosition(ia.hand.x * U, ia.hand.y * U).setRotation(this.t * 1.5).setScale((U / 40) * (0.18 + tw * 0.25)).setAlpha(0.3 + tw * 0.6);
-      this.jewelGlow?.setPosition(ia.waist.x * U, ia.waist.y * U).setScale((U * (0.26 + tw * 0.06)) / 128).setAlpha(0.3 + tw * 0.25);
+    // mid-air: tuck at the apex, then open out and reach for the landing
+    if (!h.grounded && !cling && !act && !felled) {
+      const apex = 1 - clamp01(Math.abs(h.vy) / 5);
+      const tuck = apex * apex * (3 - 2 * apex);
+      sx *= 1 - 0.05 * tuck;
+      sy *= 1 - 0.09 * tuck;
+      rot += 0.14 * tuck * facing;
+      rot += Math.max(-0.25, Math.min(0.25, -h.vy * 0.012)) * facing;
+      if (h.vy < -14) armTarget = Math.sin(t * 17) * 0.38; // long drop: flailing
+      else if (h.vy < -4) armTarget = -0.12 * clamp01((-h.vy - 4) / 6); // reaching down for the ground
     }
-    if (this.herbGlow) {
-      const m = mountainAnchor(L, pose);
-      this.herbGlow.setPosition(m.x * U, m.y * U).setScale((U * 1.4) / 128).setAlpha(0.45 + Math.sin(this.t * 2.3) * 0.2);
+    if (cling && !act) {
+      // the hand slaps onto the wall, then the feet scrabble for purchase
+      const g = clamp01(this.grabT / 0.14);
+      armTarget = -0.45 * (1 - g * g * (3 - 2 * g));
+      const sc0 = clamp01(this.grabT / 0.6);
+      offY = Math.abs(Math.sin(t * 26)) * -0.025 * (1 - sc0);
+      sy *= 1 - 0.04 * (1 - sc0) * Math.abs(Math.sin(t * 26));
+    }
+    if (act) {
+      const k = actK;
+      if (act.kind === 'smash') {
+        if (act.t < WINDUP_T) {
+          // wind-up: coil back, the gada drawn further behind
+          const w = act.t / WINDUP_T;
+          rot -= 0.1 * w * facing;
+          armTarget = -0.28 * w;
+          sx *= 1 + 0.04 * w;
+          sy *= 1 - 0.05 * w;
+        } else {
+          // impact, then recoil: lunge forward and ease back
+          const r = clamp01((act.t - WINDUP_T) / (SMASH_T - WINDUP_T));
+          const lunge = Math.sin(Math.min(1, r * 2.2) * Math.PI * 0.5) * (1 - r);
+          rot += 0.12 * lunge * facing;
+          offX += 0.12 * lunge * facing;
+          armTarget = 0.3 * (1 - r) * (1 - r);
+        }
+      } else if (act.kind === 'hurt') {
+        const d = (1 - k) * (1 - k);
+        rot -= 0.22 * d * facing;
+        offX -= 0.18 * d * facing;
+        armTarget = -0.35 * d;
+      } else {
+        rot += Math.sin(act.t * 22) * 0.09 * (1 - k);
+        offX -= 0.08 * (1 - k) * facing;
+      }
+    }
+    if (this.bound && !felled) {
+      // straining against the coils: a tremble, chest heaving, arms pinned
+      offX += Math.sin(t * 47) * 0.012;
+      sy *= 0.96 + Math.sin(t * 7) * 0.015;
+      sx *= 1.02;
+      armTarget = -0.15 + Math.sin(t * 31) * 0.04;
+    }
+    if (felled) {
+      const f = this.felledT;
+      // 0–0.35 s: buckle to the knees · 0.35–0.85 s: topple forward · then a small bounce, still
+      const knees = clamp01(f / 0.35);
+      const kn = knees * knees * (3 - 2 * knees);
+      sy *= 1 - 0.2 * kn;
+      sx *= 1 + 0.06 * kn;
+      const fall = clamp01((f - 0.35) / 0.5);
+      const fe = fall * fall;
+      const settle = f > 0.85 ? Math.sin(Math.min(1, (f - 0.85) / 0.25) * Math.PI) * 0.06 * (1 - clamp01((f - 0.85) / 0.25)) : 0;
+      rot += (1.4 * fe - settle) * facing;
+      armTarget = 0.5 * fe;
+    }
+    if (hop > 0) offY -= hop;
+    // the bigger battle-form hero stands off a wall he clings to (so he never sinks into it)
+    if (cling) offX -= h.wall * (this.size - 1) * 0.32 * this.scaleV;
+    const X = (h.x + offX) * U;
+    const Y = -(h.y - offY) * U;
+    this.rig.setPosition(X, Y).setScale(sx * sc * facing, sy * sc).setRotation(rot);
+    // ---- layers: the photo puppet (the cinematic's Hanuman) once its atlas is in, else painted
+    if (!this.photoOn && this.canPhoto && photoReady(this.scene)) this.enablePhoto();
+    let tailAt: XY | null;
+    let sashAt: XY | null = null;
+    if (this.photoOn) tailAt = this.layPhoto(dt, h, pose, { fin, roar, felled, cling, ft, mango });
+    else {
+      const movePose: HeroPose = !h.grounded ? (h.vy > 1 ? 'leap' : 'fall') : 'idle';
+      const Lb = armed ? L : this.slung;
+      const fbPose = MOVE_POSES.includes(pose) ? pose : movePose;
+      // until the in-hand set is baked, fall back to the slung look (the gada stays on his back)
+      const fb = this.canSling ? this.slung : L;
+      const want = bodyKey(Lb, pose, grown);
+      const bk = this.pick(want, bodyKey(fb, fbPose));
+      const ak = bk === want ? this.pick(armKey(Lb, pose, grown), armKey(fb, fbPose)) : armKey(fb, fbPose);
+      const shown: HeroPose = bk === want ? pose : fbPose;
+      // pose changes cross-fade: the outgoing frame lingers a few frames under the new one
+      if (this.body.texture.key !== bk) this.ghost(0, this.body);
+      this.place(this.body, bk, 0, 0);
+      // the near arm swings about the shoulder (anticipation, flail, grab, follow-through)
+      this.armRot += (armTarget - this.armRot) * Math.min(1, dt * 22);
+      const sp = shoulderAnchor(L, shown);
+      const ar = this.armRot;
+      const ca = Math.cos(ar);
+      const sa0 = Math.sin(ar);
+      if (this.arm.texture.key !== ak) this.ghost(2, this.arm);
+      this.place(this.arm, ak, (sp.x - (ca * sp.x - sa0 * sp.y)) * U, (sp.y - (sa0 * sp.x + ca * sp.y)) * U, ar);
+      const ha = headAnchor(L, shown);
+      // the slung gada: its own image behind the body, swaying with his movement
+      if (this.gada) {
+        const onBack = !armed || bk !== want;
+        this.gadaA += ((onBack ? 1 : 0) - this.gadaA) * Math.min(1, dt * 30);
+        this.gada.setVisible(this.gadaA > 0.02).setAlpha(this.gadaA);
+        const sa = slingAnchor(this.slung, shown);
+        const sway = Math.sin(t * 2.3) * 0.03 + Math.max(-0.18, Math.min(0.18, h.vy * 0.012)) + this.whip * 0.12 * Math.sin(t * 14) - this.armRot * 0.15;
+        this.place(this.gada, gadaKey(L), sa.x * U, sa.y * U, sa.rot + sway);
+      }
+      // shrunk: keep the face readable (head scales up relative to the body)
+      let hs = 1 + Math.max(0, 1 - this.scaleV) * 0.7;
+      if (expr === 'puff') {
+        // cheeks balloon out (Day 1's mango: bigger, wobbling)
+        const pf = mango ? 0.1 * backOut(clamp01((Math.max(0, ft) - MANGO.chomp) / 0.25)) : 0;
+        hs *= 1 + pf + Math.sin(t * 16) * 0.025;
+      }
+      if (expr === 'bite') hs *= 1.06;
+      const nod = h.grounded && !act ? Math.sin(t * 2.6 + 0.6) * 0.004 * U : 0;
+      // hair and head ride a slow wind sway
+      const hsway = Math.sin(t * 1.7) * 0.02 + (h.grounded ? 0 : -h.vy * 0.004);
+      const hk = headKey(L, expr, blink, bruise, glowExpr);
+      const hkey = this.pick(hk, headKey(L, 'determined'));
+      if (this.head.texture.key !== hkey) this.ghost(1, this.head);
+      this.place(this.head, hkey, ha.x * U, ha.y * U + nod, ha.rot + hsway * 0.3, hs);
+      this.fadeGhosts(dt);
+      // eye glow (divine): a warm bloom over the eyes
+      const hr = ha.rot + hsway * 0.3;
+      const rc = Math.cos(hr);
+      const rs = Math.sin(hr);
+      const hk0 = hs * headScale(L);
+      const hp = (qx: number, qy: number) => ({ x: (ha.x + (qx * rc - qy * rs) * hk0) * U, y: (ha.y + (qx * rs + qy * rc) * hk0) * U + nod });
+      const eye = hp(0.09, -0.17);
+      // battle form: the eyes burn red, hotter each day
+      const rageEye = this.rage > 0 && !glowExpr && expr !== 'wince' ? 0.5 + 0.4 * this.rage + Math.sin(t * 7) * 0.1 : 0;
+      this.eyeGlow.setTint(glowExpr ? 0xffe080 : 0xff3818);
+      this.eyeGlow.setPosition(eye.x, eye.y).setScale((U * (this.rage > 0 ? 0.4 : 0.32)) / 128).setAlpha(glowExpr ? 0.55 + Math.sin(t * 9) * 0.15 : rageEye);
+      this.drawHair(hp, hsway, h, hs);
+      const mouth = hp(0.16, -0.06);
+      this.mouth = this.rigToWorld(mouth.x, mouth.y);
+      // breath steam (battle form): a hot exhale every second or so
+      if (this.rage > 0 && this.parts && !h.hidden && this.alpha > 0.5) {
+        this.steamT -= dt;
+        if (this.steamT < 0) {
+          this.steamT = 1.1 - this.rage * 0.4;
+          for (let i = 0; i < 2; i++)
+            this.parts.emit({ key: 'p_puff', x: this.mouth.x, y: this.mouth.y, vx: facing * U * (0.5 + Math.random() * 0.4), vy: -U * (0.3 + Math.random() * 0.3), drag: 2.5, life: 0.6, s0: U / 160, s1: U / 70, a0: 0.3, a1: 0, tint: 0xf4e8dc });
+        }
+      }
+      // ---- story items
+      if (this.ringGlint || this.jewelGlow) {
+        const ia = itemAnchors(armed ? L : this.slung, shown);
+        const tw = 0.5 + 0.5 * Math.sin(this.t * 3.1);
+        this.ringGlint?.setPosition(ia.hand.x * U, ia.hand.y * U).setRotation(this.t * 1.5).setScale((U / 40) * (0.18 + tw * 0.25)).setAlpha(0.3 + tw * 0.6);
+        this.jewelGlow?.setPosition(ia.waist.x * U, ia.waist.y * U).setScale((U * (0.26 + tw * 0.06)) / 128).setAlpha(0.3 + tw * 0.25);
+      }
+      if (this.herbGlow) {
+        const m = mountainAnchor(L, shown);
+        this.herbGlow.setPosition(m.x * U, m.y * U).setScale((U * 1.4) / 128).setAlpha(0.45 + Math.sin(this.t * 2.3) * 0.2);
+      }
+      const back = backAnchors(L, shown);
+      tailAt = back.tail;
+      sashAt = back.sash;
     }
     // ---- fade (dissolve / reform)
     if (this.fade < 0) this.alpha = Math.max(0, this.alpha - dt * 5);
@@ -488,22 +902,133 @@ export class HeroView {
     if (this.saffronExt < 0) this.saffron.setAlpha(divine ? (0.3 + 0.08 * Math.sin(this.t * 2.2)) * vis : 0);
     else this.saffron.setAlpha(this.saffronExt);
     // ---- tail + sash
-    const back = backAnchors(L, pose);
-    const toWorld = (bx: number, by: number) => {
-      const lx = bx * U * sx * sc * facing;
-      const ly = by * U * sy * sc;
-      const c = Math.cos(tilt);
-      const s = Math.sin(tilt);
-      return { x: X + lx * c - ly * s, y: Y + lx * s + ly * c };
-    };
+    const toWorld = (bx: number, by: number) => this.rigToWorld(bx * U, by * U);
     const g = this.tail;
     g.clear();
     this.flames?.clear();
     if (this.whip > 0) this.whip = Math.max(0, this.whip - dt * 1.6);
-    const sa = toWorld(back.sash.x, back.sash.y);
-    this.drawSash(dt, sa.x, sa.y, sc, facing, vis);
-    const ta = toWorld(back.tail.x, back.tail.y);
-    this.drawTail(dt, ta.x, ta.y, sc, facing, h, vis);
+    if (sashAt) {
+      const sa = toWorld(sashAt.x, sashAt.y);
+      this.drawSash(dt, sa.x, sa.y, sc, facing, vis);
+    }
+    // (the photo's camera-facing frame carries its own tail)
+    const ta = tailAt ? toWorld(tailAt.x, tailAt.y) : { x: X, y: Y - U * 0.9 * sc };
+    this.drawTail(dt, ta.x, ta.y, sc, facing, h, tailAt ? vis : 0);
+    if (this.photoOn) this.drawSwing(vis);
+    this.drawAura(X, Y, sc, vis);
+    this.drawRing(dt, X, midY, sc, vis);
+  }
+
+  /** rig-local px → world px (follows the rig's scale, flip and rotation) */
+  private rigToWorld(lx: number, ly: number) {
+    const r = this.rig;
+    const x = lx * r.scaleX;
+    const y = ly * r.scaleY;
+    const c = Math.cos(r.rotation);
+    const s = Math.sin(r.rotation);
+    return { x: r.x + x * c - y * s, y: r.y + x * s + y * c };
+  }
+
+  /** Keep the outgoing frame of layer i (0 body, 1 head, 2 arm) and fade it out under the new one. */
+  private ghost(i: number, src: Phaser.GameObjects.Image) {
+    const g = this.ghosts[i];
+    if (!g || !this.scene.textures.exists(src.texture.key) || src.texture.key === '__WHITE') return;
+    g.setTexture(src.texture.key, src.frame.name).setOrigin(src.originX, src.originY).setPosition(src.x, src.y).setRotation(src.rotation).setScale(src.scaleX, src.scaleY).setVisible(true);
+    this.ghostT[i] = GHOST_T;
+  }
+
+  private fadeGhosts(dt: number) {
+    this.ghosts.forEach((g, i) => {
+      const t = (this.ghostT[i] ?? 0) - dt;
+      this.ghostT[i] = t;
+      if (t <= 0) g.setVisible(false);
+      else g.setAlpha((t / GHOST_T) * (t / GHOST_T) * 0.5);
+    });
+  }
+
+  /** Loose locks blowing back from the head (adults): hair in the wind. */
+  private drawHair(hp: (x: number, y: number) => { x: number; y: number }, sway: number, h: HeroInput, hs: number) {
+    const g = this.hair;
+    if (!g) return;
+    g.clear();
+    const U = this.U;
+    const wind = 1 + (h.grounded ? 0 : Math.min(1.5, Math.abs(h.vy) * 0.06));
+    const wild = this.look.build === 'fierce' ? 1.35 : this.look.build === 'heroic' ? 1.1 : 0.8;
+    const roots: [number, number, number][] = [
+      [-0.12, -0.3, 0.0],
+      [-0.2, -0.25, 1.3],
+      [-0.25, -0.16, 2.1],
+      [-0.27, -0.06, 2.9],
+      [-0.25, 0.04, 3.7],
+    ];
+    const w = Math.max(1, U * 0.012 * hs);
+    for (const [rx, ry, ph] of roots) {
+      const pts: XY[] = [];
+      for (let i = 0; i <= 5; i++) {
+        const v = i / 5;
+        const wave = Math.sin(this.t * 4.2 * wind + ph - v * 2.4) * 0.03 * v * wind;
+        pts.push(hp(rx - v * 0.17 * wild, ry + v * (0.04 + ph * 0.012) + wave + sway * v * 0.5));
+      }
+      g.lineStyle(w * 1.6, 0x0e0805, 0.55);
+      g.strokePoints(V(pts), false);
+      g.lineStyle(w * 0.8, 0x2a1a10, 0.9);
+      g.strokePoints(V(pts), false);
+    }
+  }
+
+  /** Battle form: tongues of fire licking up around him (behind the body). */
+  private drawAura(X: number, Y: number, sc: number, vis: number) {
+    const g = this.aura;
+    if (!g) return;
+    g.clear();
+    if (vis <= 0) return;
+    const U = this.U;
+    const t = this.t;
+    const R = this.rage;
+    const n = 7;
+    for (let i = 0; i < n; i++) {
+      const u = (i / (n - 1)) * 2 - 1;
+      const bx = X + u * U * 0.42 * sc;
+      const by = Y - U * (0.25 + (1 - u * u) * 0.75) * sc;
+      const fl = 0.7 + 0.3 * Math.sin(t * 9 + i * 2.1) * Math.sin(t * 5.3 + i);
+      const len = U * sc * (0.45 + 0.35 * (1 - Math.abs(u))) * (0.6 + R * 0.5) * fl;
+      const w = U * sc * 0.1;
+      const sw = t * 7 + i * 1.7;
+      const q: XY[] = [];
+      for (let j = 0; j <= 6; j++) {
+        const v = j / 6;
+        q.push({ x: bx - w * (1 - v) + Math.sin(v * 3 + sw) * w * 0.7 * v + u * len * 0.25 * v, y: by - len * v });
+      }
+      for (let j = 6; j >= 0; j--) {
+        const v = j / 6;
+        q.push({ x: bx + w * (1 - v) + Math.sin(v * 3 + sw) * w * 0.7 * v + u * len * 0.25 * v, y: by - len * v });
+      }
+      g.fillStyle(0xff3a10, (0.1 + 0.12 * R) * vis);
+      g.fillPoints(V(q), true);
+    }
+  }
+
+  /** Grow / shrink / Day 1 burst: an expanding ring. */
+  private drawRing(dt: number, X: number, Y: number, sc: number, vis: number) {
+    if (this.ringT < 0) return;
+    this.ringT += dt;
+    const k = this.ringT / 0.45;
+    if (k >= 1) {
+      this.ringT = -1;
+      return;
+    }
+    const g = this.tail;
+    const U = this.U;
+    const r = U * (0.4 + k * 1.6) * Math.max(0.6, sc);
+    g.lineStyle(U * 0.08 * (1 - k), this.ringCol, 0.8 * (1 - k) * vis);
+    g.strokeCircle(X, Y, r);
+    g.lineStyle(U * 0.025 * (1 - k), 0xffffff, 0.7 * (1 - k) * vis);
+    g.strokeCircle(X, Y, r * 0.96);
+  }
+
+  private setPhase(p: ArmPhase, t = 0) {
+    this.armPhase = p;
+    this.armT = t;
   }
 
   private chain(P: Pt[], ax: number, ay: number, seg: number, dt: number, gx: number, gy: number, damp: number) {
@@ -637,8 +1162,9 @@ export class HeroView {
     if (vis <= 0 || S.length < 2) return;
     const g = this.tail;
     const pts = S.map(([x, y]) => ({ x, y }));
-    const r0 = U * (child ? 0.046 : 0.054) * sc;
-    const r1 = r0 * 0.62;
+    const r0 = U * (child ? 0.046 : this.photoOn ? 0.066 : 0.054) * sc;
+    // the video's tail tapers to a curled point (no tuft)
+    const r1 = r0 * (this.photoOn ? 0.38 : 0.62);
     const ol = U * 0.016 * sc;
     const gold = this.goldenTail;
     const base = gold ? 0xffc93a : hexNum(this.col.tail);
@@ -659,7 +1185,7 @@ export class HeroView {
     // tuft: a darker teardrop at the tip
     const tip = pts[pts.length - 1];
     const pre = pts[pts.length - 3] ?? pts[0];
-    if (tip && pre) {
+    if (tip && pre && !this.photoOn) {
       const a = Math.atan2(tip.y - pre.y, tip.x - pre.x);
       const L = r0 * 3.6;
       const W = r0 * 1.7;
@@ -761,6 +1287,204 @@ export class HeroView {
     }
   }
 
+  /** The scene's stance for him: run (sprint), climb (default), dive (head-first fall), arena (fighting stance). */
+  setMode(mode: HeroMode) {
+    this.mode = mode;
+  }
+
+  /** Swap the painted layers for the photo puppet (once; the atlas is shared by every scene). */
+  private enablePhoto() {
+    const sc = this.scene;
+    this.photoOn = true;
+    for (const o of [this.body, this.head, this.arm, ...this.ghosts]) o.setVisible(false).setAlpha(0);
+    this.hair?.setVisible(false);
+    this.gada?.setVisible(false);
+    this.photo = sc.add.image(0, 0, PHOTO_KEY, 'idle');
+    const pg = sc.add.image(0, 0, PHOTO_KEY, 'idle').setVisible(false);
+    this.ghosts[0] = pg;
+    this.ghostT[0] = 0;
+    this.pgada = sc.add.image(0, 0, PHOTO_KEY, 'gada').setOrigin(PHOTO_GADA.grip[0] / PHOTO_GADA.r[2], PHOTO_GADA.grip[1] / PHOTO_GADA.r[3]).setVisible(false);
+    this.rig.add([pg, this.photo, this.pgada]);
+    this.rig.bringToTop(this.eyeGlow);
+    if (this.look.mountain) {
+      const key = ensureMountainProp(sc, this.U);
+      const m = HERO_META.get(key);
+      this.mount = sc.add.image(0, 0, key);
+      if (m) this.mount.setOrigin(m.ox / this.mount.width, m.oy / this.mount.height);
+      this.rig.addAt(this.mount, 0);
+    }
+    // the cinematic's look: a warm rim light (and a dark edge for busy backdrops) on every adult day
+    if (this.look.build === 'lean') {
+      const f = this.rig.enableFilters().filters;
+      f?.external.addGlow(0x1a0804, 1.6, 0, 1, false, 6, 3);
+      f?.external.addGlow(0xff9a4a, 0.8, 0, 1, false, 6, 6);
+    }
+    // the video's tail: long, thick and brown like his hair, not skin-toned
+    this.col = { ...this.col, tail: '#5e3b24', tailSh: '#2c1a0e', tailHi: '#b07a4a', tuft: '#24150b' };
+  }
+
+  /**
+   * Photo puppet: pick the whole-body frame for the pose, rotate it about the feet (standing)
+   * or the body centre (airborne), and put the gada in his fist when it is drawn. Returns the
+   * tail root (rig-local wu), or null for a frame that carries its own tail.
+   */
+  private layPhoto(dt: number, h: HeroInput, pose: HeroPose, o: { fin: boolean; roar: boolean; felled: boolean; cling: boolean; ft: number; mango: boolean }): XY | null {
+    const img = this.photo;
+    const pg = this.pgada;
+    if (!img || !pg) return null;
+    const U = this.U;
+    const t = this.t;
+    const ph = this.armPhase;
+    const inHand = this.canSling && ph !== 'slung';
+    const mode = this.mode;
+    const air = !h.grounded && !o.cling;
+    const base: PhotoPose = mode === 'run' ? 'stride' : mode === 'arena' ? 'crouch' : 'idle';
+    const bare = (p: PhotoPose): PhotoPose => (p === 'idle' ? 'idleBare' : p === 'stride' ? 'strideBare' : p === 'crouch' ? 'crouchBare' : p);
+    // held-gada angle per stance (0 = upright, + = tipped forward)
+    const held = (p: PhotoPose) => (p.startsWith('stride') ? 0.55 : p.startsWith('crouch') ? 0.95 : -0.12);
+    let f: PhotoPose = base;
+    let rot = 0;
+    let mid = false;
+    let gRot: number | null = null;
+    let draw = 1; // 0 = gada on his back … 1 = in his fist
+    let lift = 0;
+    const act = this.action;
+    if (o.felled) f = 'crouch';
+    else if (pose === 'windup' && act) {
+      // coil: the gada swings up and back over his shoulder
+      f = 'strideBare';
+      const w = clamp01(act.t / WINDUP_T);
+      gRot = held('idle') + (-1.25 - held('idle')) * (w * (2 - w));
+    } else if (pose === 'smash' && act) {
+      // the blow: a fast arc forward and down, a short follow-through, then recover
+      f = 'crouchBare';
+      const r = clamp01((act.t - WINDUP_T) / (SMASH_T - WINDUP_T));
+      const hit = clamp01(r / 0.28);
+      gRot = -1.25 + (2.25 + 1.25) * (1 - (1 - hit) * (1 - hit) * (1 - hit)) - 0.75 * clamp01((r - 0.45) / 0.55);
+    } else if (o.fin && !o.mango && this.look.form === 'adult' && !this.look.mountain) {
+      if (o.roar) {
+        // battle days: the gada thrust up high, a roar
+        f = 'strideBare';
+        gRot = o.ft > 0.18 ? -0.25 + Math.sin(t * 9) * 0.03 : held('stride');
+      } else if (o.ft > 0.15) f = 'front'; // the hero turns to us
+    } else if (o.cling) {
+      // pressed to the wall: knees up, reaching
+      f = 'crouch';
+      mid = true;
+      rot = -0.18;
+    } else if (air) {
+      mid = true;
+      if (mode === 'dive') {
+        f = 'fly';
+        rot = 1.25;
+      } else if (h.vy > 1) {
+        f = 'launch';
+        rot = -0.12;
+      } else if (h.vy > -7) f = 'fly';
+      else if (h.vy < -14) {
+        f = 'fly';
+        rot = 0.55;
+      } else f = 'crouch'; // knees up, ready for the landing
+    } else if (mode === 'run') {
+      lift = Math.abs(Math.sin(t * 9)) * 0.035;
+      rot = Math.sin(t * 9) * 0.025;
+    }
+    // the gada in his hand (drawn over the shoulder, held at the side, swung)
+    // (a swing always has it in hand, even mid-air; otherwise airborne frames keep it slung)
+    const grounded = !air && !o.cling && !o.felled;
+    if (gRot === null && inHand && grounded && f !== 'front') {
+      gRot = held(f);
+      if (ph === 'drawing') draw = clamp01(this.armT / DRAW_T);
+      else if (ph === 'sheathing') draw = 1 - clamp01(this.armT / SHEATH_T);
+    }
+    if (gRot !== null) f = bare(f);
+    const F = PHOTO_FRAMES[f];
+    const k = (U / PHOTO_PPW) * (f === 'front' ? 0.83 : 1);
+    const fw = F.r[2];
+    const fh = F.r[3];
+    const ox = mid ? fw / 2 : F.foot[0];
+    const oy = mid ? fh / 2 : F.foot[1];
+    const py0 = mid ? -0.9 * U : -lift * U;
+    const c = Math.cos(rot);
+    const s = Math.sin(rot);
+    /** frame px → rig-local px */
+    const pl = (x: number, y: number): XY => {
+      const dx = (x - ox) * k;
+      const dy = (y - oy) * k;
+      return { x: dx * c - dy * s, y: py0 + dx * s + dy * c };
+    };
+    if (img.frame.name !== f) this.ghost(0, img);
+    img.setFrame(f).setOrigin(ox / fw, oy / fh).setPosition(0, py0).setRotation(rot).setScale(k).setVisible(true).setAlpha(1);
+    this.fadeGhosts(dt);
+    // gada: from the strap on his back (behind him) to his fist (in front)
+    const swingOn = gRot !== null && pose === 'smash';
+    if (gRot !== null) {
+      const fist = pl(F.fist[0], F.fist[1]);
+      const back = pl(F.head[0] - 5, F.head[1] + 151);
+      const e = draw * draw * (3 - 2 * draw);
+      const gr = -0.45 + (gRot + 0.45) * e;
+      const behind = draw < 0.5;
+      if (behind !== this.pgadaBack) {
+        this.pgadaBack = behind;
+        if (behind) this.rig.sendToBack(pg);
+        else this.rig.bringToTop(pg);
+        this.rig.bringToTop(this.eyeGlow);
+      }
+      pg.setPosition(back.x + (fist.x - back.x) * e, back.y + (fist.y - back.y) * e)
+        .setRotation(gr + rot)
+        .setScale(k * 1.15)
+        .setVisible(true);
+      if (swingOn) {
+        // the head of the gada leaves a short bronze smear through the swing
+        const len = (PHOTO_GADA.grip[1] - 18) * k * 1.15;
+        this.swing.push(this.rigToWorld(pg.x + Math.sin(gr + rot) * len, pg.y - Math.cos(gr + rot) * len));
+        if (this.swing.length > 6) this.swing.shift();
+      }
+    } else pg.setVisible(false);
+    if (!swingOn && this.swing.length) this.swing.shift();
+    // eyes, mouth (breath steam), story items
+    const eye = pl(F.eye[0], F.eye[1]);
+    const rageEye = this.rage > 0 && pose !== 'hurt' && pose !== 'stagger' ? 0.3 + 0.25 * this.rage + Math.sin(t * 7) * 0.06 : 0;
+    this.eyeGlow.setTint(0xff3818).setPosition(eye.x, eye.y).setScale((U * 0.22) / 128).setAlpha(f === 'front' ? 0 : rageEye);
+    const m = pl(F.mouth[0], F.mouth[1]);
+    this.mouth = this.rigToWorld(m.x, m.y);
+    const hd = pl(F.head[0], F.head[1]);
+    if (this.ringGlint || this.jewelGlow) {
+      const tw = 0.5 + 0.5 * Math.sin(t * 3.1);
+      const waist = pl(F.foot[0] + (F.fist[0] - F.foot[0]) * 0.55, F.foot[1] + (F.head[1] - F.foot[1]) * 0.47);
+      // (no sparkle on the photo's fist: it read as a blade, and he wears nothing that glints)
+      this.ringGlint?.setAlpha(0);
+      this.jewelGlow?.setPosition(waist.x, waist.y).setScale((U * (0.26 + tw * 0.06)) / 128).setAlpha(0.3 + tw * 0.25);
+    }
+    if (this.mount) {
+      // Dronagiri rides on his back shoulder; the finish heaves it higher
+      const heave = o.fin ? Math.sin(Math.min(1, Math.max(0, o.ft) / 0.6) * Math.PI * 0.5) * 0.35 * U : 0;
+      const mx = hd.x - 0.28 * U;
+      const my = hd.y + 0.12 * U - heave;
+      this.mount.setPosition(mx, my).setRotation(-0.12 + rot).setScale(0.8 / HERO_RES);
+      this.herbGlow?.setPosition(mx, my - 0.35 * U).setScale((U * 1.2) / 128).setAlpha(0.45 + Math.sin(t * 2.3) * 0.2);
+    }
+    if (f === 'front') return null;
+    const ta = pl(F.tail[0], F.tail[1]);
+    return { x: ta.x / U, y: ta.y / U };
+  }
+
+  /** Photo puppet: the bronze smear of a gada swing. */
+  private drawSwing(vis: number) {
+    const P = this.swing;
+    if (P.length < 2 || vis <= 0) return;
+    const g = this.tail;
+    const w = this.U * 0.1 * this.size;
+    for (let i = 1; i < P.length; i++) {
+      const a = P[i - 1];
+      const b = P[i];
+      if (!a || !b) continue;
+      const k = i / (P.length - 1);
+      g.lineStyle(w * k, 0xffe2a8, 0.32 * k * vis);
+      g.lineBetween(a.x, a.y, b.x, b.y);
+    }
+  }
+
   setSaffronGlow(a: number) {
     this.saffronExt = a;
     this.saffron.setAlpha(a);
@@ -776,5 +1500,80 @@ export class HeroView {
     this.rays.destroy();
     this.saffron.destroy();
     for (const p of this.petals) p.destroy();
+  }
+}
+
+type SunParts = { face: Phaser.GameObjects.Image; rays: Phaser.GameObjects.Image };
+const isSun = (v: unknown): v is SunParts =>
+  typeof v === 'object' && v !== null && (v as Partial<SunParts>).face instanceof Phaser.GameObjects.Image && (v as Partial<SunParts>).rays instanceof Phaser.GameObjects.Image;
+
+/**
+ * Day 1's finish, visual only: the sun ripens into a mango, flies into the grown child's
+ * jaws, his cheeks balloon and the sky dims; after a short hold the normal finish takes
+ * over. Reduced motion: a short sun → mango crossfade. Tap skips to the hand-over.
+ */
+export class SunMango {
+  readonly end: number;
+  private img: Phaser.GameObjects.Image;
+  private dim: Phaser.GameObjects.Rectangle;
+  private sun: SunParts | null;
+  private st: Stage;
+  private hero: HeroView;
+  private rm: boolean;
+  private juiced = false;
+
+  constructor(scene: Phaser.Scene, st: Stage, sun: unknown, hero: HeroView, rm: boolean) {
+    this.st = st;
+    this.hero = hero;
+    this.rm = rm;
+    this.sun = isSun(sun) ? sun : null;
+    this.end = rm ? 0.9 : MANGO.end;
+    this.img = scene.add.image(0, 0, ensureMango(scene)).setAlpha(0);
+    st.top.add(this.img);
+    this.dim = scene.add.rectangle(-4000, -4000, 8000, 8000, 0x0a0820, 1).setOrigin(0, 0).setAlpha(0);
+    st.bg.add(this.dim);
+  }
+
+  /** t = seconds since the finish */
+  update(t: number) {
+    const sun = this.sun;
+    const L = this.st.L;
+    const sx = sun ? sun.face.x + L.colX : L.colX + L.colW / 2;
+    const sy = sun ? sun.face.y : L.H * 0.18;
+    const size = sun ? Math.max(40, sun.face.displayWidth) : L.colW * 0.25;
+    const base = (size * 1.15) / 256;
+    if (this.rm) {
+      const k = clamp01(t / 0.3);
+      sun?.face.setAlpha(1 - k);
+      sun?.rays.setAlpha(1 - k);
+      this.img.setPosition(sx, sy).setScale(base).setAlpha(k * (1 - clamp01((t - this.end + 0.2) / 0.2)));
+      return;
+    }
+    // ripen: the sun fades out as the mango swells in its place
+    const m = clamp01(t / MANGO.grow);
+    sun?.face.setAlpha(1 - m);
+    sun?.rays.setAlpha((1 - m) * (1 - m));
+    // fly into the jaws on an arc, shrinking to a mouthful
+    const tr = clamp01((t - MANGO.grow) / (MANGO.chomp - MANGO.grow));
+    const e = tr * tr * (3 - 2 * tr);
+    const U = this.st.U;
+    const mo = this.st.toScreen(this.hero.mouth.x / U, -this.hero.mouth.y / U);
+    const mouthS = (L.ppu * this.st.zoomMul * 0.5) / 256;
+    const x = sx + (mo.x - sx) * e;
+    const y = sy + (mo.y - sy) * e - Math.sin(e * Math.PI) * L.H * 0.06;
+    const s = (base + (mouthS - base) * e) * (0.4 + 0.6 * backOut(m));
+    const gone = t >= MANGO.chomp;
+    this.img.setPosition(x, y).setScale(s).setRotation(Math.sin(t * 7) * 0.12 * (1 - e) + e * 0.6).setAlpha(gone ? 0 : Math.min(1, m * 1.6));
+    if (gone && !this.juiced) {
+      this.juiced = true;
+      this.hero.juice();
+    }
+    // the swallowed sun: the sky dims
+    this.dim.setAlpha(0.5 * clamp01((t - MANGO.chomp) / 0.35));
+  }
+
+  destroy() {
+    this.img.destroy();
+    this.dim.destroy();
   }
 }

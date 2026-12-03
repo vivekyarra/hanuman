@@ -43,7 +43,76 @@
 @keyframes hl-flash { 0%, 62%, 70%, 100% { opacity: 0; } 64%, 68% { opacity: 1; } }
 @keyframes hl-glint { 0%, 100% { opacity: 0; } 45%, 55% { opacity: 1; } }
 
-@media (prefers-reduced-motion: reduce) {
-  .hl-art * { animation: none !important; }
+
+/* One-shot story actions (art/motion.ts): each group plays once from the
+   moment its panel is shown; the drawn state is the END of the action.
+   Pivots are given inline in the group's own user units. */
+.hl-art .hl-act {
+  transform-box: view-box;
+  animation-iteration-count: 1;
+  animation-fill-mode: both;
+  animation-timing-function: ease-in-out;
 }
-.hl-still .hl-art * { animation: none !important; }
+.hl-art .hl-a-in { animation-name: hl-a-in; }
+.hl-art .hl-a-out { animation-name: hl-a-out; }
+.hl-art .hl-a-fl { animation-name: hl-a-fl; animation-timing-function: ease-out; }
+.hl-art .hl-a-from { animation-name: hl-a-from; }
+.hl-art .hl-a-to { animation-name: hl-a-to; }
+.hl-art .hl-a-arc { animation-name: hl-a-arc; animation-timing-function: linear; }
+.hl-art .hl-a-pulse { animation-name: hl-a-pulse; }
+.hl-art .hl-a-hop { animation-name: hl-a-hop; }
+.hl-art .hl-a-shake { animation-name: hl-a-shake; animation-timing-function: linear; }
+@keyframes hl-a-in { from { opacity: var(--o0, 0); } to { opacity: 1; } }
+@keyframes hl-a-out { from { opacity: 1; } to { opacity: var(--o1, 0); } }
+@keyframes hl-a-fl { 0%, 100% { opacity: 0; } 12% { opacity: 1; } }
+@keyframes hl-a-from {
+  from { transform: translate(var(--dx, 0px), var(--dy, 0px)) rotate(var(--dr, 0deg)) scale(var(--ds, 1)); }
+  to { transform: none; }
+}
+@keyframes hl-a-to {
+  from { transform: none; }
+  to { transform: translate(var(--dx, 0px), var(--dy, 0px)) rotate(var(--dr, 0deg)) scale(var(--ds, 1)); }
+}
+@keyframes hl-a-arc {
+  0% { transform: translate(var(--dx, 0px), var(--dy, 0px)) rotate(var(--dr, 0deg)) scale(var(--ds, 1)); animation-timing-function: cubic-bezier(.2,.6,.5,1); }
+  50% {
+    transform: translate(calc(var(--dx, 0px) * 0.5), calc(var(--dy, 0px) * 0.5 - var(--hy, 0px))) rotate(calc(var(--dr, 0deg) * 0.5)) scale(calc((var(--ds, 1) + 1) * 0.5));
+    animation-timing-function: cubic-bezier(.5,0,.8,.4);
+  }
+  100% { transform: none; }
+}
+@keyframes hl-a-pulse { 0%, 100% { transform: none; } 40% { transform: scale(var(--ds, 1.1)); } }
+@keyframes hl-a-hop {
+  0%, 100% { transform: none; }
+  35% { transform: translateY(calc(var(--hy, 8px) * -1)) rotate(var(--dr, 0deg)); }
+  65% { transform: translateY(calc(var(--hy, 8px) * -0.4)); }
+}
+@keyframes hl-a-shake {
+  0%, 100% { transform: none; }
+  10% { transform: translate(calc(var(--dx, 4px) * -1), calc(var(--dx, 4px) * 0.6)); }
+  25% { transform: translate(var(--dx, 4px), calc(var(--dx, 4px) * -0.8)); }
+  40% { transform: translate(calc(var(--dx, 4px) * -0.6), calc(var(--dx, 4px) * 0.4)); }
+  60% { transform: translate(calc(var(--dx, 4px) * 0.4), calc(var(--dx, 4px) * -0.3)); }
+  80% { transform: translate(calc(var(--dx, 4px) * -0.2), 0px); }
+}
+
+/* Ambient life on every figure: blinking lids, breathing, the tail's sway */
+.hl-art .hl-blink, .hl-art .hl-breath, .hl-art .hl-tail {
+  transform-box: view-box;
+  animation-iteration-count: infinite;
+  animation-timing-function: ease-in-out;
+}
+.hl-art .hl-blink { animation-name: hl-blink; animation-duration: 4.6s; }
+.hl-art .hl-breath { animation-name: hl-breath; animation-duration: 3.4s; }
+.hl-art .hl-tail { animation-name: hl-tail; animation-duration: 2.8s; animation-direction: alternate; }
+@keyframes hl-blink { 0%, 93.5%, 100% { transform: scaleY(0); opacity: 0; } 94%, 99% { opacity: 1; } 96.5% { transform: scaleY(1); opacity: 1; } }
+@keyframes hl-breath { 0%, 100% { transform: none; } 45% { transform: scale(1.006, 1.016); } }
+@keyframes hl-tail { from { transform: rotate(-5deg); } to { transform: rotate(6deg); } }
+
+/* Reduced motion: nothing loops, and every action lands on its final frame */
+@media (prefers-reduced-motion: reduce) {
+  .hl-art *:not(.hl-act) { animation: none !important; }
+  .hl-art .hl-act { animation-duration: 1ms !important; animation-delay: 0s !important; }
+}
+.hl-still .hl-art *:not(.hl-act) { animation: none !important; }
+.hl-still .hl-art .hl-act { animation-duration: 1ms !important; animation-delay: 0s !important; }

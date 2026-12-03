@@ -5,7 +5,8 @@ import { gate, lamp, lanka, tent } from './arch';
 import { coils, debris, dust, embers, fireflies, haze, impact, shaft, speedLines } from './atmos';
 import { arrow, herbMountain, simhika, surasa, vulture } from './beasts';
 import { anim, C, glow, n, rng, smooth, type Pt } from './core';
-import { fireTongue, guardian, noble, POSES, sita, vanara, type FigOpts, type Pose } from './figures';
+import { act, acts, hide, show } from './motion';
+import { fireTongue, guardian, mouthAt, noble, POSES, sita, vanara, type FigOpts, type Pose } from './figures';
 import { cliff, ground, hills, mountains, scallop, tree } from './land';
 import { birds, cloud, lightRays, moon, motes, sky, stars, sun, windCurl } from './sky';
 import { army } from './scenes2';
@@ -191,15 +192,19 @@ const d18remember: SceneFn = (k) => ({
     ground(236, '#5A5A6A', 18) +
     glow(k.d, 230, 120, 260, '#FFF2C0', 0.7, anim('hl-pulse', 2.4)) +
     glow(k.d, 230, 140, 120, '#FFFFFF', 0.55) +
-    shockwave(k, 232, 240, 190) +
-    debris(181, 232, 200, 160, 18, '#8A8AA0'),
+    acts(shockwave(k, 232, 240, 190), [{ k: 'from', t: 1.1, d: 1.4, o: [232, 240], v: { ds: 0.15 }, e: 'out' }, { k: 'in', t: 1.1, d: 0.2 }]) +
+    show(debris(181, 232, 200, 160, 18, '#8A8AA0'), 1.1, 0.3),
   near:
     // Jambavan shields his eyes against the blaze
-    vanara(k.d, 'jambavan', { x: 100, y: 248, s: 0.95, pose: { ...POSES.stand, fa: [112, 196], ba: [20, 60], head: 16, torso: -6 }, rim: '#FFF6D0' }) +
-    veera(k, { x: 236, y: 244, s: 1.85, pose: { ...POSES.raise, fa: [176, 180], ba: [-40, 10] }, aura: 'strong', mace: true, maceAngle: 0, maceBurst: true, face: 'fierce', eyesGlow: true, rim: '#FFF6D0' }) +
+    vanara(k.d, 'jambavan', { x: 100, y: 248, s: 0.95, pose: { ...POSES.stand, fa: [112, 196], ba: [20, 60], head: 16, torso: -6 }, rim: '#FFF6D0', acts: [{ k: 'from', t: 1.1, d: 0.7, v: { dx: 8, dr: -5 }, e: 'out' }] }) +
+    // he rises to his full height and the gada goes up
+    veera(k, { x: 236, y: 244, s: 1.85, pose: { ...POSES.raise, fa: [176, 180], ba: [-40, 10] }, aura: 'strong', mace: true, maceAngle: 0, maceBurst: true, face: 'fierce', eyesGlow: true, rim: '#FFF6D0', acts: [{ k: 'from', t: 0.2, d: 1.3, v: { dy: 26, ds: 0.82 }, e: 'back' }] }) +
     windCurl(150, 150, 8, C.cream),
-  fx: motes(k.d, 182, 30, 40, -40, 400, 230) + speedLines(184, 236, 120, 0, -1, 140, 240, 18, '#FFF6D0'),
+  fx: motes(k.d, 182, 30, 40, -40, 400, 230) + show(speedLines(184, 236, 120, 0, -1, 140, 240, 18, '#FFF6D0'), 1.0, 0.4),
   focus: [60, -70, 330, 248],
+  flash: [1.1],
+  shake: [1.1],
+  hold: 6500,
 });
 
 /** Day 18 pre2: strength stirs — Veera Hanuman, low hero shot */
@@ -207,21 +212,28 @@ const d18rise: SceneFn = (k) => ({
   sky: sky(k.d, 'sunrise', k.top, k.bot, 240) + upperClouds(k, '#FCE2C0', '#F0B070') + sun(k.d, 300, 210, 46, { halo: 1.6, face: false }) + lightRays(k.d, 300, 210, 460, 18, Math.PI, Math.PI * 2, '#FFE9A0', 0.3),
   far: ocean(k.d, 185, 214, { rows: 2, glint: '#FFF2C0' }),
   mid: cliff(k.d, 186, [[-30, 250], [60, 236], [200, 232], [330, 240], [430, 250]], k.bot + 20, { fill: '#6A5A6A', lump: '#8A7A8A' }),
-  near: veera(k, { x: 190, y: 240, s: 1.95, pose: 'veera', mace: true, maceAngle: -64, face: 'fierce', rim: '#FFE0A0' }) + dust(k.d, 187, 190, 246, 120, '#E8C898', 0.5),
+  near:
+    act(glow(k.d, 190, 150, 160, '#FFE9A0', 0.8), { k: 'fl', t: 0.5, d: 2.4 }) +
+    veera(k, { x: 190, y: 240, s: 1.95, pose: 'veera', mace: true, maceAngle: -64, face: 'fierce', rim: '#FFE0A0', acts: [{ k: 'from', t: 0.5, d: 2.2, v: { ds: 0.6 }, e: 'out' }] }) +
+    show(dust(k.d, 187, 190, 246, 120, '#E8C898', 0.5), 2.2, 0.6),
   fx: motes(k.d, 188, 16, 40, 40, 380, 230),
   focus: [70, -20, 310, 240],
+  shake: [2.5],
+  hold: 6500,
 });
 
 /** Day 18 post: grown vast as the mountain; Mahendra bows */
 const d18vast: SceneFn = (k) => ({
   sky: sky(k.d, 'heaven', k.top, k.bot, 230) + upperStars(k) + lightRays(k.d, 200, 60, 460, 20, 0, Math.PI * 2, '#FFE38A', 0.3),
   far: ocean(k.d, 189, 214, { rows: 3, glint: '#FFF2C0' }) + haze(k.d, 214, 40, '#E8E0F0', 0.6),
-  mid: mountains(k.d, 190, 250, [{ x: 200, h: 70, w: 360 }], { fill: '#4A5A8A', stripe: '#7A8AB8' }) + debris(191, 200, 226, 90, 12, '#6A6A8A') + dust(k.d, 192, 200, 236, 200, '#C8C0D8', 0.5),
+  mid: mountains(k.d, 190, 250, [{ x: 200, h: 70, w: 360 }], { fill: '#4A5A8A', stripe: '#7A8AB8' }) + show(debris(191, 200, 226, 90, 12, '#6A6A8A') + dust(k.d, 192, 200, 236, 200, '#C8C0D8', 0.5), 2.4, 0.5),
   near:
-    veera(k, { x: 200, y: 214, s: 2.6, pose: 'vast', mace: true, maceAngle: 8, face: 'fierce' }) +
+    veera(k, { x: 200, y: 214, s: 2.6, pose: 'vast', mace: true, maceAngle: 8, face: 'fierce', acts: [{ k: 'from', t: 0.3, d: 2.6, v: { ds: 0.4 }, e: 'out' }] }) +
     army(k, 240, 7, 0.14, 193),
   fx: motes(k.d, 194, 14, 60, 0, 360, 200),
   focus: [60, -80, 340, 240],
+  shake: [2.8],
+  hold: 7000,
 });
 
 /** Day 18 post1: "Mahendra bows beneath his feet" — low angle at the foot of the giant */
@@ -231,23 +243,28 @@ const d18bows: SceneFn = (k) => ({
   mid:
     // the peak cracks and bends under him
     mountains(k.d, 196, 262, [{ x: 220, h: 64, w: 420 }], { fill: '#5A5A7A', stripe: '#8A8AA8' }) +
-    `<path d="M130 220l14 -10l-4 12l16 -6l-6 14M290 214l-10 -12l2 14l-14 -8l4 14" fill="none" stroke="#1A1420" stroke-width="2.4" stroke-linecap="round"/>` +
-    `<g transform="rotate(-24 60 232)">${tree(k.d, 197, 60, 232, 0.7, 'pine', { sway: false })}</g><g transform="rotate(22 350 232)">${tree(k.d, 198, 350, 232, 0.66, 'pine', { sway: false })}</g>`,
+    show(`<path d="M130 220l14 -10l-4 12l16 -6l-6 14M290 214l-10 -12l2 14l-14 -8l4 14" fill="none" stroke="#1A1420" stroke-width="2.4" stroke-linecap="round"/>`, 1.0, 0.15) +
+    `<g transform="rotate(-24 60 232)">${act(tree(k.d, 197, 60, 232, 0.7, 'pine', { sway: false }), { k: 'from', t: 1.1, d: 1.0, o: [60, 232], v: { dr: 24 }, e: 'in' })}</g>` +
+    `<g transform="rotate(22 350 232)">${act(tree(k.d, 198, 350, 232, 0.66, 'pine', { sway: false }), { k: 'from', t: 1.3, d: 1.0, o: [350, 232], v: { dr: -22 }, e: 'in' })}</g>`,
   near:
-    veera(k, { x: 214, y: 236, s: 2.5, pose: { ...POSES.veera, bl: [-22, 2], fl: [18, -4] }, aura: 'strong', mace: true, maceAngle: -64, face: 'fierce', rim: '#FFE0A0' }) +
-    dust(k.d, 199, 214, 244, 300, '#D8B898', 0.7) +
-    debris(195, 214, 220, 190, 22, '#6A6A80'),
+    veera(k, { x: 214, y: 236, s: 2.5, pose: { ...POSES.veera, bl: [-22, 2], fl: [18, -4] }, aura: 'strong', mace: true, maceAngle: -64, face: 'fierce', rim: '#FFE0A0', acts: [{ k: 'from', t: 0.5, d: 0.5, v: { dy: -16 }, e: 'in' }] }) +
+    show(dust(k.d, 199, 214, 244, 300, '#D8B898', 0.7) + debris(195, 214, 220, 190, 22, '#6A6A80'), 1.0, 0.4),
   fx: motes(k.d, 194, 18, 0, 0, 400, 230),
   focus: [90, -80, 340, 244],
+  shake: [1.0, 2.2],
+  hold: 6500,
 });
 
 const d19leap: SceneFn = (k) => ({
   sky: sky(k.d, 'sunrise', k.top, k.bot, 210) + upperClouds(k, '#FCE2C0', '#F0B070') + sun(k.d, 350, 176, 30),
   far: ocean(k.d, 191, 196, { rows: 3, glint: '#FFF2C0' }) + haze(k.d, 196, 30, '#FCE2C0', 0.6),
   mid: cloud(k.d, rng(192), 30, 100, 110, 30, { fill: '#FCE2C0', shade: '#F0B070', drift: 12 }) + `<path d="M-30 250V214Q30 206 70 214L90 250Z" fill="#D9B47A" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="1.47"/>` + army(k, 220, 4, 0.32, 193),
-  near: speedLines(195, 150, 130, -1, 0.5, 90, 70, 12) + veera(k, { x: 220, y: 100, s: 1.15, pose: 'fly', mace: true, face: 'fierce' }),
+  near:
+    show(speedLines(195, 150, 130, -1, 0.5, 90, 70, 12), 1.2, 0.8) +
+    veera(k, { x: 220, y: 100, s: 1.15, pose: 'fly', mace: true, face: 'fierce', acts: [{ k: 'from', t: 0.2, d: 2.8, v: { dx: -170, dy: 150, ds: 2.6, dr: -10 }, e: 'out' }] }),
   fx: motes(k.d, 194, 12, 100, 60, 360, 200),
   focus: [100, 20, 340, 200],
+  hold: 6000,
 });
 
 // ---------------------------------------------------------------------------
@@ -398,26 +415,39 @@ const d23bar: SceneFn = (k) =>
 const d23raise: SceneFn = (k) =>
   gateScene(
     k,
-    guardian(k.d, { x: 300, y: 250, s: 1.55, facing: -1, rot: -8 }) +
-      wrath(k, 23, { x: 140, y: 250, s: 1.5, pose: { ...POSES.raise, fa: [160, 180], ba: [-30, 20] }, mace: true, maceAngle: -10, rim: '#FFC880' }) +
-      speedLines(236, 140, 30, 0, -1, 40, 60, 6),
+    act(guardian(k.d, { x: 300, y: 250, s: 1.55, facing: -1, rot: -8 }), { k: 'from', t: 0.3, d: 1.4, o: [300, 250], v: { dx: 40, dr: 8 }, e: 'out' }) +
+      wrath(k, 23, { x: 140, y: 250, s: 1.5, pose: { ...POSES.raise, fa: [160, 180], ba: [-30, 20] }, mace: true, maceAngle: -10, rim: '#FFC880', acts: [{ k: 'from', t: 0.2, d: 1.1, v: { dr: 10, dy: 8 }, e: 'back' }] }) +
+      show(speedLines(236, 140, 30, 0, -1, 40, 60, 6), 1.0, 0.4),
     '',
     [100, -40, 360, 250],
   );
 /** Day 23 post0: a single blow — the flash, her stagger, the fall */
-const d23strike: SceneFn = (k) =>
-  gateScene(
-    k,
-    guardian(k.d, { x: 276, y: 250, s: 1.45, facing: -1, rot: 24, stagger: true }) +
-      glow(k.d, 262, 96, 90, '#FFF6D0', 0.85) +
-      impact(k.d, 262, 96, 40, '#FFF6D0') +
-      debris(237, 270, 110, 120, 22, '#C8D0E0') +
-      dust(k.d, 238, 290, 250, 160, '#9A8AA8', 0.35) +
-      wrath(k, 23, { x: 150, y: 248, s: 1.6, pose: 'strike', mace: true, maceAngle: 80, rim: '#FFC880' }) +
-      speedLines(238, 230, 90, 1, -0.6, 60, 50, 8),
-    `<rect x="-40" y="${n(k.top - 40)}" width="480" height="${n(k.bot - k.top + 80)}" fill="#FFF6D0" opacity="0.16"/>`,
-    [100, -20, 370, 250],
-  );
+const d23strike: SceneFn = (k) => {
+  const T = 0.75; // the gada lands
+  return {
+    ...gateScene(
+      k,
+      // she staggers back from the blow, then topples
+      acts(guardian(k.d, { x: 276, y: 250, s: 1.45, facing: -1, rot: 24, stagger: true }), [
+        { k: 'from', t: T, d: 0.5, o: [276, 250], v: { dr: -24, dx: -14 }, e: 'out' },
+        { k: 'to', t: T + 0.9, d: 1.0, o: [276, 250], v: { dr: 10, dx: -34, dy: 36, ds: 0.92 }, e: 'in' },
+      ]) +
+        act(glow(k.d, 262, 96, 90, '#FFF6D0', 0.95) + impact(k.d, 262, 96, 40, '#FFF6D0'), { k: 'fl', t: T, d: 1.0 }) +
+        show(debris(237, 270, 110, 120, 22, '#C8D0E0'), T, 0.2) +
+        show(dust(k.d, 238, 290, 250, 160, '#9A8AA8', 0.35), T + 1.7, 0.6) +
+        // wind-up, the smear of the swing, the blow
+        hide(wrath(k, 23, { x: 150, y: 248, s: 1.6, pose: { ...POSES.raise, fa: [160, 180], ba: [-30, 20] }, mace: true, maceAngle: -10, rim: '#FFC880' }), T - 0.3, 0.05) +
+        act(`<path d="M118 90Q170 10 266 92" fill="none" stroke="#FFF6D0" stroke-width="14" stroke-linecap="round" opacity="0.7" filter="${k.d.blur(3)}"/>`, { k: 'fl', t: T - 0.3, d: 0.6 }) +
+        show(wrath(k, 23, { x: 150, y: 248, s: 1.6, pose: 'strike', mace: true, maceAngle: 80, rim: '#FFC880', acts: [{ k: 'from', t: T - 0.3, d: 0.3, v: { dr: -24 }, e: 'in' }] }), T - 0.3, 0.05) +
+        show(speedLines(238, 230, 90, 1, -0.6, 60, 50, 8), T, 0.2),
+      '',
+      [100, -20, 370, 250],
+    ),
+    flash: [T],
+    shake: [T, T + 1.9],
+    hold: 7000,
+  };
+};
 /** Day 23 post1: shrunk small, he slips into Lanka — a silhouette against the golden city */
 const d23city: SceneFn = (k) => ({
   sky: night(k, 239, 300),
@@ -493,25 +523,40 @@ const d25watch: SceneFn = (k) => ({
 });
 
 /** Day 25 post0: close-up — he descends and offers Rama's glowing ring */
-const d25ring: SceneFn = (k) => ({
-  ...grove(k),
-  near:
-    leafFrame(k, 261) +
-    veera(k, { x: 230, y: 250, s: 2.3, pose: { ...POSES.kneel, fa: [84, 104], ba: [50, 110], head: 10 }, facing: -1, face: 'smile', aura: false, holds: 'ring', rim: '#FFE6A0' }) +
-    sita(k.d, { x: 84, y: 256, s: 1.5, gesture: 'sorrow' }),
-  fx: motes(k.d, 257, 14, 80, 40, 300, 220, '#FFE38A'),
-  focus: [40, -20, 300, 250],
-});
+const d25ring: SceneFn = (k) => {
+  const H: HO = { x: 230, y: 250, s: 2.3, pose: { ...POSES.kneel, fa: [84, 104], ba: [50, 110], head: 10 }, facing: -1, face: 'smile', aura: false, rim: '#FFE6A0' };
+  const [rx, ry] = mouthAt('hanuman', H, 'hand');
+  const T = 3.2; // she takes it
+  return {
+    ...grove(k),
+    near:
+      leafFrame(k, 261) +
+      // he lowers himself from the branches and holds the ring out; it flares
+      act(
+        hide(veera(k, { ...H, holds: 'ring' }), T, 0.3) + show(veera(k, H), T, 0.3) + act(glow(k.d, rx, ry, 60, '#FFE7A0', 0.95), { k: 'fl', t: 1.7, d: 1.4 }),
+        { k: 'from', t: 0, d: 1.6, o: [H.x, H.y], v: { dy: -40, dx: 16 }, e: 'out' },
+      ) +
+      // her hand reaches and the ring passes to her
+      hide(sita(k.d, { x: 84, y: 256, s: 1.5, gesture: 'sorrow' }), T, 0.3) +
+      show(sita(k.d, { x: 84, y: 256, s: 1.5, gesture: 'ring' }), T, 0.3) +
+      act(glow(k.d, 84 + 10 * 1.5, 256 - 53 * 1.5, 40, '#FFE7A0', 0.9), { k: 'fl', t: T, d: 1.4 }),
+    fx: motes(k.d, 257, 14, 80, 40, 300, 220, '#FFE38A'),
+    focus: [40, -20, 300, 250],
+    hold: 7000,
+  };
+};
 
 /** Day 25 post1: medium shot — Sita gives her chudamani and a blessing for Rama */
 const d25jewel: SceneFn = (k) => ({
   ...grove(k),
   near:
     glow(k.d, 170, 110, 120, '#CFE6FF', 0.4) +
-    sita(k.d, { x: 150, y: 246, s: 2.4, gesture: 'give' }) +
+    act(sita(k.d, { x: 150, y: 246, s: 2.4, gesture: 'give' }), { k: 'from', t: 0.3, d: 1.6, o: [150, 246], v: { dr: -5 }, e: 'out' }) +
+    acts(glow(k.d, 150 + 34 * 2.4, 246 - 57 * 2.4, 70, '#DFF6FF', 0.95), [{ k: 'from', t: 1.6, d: 1.2, o: [150 + 34 * 2.4, 246 - 57 * 2.4], v: { ds: 0.1 }, e: 'out' }, { k: 'fl', t: 1.6, d: 2.0 }]) +
     veera(k, { x: 360, y: 250, s: 1.8, pose: { ...POSES.kneel, fa: [90, 120], head: 6 }, facing: -1, face: 'calm', aura: false, rim: '#BFF0FF' }),
   fx: canopy(k, 272, -60) + fireflies(k.d, 256, 14, 0, 40, 400, 220) + motes(k.d, 257, 10, 120, 80, 300, 220, '#BFF0FF'),
   focus: [60, 40, 330, 250],
+  hold: 6000,
 });
 
 /** shield shattering */
@@ -524,23 +569,25 @@ const d26battle: SceneFn = (k) => ({
   far: lanka(k.d, 260, 180, { night: true, scale: 0.6, tone: 'dark' }) + haze(k.d, 186, 40, '#6A2A2A', 0.6),
   mid:
     ground(222, '#2A1E1A', 20) +
-    `<g transform="rotate(-38 110 150)">${tree(k.d, 262, 110, 214, 1.1, 'ashoka', { dark: true, sway: false })}</g>` +
+    `<g transform="rotate(-38 110 150)">${act(tree(k.d, 262, 110, 214, 1.1, 'ashoka', { dark: true, sway: false }), { k: 'from', t: 0.6, d: 0.9, o: [110, 214], v: { dr: 38 }, e: 'in' })}</g>` +
     `<path d="M86 210q-10 10 -24 8M96 214q4 12 -6 22M80 204q-16 0 -22 -10" fill="none" stroke="#5A3A2A" stroke-width="3"/>` +
     // more of the grove uprooted and flung
-    `<g transform="rotate(64 330 200)">${tree(k.d, 267, 330, 214, 0.8, 'ashoka', { dark: true, sway: false })}</g>` +
-    `<g transform="translate(40 -150) rotate(-120 200 214)" opacity="0.85">${tree(k.d, 268, 200, 214, 0.55, 'ashoka', { dark: true, sway: false })}</g>` +
-    dust(k.d, 263, 110, 220, 140, '#A88A6A', 0.6) +
-    debris(269, 200, 60, 200, 18, '#3A2A1E'),
+    `<g transform="rotate(64 330 200)">${act(tree(k.d, 267, 330, 214, 0.8, 'ashoka', { dark: true, sway: false }), { k: 'from', t: 1.0, d: 1.0, o: [330, 214], v: { dr: -64 }, e: 'in' })}</g>` +
+    act(`<g transform="translate(40 -150) rotate(-120 200 214)" opacity="0.85">${tree(k.d, 268, 200, 214, 0.55, 'ashoka', { dark: true, sway: false })}</g>`, { k: 'from', t: 0.4, d: 1.4, o: [140, 80], v: { dx: 40, dy: 150, dr: 100 }, e: 'out' }) +
+    show(dust(k.d, 263, 110, 220, 140, '#A88A6A', 0.6), 1.4, 0.5) +
+    show(debris(269, 200, 60, 200, 18, '#3A2A1E'), 0.5, 0.3),
   near:
-    noble(k.d, 'rakshasa', { x: 300, y: 170, s: 0.95, pose: 'fall', rot: 40 }) +
-    brokenShield(300, 120, 1.4) +
+    act(noble(k.d, 'rakshasa', { x: 300, y: 170, s: 0.95, pose: 'fall', rot: 40 }) + brokenShield(300, 120, 1.4), { k: 'from', t: 0.45, d: 0.9, o: [300, 170], v: { dx: -30, dy: 50, dr: -40 }, e: 'out' }) +
     noble(k.d, 'rakshasa', { x: 360, y: 236, s: 1.0, pose: { ...POSES.kneelGrieve }, facing: -1 }) +
-    impact(k.d, 284, 140, 24) +
-    wrath(k, 26, { x: 190, y: 240, s: 1.75, pose: 'strike', mace: true, maceAngle: 70, rim: '#FFB070' }) +
-    speedLines(264, 250, 110, 1, 0.2, 60, 60, 8) +
-    debris(265, 270, 150, 90, 16, '#6A4A3A'),
+    act(impact(k.d, 284, 140, 24), { k: 'fl', t: 0.45, d: 0.9 }) +
+    wrath(k, 26, { x: 190, y: 240, s: 1.75, pose: 'strike', mace: true, maceAngle: 70, rim: '#FFB070', acts: [{ k: 'from', t: 0.1, d: 0.35, v: { dr: -30 }, e: 'in' }] }) +
+    show(speedLines(264, 250, 110, 1, 0.2, 60, 60, 8), 0.4, 0.2) +
+    show(debris(265, 270, 150, 90, 16, '#6A4A3A'), 0.5, 0.3),
   fx: embers(k.d, 266, 18, 0, 60, 400, 240),
   focus: [40, 20, 390, 244],
+  flash: [0.45],
+  shake: [0.45, 1.6],
+  hold: 6500,
 });
 
 const d26indrajit: SceneFn = (k) => ({
@@ -584,11 +631,27 @@ const d26court: SceneFn = (k) => ({
 const d27burn: SceneFn = (k) => ({
   sky: sky(k.d, 'fire', k.top, k.bot, 240) + upperStars(k, '#FFB040') + smokeSky(k, 290),
   far: lanka(k.d, 271, 186, { night: true, burning: true, scale: 0.75 }) + haze(k.d, 186, 40, '#C8341E', 0.45),
-  mid: lanka(k.d, 272, 236, { night: true, burning: true, scale: 1.1 }),
-  near: speedLines(273, 150, 120, -1, 0.4, 80, 50, 10, '#FFD08A') + wrath(k, 27, { x: 220, y: 96, s: 1.25, pose: 'leap', rot: -6, mace: true, tailFire: true, rim: '#FFB050' }),
+  mid: lanka(k.d, 272, 236, { night: true, burning: true, scale: 1.1 }) + roofFire(k, 1.0),
+  near:
+    show(speedLines(273, 150, 120, -1, 0.4, 80, 50, 10, '#FFD08A'), 1.6, 0.5) +
+    wrath(k, 27, { x: 220, y: 96, s: 1.25, pose: 'leap', rot: -6, mace: true, tailFire: true, rim: '#FFB050', acts: [{ k: 'arc', t: 0.1, d: 2.2, v: { dx: -230, dy: 70, hy: 60, dr: 14 } }] }),
   fx: embers(k.d, 274, 30, 0, 40, 400, 240),
   focus: [80, 0, 360, 200],
+  hold: 6500,
 });
+
+/** flames bursting up along the rooftops, left to right, as his tail passes */
+const roofFire = (k: Kit, t0: number) => {
+  const r = rng(276);
+  let out = '';
+  for (let i = 0; i < 12; i++) {
+    const x = -10 + i * 36 + r() * 14;
+    const y = 150 + r() * 40;
+    const t = t0 + i * 0.16 + r() * 0.1;
+    out += act(glow(k.d, x, y - 8, 34, '#FF8A2A', 0.6) + fireTongue(x, y, 1.1 + r() * 0.7, i + 20), { k: 'from', t, d: 0.6, o: [x, y], v: { ds: 0.05 }, e: 'back' });
+  }
+  return out;
+};
 
 /** Day 27 pre0: they set his tail alight in the court */
 const d27alight: SceneFn = (k) => ({
@@ -696,9 +759,17 @@ const flight = (dawn: number): SceneFn => (k) => ({
   sky: sky(k.d, dawn > 0.5 ? 'sunrise' : 'predawn', k.top, k.bot, 240) + upperStars(k) + stars(k.seed, Math.round(40 * (1 - dawn)), 0, 0, 400, 140) + (dawn > 0 ? glow(k.d, 400, 240, 220 * dawn, '#FFB060', 0.6) : '') + moon(k.d, 60, 50, 14, true) + skyBanks(k, 296, dawn > 0.5 ? 380 : 60, dawn > 0.5 ? { lit: '#E8906A', fill: '#5A3A5E', shade: '#1E1430', glowC: '#FFB060' } : undefined),
   far: hills(k.d, 297, 226, 18, '#1E2A44', { w: 2 }) + (dawn > 0.5 ? tent(320, 228, 0.6) + tent(350, 230, 0.5, C.turm) : '') + haze(k.d, 226, 50, dawn > 0 ? '#C87A6A' : '#2A3A6A', 0.5),
   mid: cloud(k.d, rng(298), 40, 200, 140, 30, { fill: '#3A4E78', shade: '#1F2E50', drift: 14 }),
-  near: speedLines(299, 150, 140, -1, 0.3, 120, 100, 14, '#E8F0FF') + herbMountain(k.d, 250, 70, 0.95, 8) + wrath(k, 29, { x: 220, y: 140, s: 1.2, pose: { ...POSES.fly, fa: [176, 186] }, face: 'fierce' }) + herbs(k, 300, 10, 200, 20, 320, 90),
+  near:
+    show(speedLines(299, 150, 140, -1, 0.3, 120, 100, 14, '#E8F0FF'), 1.0, 0.6) +
+    act(
+      act(herbMountain(k.d, 250, 70, 0.95, 8), { k: 'from', t: 0.2, d: 1.8, o: [250, 70], v: { dy: 70, ds: 0.85 }, e: 'back' }) +
+        wrath(k, 29, { x: 220, y: 140, s: 1.2, pose: { ...POSES.fly, fa: [176, 186] }, face: 'fierce' }) +
+        herbs(k, 300, 10, 200, 20, 320, 90),
+      { k: 'from', t: 0, d: 3.2, o: [220, 140], v: { dx: -120, dy: 30 }, e: 'out' },
+    ),
   fx: '',
   focus: [80, -10, 380, 190],
+  hold: 6500,
 });
 
 const d30dawn: SceneFn = (k) => ({
@@ -718,12 +789,13 @@ const d30wake: SceneFn = (k) => ({
   far: herbMountain(k.d, 90, 196, 0.8, 8) + tent(300, 206, 0.8) + haze(k.d, 206, 30, '#FCE2C0', 0.6),
   mid: ground(218, '#5A3A2A', 25) + `<rect x="150" y="216" width="140" height="10" rx="4" fill="${C.verm}" stroke="${C.ink}" stroke-opacity="0.72" stroke-width="1.25"/>`,
   near:
-    noble(k.d, 'lakshmana', { x: 200, y: 232, s: 1.05, pose: { ...POSES.kneelGrieve, torso: 10, head: -10 } }) +
+    act(noble(k.d, 'lakshmana', { x: 200, y: 232, s: 1.05, pose: { ...POSES.kneelGrieve, torso: 10, head: -10 } }), { k: 'from', t: 1.6, d: 1.8, o: [200, 232], v: { dr: 22, dy: 8 }, e: 'out' }) +
     noble(k.d, 'sushena', { x: 120, y: 236, s: 0.95, pose: 'bless' }) +
-    glow(k.d, 160, 170, 30, '#C8F08A', 0.9, anim('hl-pulse', 2)) +
+    acts(glow(k.d, 160, 170, 30, '#C8F08A', 0.9, anim('hl-pulse', 2)), [{ k: 'from', t: 0.4, d: 1.4, o: [160, 170], v: { ds: 0.2 }, e: 'out' }]) +
     veera(k, { x: 320, y: 238, s: 1.1, pose: 'namaste', facing: -1, face: 'smile' }),
-  fx: motes(k.d, 304, 14, 100, 120, 260, 220, '#C8F08A'),
+  fx: show(motes(k.d, 304, 14, 100, 120, 260, 220, '#C8F08A'), 0.8, 1.2),
   focus: [60, 80, 360, 238],
+  hold: 6000,
 });
 
 /** Day 30 post1: Rama embraces Hanuman */
@@ -731,7 +803,7 @@ const d30embrace: SceneFn = (k) => ({
   sky: sky(k.d, 'sunrise', k.top, k.bot, 220) + upperClouds(k, '#FCE2C0', '#F0B070') + lightRays(k.d, 210, 150, 420, 22, 0, Math.PI * 2, '#FFE38A', 0.4) + sun(k.d, 210, 200, 56, { halo: 1.8, face: false }),
   far: hills(k.d, 305, 206, 16, '#7A4A3A', { w: 2 }) + army(k, 212, 12, 0.3, 306) + haze(k.d, 212, 30, '#FCE2C0', 0.5),
   mid: ground(222, '#5A3A2A', 26),
-  near: veera(k, { x: 186, y: 240, s: 1.2, pose: { ...POSES.bow, torso: 14 }, face: 'closed' }) + noble(k.d, 'rama', { x: 236, y: 240, s: 1.16, pose: 'embrace', facing: -1 }),
+  near: veera(k, { x: 186, y: 240, s: 1.2, pose: { ...POSES.bow, torso: 14 }, face: 'closed' }) + act(noble(k.d, 'rama', { x: 236, y: 240, s: 1.16, pose: 'embrace', facing: -1 }), { k: 'from', t: 0.3, d: 1.6, o: [236, 240], v: { dx: 34 }, e: 'out' }),
   fx: motes(k.d, 307, 20, 60, 40, 360, 220),
   focus: [80, 60, 320, 240],
 });

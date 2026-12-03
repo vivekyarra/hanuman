@@ -115,3 +115,18 @@ test('invasion + ambush through the HTTP layer', async () => {
   const amb = await call('POST', '/ambush', 'i', { day: 1, traps: [{ x: 4, y: 30 }] });
   assert.equal(typeof amb.json.ok, 'boolean');
 });
+
+test('practice submit goes through the same route but never ranks', async () => {
+  const { call } = setup();
+  const p = await call('POST', '/run/submit', 'u1', { ...run, practice: true });
+  assert.equal(p.json.ok, true);
+  assert.equal(p.json.practice, true);
+  assert.equal(p.json.rank, undefined);
+  const lb = await call('GET', '/day/1/leaderboard', 'u1');
+  assert.equal(lb.json.total, 0);
+  const bests = await call('GET', '/practice/bests', 'u1');
+  assert.equal(bests.json.ok, true);
+  assert.equal(bests.json.bests[1].ms, p.json.ms);
+  const anon = await call('GET', '/practice/bests');
+  assert.deepEqual(anon.json.bests, {});
+});

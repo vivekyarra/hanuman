@@ -2,13 +2,13 @@
 import * as Phaser from 'phaser';
 import { audio } from '../audio/synth';
 import type { ClimbController, ClimbHooks, ClimbStart } from '../bridge';
-import { compile, DT, formatTime, heroJ, initState, makeFeed, modeOf, step, VIEW_H, VIEW_W, type Compiled, type Feed, type SimState } from '../../shared/sim/engine';
+import { compile, DT, foePos, formatTime, heroJ, initState, makeFeed, modeOf, step, VIEW_H, VIEW_W, type Compiled, type Feed, type SimState } from '../../shared/sim/engine';
 import type { AmbushTrap, InputEvent, Level, StrikeEvent, Tile } from '../../shared/types';
 import { Backdrop } from '../render/backdrop';
 import { Chrome } from '../render/chrome';
 import { CombatView, duelStrikeOnly } from '../render/combat';
 import { Particles } from '../render/fx';
-import { HeroView } from '../render/hero';
+import { HeroView, SunMango } from '../render/hero';
 import { JourneyView } from '../render/journeyView';
 import type { HeroForm } from '../render/heroArt';
 import { Hud, type MenuAction } from '../render/hud';
@@ -115,6 +115,8 @@ export class ClimbScene extends Phaser.Scene {
   private landed = new Set<number>();
   private dark: Phaser.GameObjects.Image[] = [];
   private finishRays: Phaser.GameObjects.Image[] = [];
+  /** Day 1: the mango-sun beat ahead of the normal finish (visual only) */
+  private mango: SunMango | null = null;
   private foe: { body: Phaser.GameObjects.Image; aura: Phaser.GameObjects.Image[]; eyes: Phaser.GameObjects.Image[]; tag: Phaser.GameObjects.Container; on: number; human: boolean } | null = null;
   private foeFade = 0;
   private lastStrikeFlash = -10;
@@ -144,6 +146,7 @@ export class ClimbScene extends Phaser.Scene {
     this.landed = new Set();
     this.dark = [];
     this.finishRays = [];
+    this.mango = null;
     this.foe = null;
     this.combat = null;
     this.cleanups = [];
@@ -185,17 +188,13 @@ export class ClimbScene extends Phaser.Scene {
             playSmash: (dir) => this.hero.playSmash(dir),
             playHurt: () => this.hero.playHurt(),
             playStagger: () => this.hero.playStagger(),
-            // TODO(hero): HeroView has no felled collapse yet; when render/hero.ts gains
-            // playFelled(), call it here. Until then he staggers and the scene holds him
-            // on screen (felledHold) before he dissolves into motes.
-            playFelled: () => this.hero.playStagger(),
-            playBound: (on) => {
-              if (on) this.hero.playStagger();
-            },
+            playFelled: () => this.hero.playFelled(),
+            playBound: (on) => this.hero.setBound(on),
           },
         })
       : null;
     this.hero = new HeroView(this, this.st.world, this.st.U, heroFormFor(lvl), ses.opts.goldenTail, this.parts, lvl);
+    this.hero.reducedMotion = rm;
     this.parts.toTop(this.st.world);
     this.combat?.raiseFx();
     if (lvl.dark) {
@@ -284,6 +283,11 @@ export class ClimbScene extends Phaser.Scene {
 
   private tap(dir: 0 | 1) {
     const ses = this.session;
+    // a tap skips Day 1's mango beat straight to the normal finish
+    if (this.mango && this.finishT >= 0 && this.finishT < this.mango.end) {
+      this.finishT = this.mango.end;
+      this.hero.skipFinish(this.mango.end);
+    }
     if (ses.replay || ses.s.done || this.paused || this.finishT >= 0) return;
     try {
       audio.unlock();
@@ -398,9 +402,7 @@ export class ClimbScene extends Phaser.Scene {
       this.bd.react(e as string);
       switch (e) {
         case 'segment':
-          // TODO(hero): this.hero.setMode(modeOf(this.session.c, s)) — 'run' | 'climb' | 'dive' | 'arena':
-          // a running stride, the climbing crouch, a head-first plunge, the fighting stance
-          void modeOf;
+          // the stance follows the stretch (render() sets it every frame from the sim's mode)
           this.play('shrine', pan);
           break;
         case 'slide':
@@ -559,24 +561,39 @@ export class ClimbScene extends Phaser.Scene {
     const rays = this.add.image(g.x * U, -g.y * U, 'sun_rays').setBlendMode(ADD).setTint(0xffe6a0).setAlpha(0).setScale(0.5);
     this.st.world.add([glow, rays]);
     this.finishRays = [glow, rays];
+    if (this.session.c.level.day === 1 && this.session.c.level.theme === 'sky') this.mango = new SunMango(this, this.st, Reflect.get(this.lv, 'sun'), this.hero, this.session.opts.reducedMotion);
   }
 
   private updateFinish(dt: number) {
     if (this.finishT < 0) return;
     const ses = this.session;
-    const was = this.finishT;
     this.finishT += dt;
-    const k = Math.min(1, this.finishT / 1.2);
+    // Day 1 plays the mango beat first; the normal finish starts after it
+    this.mango?.update(this.finishT);
+    const off = this.mango ? this.mango.end : 0;
+    const ft = this.finishT - off;
+    const was = ft - dt;
+    const z0 = this.mango && !ses.opts.reducedMotion ? 1.3 : 1;
+    if (ft < 0) {
+      // the mango beat: ease in on the child
+      const m = Math.min(1, this.finishT / 0.8);
+      const me = m * m * (3 - 2 * m);
+      this.st.zoomMul = 1 + (z0 - 1) * me;
+      this.st.cy += (ses.s.y + 1.2 - this.st.cy) * me * 0.08;
+      return;
+    }
+    const k = Math.min(1, ft / 1.2);
     const e = k * k * (3 - 2 * k);
     const g = this.lv.goalCenter();
-    this.st.zoomMul = 1 + e * 0.35;
+    this.st.zoomMul = z0 + e * 0.35;
     this.st.cy = this.st.cy + (g.y - this.st.cy) * e * 0.6;
     const [glow, rays] = this.finishRays;
     const U = this.st.U;
     glow?.setAlpha(Math.min(1, k * 1.5)).setScale((U * (4 + e * 18)) / 128);
-    rays?.setAlpha(0.6 * Math.sin(k * Math.PI) + 0.2 * k).setScale(0.5 + e * 1.6).setRotation(this.finishT * 0.8);
-    if (was < 0.75 && this.finishT >= 0.75) this.hud.flashScreen(0xffe6a0, ses.opts.reducedMotion ? 0.35 : 0.9, 0.6);
-    if (was < 1.2 && this.finishT >= 1.2 && !ses.finished) {
+    // (Day 1: the sun is eaten, so no sun-rays come back)
+    rays?.setAlpha(this.mango ? 0 : 0.6 * Math.sin(k * Math.PI) + 0.2 * k).setScale(0.5 + e * 1.6).setRotation(ft * 0.8);
+    if (was < 0.75 && ft >= 0.75) this.hud.flashScreen(0xffe6a0, ses.opts.reducedMotion ? 0.35 : 0.9, 0.6);
+    if (was < 1.2 && ft >= 1.2 && !ses.finished) {
       ses.finished = true;
       const s = ses.s;
       try {
@@ -746,6 +763,19 @@ export class ClimbScene extends Phaser.Scene {
     // walking out of a won arena: a trotting bob (the sim keeps him on the floor)
     // TODO(hero): a real walk cycle (hero.playWalk) and a victory pose for the beat before it
     const bob = this.combat?.walkBob() ?? 0;
+    // the gada leaves his back when a foe is in reach (visual only)
+    this.hero.setArmed(
+      duel ||
+        ses.c.enemies.some((e) => {
+          const f = s.foes[e.i];
+          if (!f || f.down) return false;
+          const fp = foePos(e, f, tickF);
+          return Math.hypot(fp.x - x, fp.y - y) < 4;
+        }),
+    );
+    // stance: a journey's stretch sets it (a run's stride, a dive's plunge, the fighting ground);
+    // classic chapters: planted for a boss duel, head-first on the descents
+    this.hero.setMode(this.jv ? (duel ? 'arena' : modeOf(ses.c, s)) : duel ? 'arena' : lvl.dir === 'down' && s.vy < -6 ? 'dive' : 'climb');
     this.hero.update(dt, {
       x,
       y: y + bob,
