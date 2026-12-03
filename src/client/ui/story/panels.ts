@@ -129,16 +129,18 @@ export function playStory(root: HTMLElement, opts: StoryOpts): Promise<void> {
       );
     };
 
+    // an animated panel asks to be held until its action has played
+    let holdMs = AUTO_MS;
     const scheduleAuto = () => {
       clearTimers();
       timer = setTimeout(() => {
         if (voiceLive) {
           // let the narrator finish the line, but never hang
-          capTimer = setTimeout(next, Math.max(0, VOICE_CAP_MS - AUTO_MS));
+          capTimer = setTimeout(next, Math.max(0, VOICE_CAP_MS - holdMs));
           return;
         }
         next();
-      }, AUTO_MS);
+      }, holdMs);
     };
 
     const playVoice = (it: Item) => {
@@ -154,7 +156,7 @@ export function playStory(root: HTMLElement, opts: StoryOpts): Promise<void> {
         a.onended = () => {
           if (audio !== a) return;
           voiceLive = false;
-          if (Date.now() - shownAt >= AUTO_MS) {
+          if (Date.now() - shownAt >= holdMs) {
             clearTimers();
             timer = setTimeout(next, 600);
           }
@@ -188,6 +190,8 @@ export function playStory(root: HTMLElement, opts: StoryOpts): Promise<void> {
       shownAt = Date.now();
       const scene = el('div', `hs-scene kb${i % 3}${it.kind === 'recap' ? ' hs-sepia' : ''}`);
       scene.innerHTML = paint(it);
+      const want = Number(scene.querySelector('svg')?.getAttribute('data-hold'));
+      holdMs = !reduced && want > AUTO_MS ? Math.min(12000, want) : AUTO_MS;
       const prev = Array.from(stage.children);
       stage.appendChild(scene);
       // clean old scenes after the wash has covered them
