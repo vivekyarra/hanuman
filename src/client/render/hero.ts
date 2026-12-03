@@ -11,11 +11,13 @@ import {
   bodyKey,
   COMBAT_POSES,
   ensureBody,
+  ensureGada,
   ensureHead,
   ensureHeroRays,
   headAnchor,
   headKey,
   headScale,
+  gadaKey,
   HERO_META,
   HERO_RES,
   heroColors,
@@ -23,6 +25,7 @@ import {
   lookFor,
   mountainAnchor,
   MOVE_POSES,
+  slingAnchor,
   type HeroExpr,
   type HeroForm,
   type HeroLook,
@@ -48,6 +51,12 @@ export type HeroInput = {
 };
 
 type Action = { kind: 'smash' | 'hurt' | 'stagger'; t: number; dir: -1 | 1 | 0 };
+/** gada on the back (slung) → reaching over the shoulder (drawing) → in hand (armed) → back again */
+type ArmPhase = 'slung' | 'drawing' | 'armed' | 'sheathing';
+const DRAW_T = 0.17;
+const SHEATH_T = 0.25;
+/** seconds with no foe in range before he slings the gada back */
+const CALM_T = 1.5;
 
 type XY = { x: number; y: number };
 /** Graphics point lists only read x/y; skip allocating Vector2s every frame. */
@@ -114,6 +123,14 @@ export class HeroView {
   extraScale = 1;
   private parts: Particles | null;
   private last: HeroInput | null = null;
+  /** adult with the gada: it rides slung on his back out of combat */
+  private canSling: boolean;
+  private slung: HeroLook;
+  private gada: Phaser.GameObjects.Image | null = null;
+  private armPhase: ArmPhase = 'slung';
+  private armT = 0;
+  private foeNear = false;
+  private calm = 99;
 
   constructor(scene: Phaser.Scene, layer: Phaser.GameObjects.Layer, U: number, form: HeroForm, goldenTail: boolean, parts: Particles | null, level?: Level) {
     this.scene = scene;
@@ -126,6 +143,8 @@ export class HeroView {
     this.hasGrow = !!level && (!!level.growPerLedge || level.tiles.some((t) => t.k === 'seal' && t.power === 'grow'));
     this.burning = !!level?.burnRoofs;
     this.col = heroColors(this.look);
+    this.canSling = this.look.mace && this.look.form === 'adult';
+    this.slung = this.canSling ? { ...this.look, sling: true } : this.look;
     this.bakeAll();
     ensureHeroRays(scene);
     const add = (key: string, tint: number) => scene.add.image(0, 0, key).setBlendMode(Phaser.BlendModes.ADD).setTint(tint).setAlpha(0);
@@ -136,11 +155,15 @@ export class HeroView {
     this.fire = add('glow', 0xff4a18);
     this.rage = this.look.build === 'fierce' ? Math.min(1, Math.max(0.15, (this.day - 22) / 8)) : 0;
     this.tail = scene.add.graphics();
-    this.body = scene.add.image(0, 0, bodyKey(this.look, 'idle'));
+    this.body = scene.add.image(0, 0, bodyKey(this.slung, 'idle'));
     this.head = scene.add.image(0, 0, headKey(this.look, 'determined'));
-    this.arm = scene.add.image(0, 0, armKey(this.look, 'idle'));
+    this.arm = scene.add.image(0, 0, armKey(this.slung, 'idle'));
     this.eyeGlow = add('glow', 0xffe080);
     this.rig = scene.add.container(0, 0, [this.body, this.head, this.arm, this.eyeGlow]);
+    if (this.canSling) {
+      this.gada = scene.add.image(0, 0, gadaKey(this.look));
+      this.rig.addAt(this.gada, 0);
+    }
     if (this.look.ring) {
       this.ringGlint = add('p_spark', 0xfff0a0);
       this.rig.add(this.ringGlint);
@@ -177,9 +200,15 @@ export class HeroView {
     const sc = this.scene;
     const l = this.look;
     const U = this.U;
-    ensureBody(sc, l, U, false, MOVE_POSES);
-    ensureHead(sc, l, U, 'determined');
     const q = this.queue;
+    if (this.canSling) {
+      // out of combat he starts with the gada slung; the in-hand set follows first in the queue
+      ensureBody(sc, this.slung, U, false, MOVE_POSES);
+      ensureGada(sc, l, U);
+      for (const p of [...MOVE_POSES, 'draw'] as HeroPose[]) q.push(() => ensureBody(sc, l, U, false, [p]));
+      if (this.hasGrow) for (const p of MOVE_POSES) q.push(() => ensureBody(sc, this.slung, U, true, [p]));
+    } else ensureBody(sc, l, U, false, MOVE_POSES);
+    ensureHead(sc, l, U, 'determined');
     q.push(() => ensureHead(sc, l, U, 'determined', true));
     const exprs: HeroExpr[] = ['eager', 'wince', 'joy'];
     if (l.form !== 'child') exprs.push('snarl');
@@ -224,6 +253,17 @@ export class HeroView {
   /** Gada swing: wind-up then impact (combat hook). dir overrides facing for the swing. */
   playSmash(dir: -1 | 1 | 0 = 0) {
     this.action = { kind: 'smash', t: 0, dir };
+    // the swing always has the gada in hand: drawn in this very frame
+    this.armPhase = 'armed';
+    this.calm = 0;
+  }
+
+  /**
+   * A foe or a live boss duel is in range (Climb.ts, every frame): draw the gada; once
+   * nothing has been near for CALM_T, sling it back.
+   */
+  setArmed(on: boolean) {
+    this.foeNear = on;
   }
 
   /** Took a hit: recoil and wince (combat hook). */
@@ -361,6 +401,22 @@ export class HeroView {
     }
     if (this.hurtT > 0) this.hurtT -= dt;
     if (this.finishT >= 0) this.finishT += dt;
+    // ---- gada: slung ↔ in hand
+    let armed = !this.canSling;
+    if (this.canSling) {
+      this.calm = this.foeNear ? 0 : this.calm + dt;
+      const want = this.calm < CALM_T || act?.kind === 'smash';
+      this.armT += dt;
+      const ph = this.armPhase;
+      if (ph === 'slung' && want) this.setPhase('drawing');
+      else if (ph === 'drawing' && this.armT >= DRAW_T) this.setPhase('armed');
+      else if (ph === 'armed' && !want) this.setPhase('sheathing');
+      else if (ph === 'sheathing' && want) this.setPhase('drawing', DRAW_T * Math.max(0, 1 - this.armT / SHEATH_T));
+      else if (ph === 'sheathing' && this.armT >= SHEATH_T) this.setPhase('slung');
+      armed = this.armPhase !== 'slung';
+      // the reach over the shoulder (an action — smash, hurt — takes precedence)
+      if ((this.armPhase === 'drawing' || this.armPhase === 'sheathing') && !this.action) pose = 'draw';
+    }
     // ---- expression
     const day1 = this.day === 1;
     const prog = h.prog ?? 0;
@@ -402,11 +458,27 @@ export class HeroView {
     this.rig.setPosition(X, Y).setScale(sx * sc * facing, sy * sc).setRotation(tilt);
     // ---- layers
     const movePose: HeroPose = !h.grounded ? (h.vy > 1 ? 'leap' : 'fall') : 'idle';
-    const bk = this.pick(bodyKey(L, pose, grown), bodyKey(L, MOVE_POSES.includes(pose) ? pose : movePose));
-    const ak = this.pick(armKey(L, pose, grown), armKey(L, MOVE_POSES.includes(pose) ? pose : movePose));
+    const Lb = armed ? L : this.slung;
+    const fbPose = MOVE_POSES.includes(pose) ? pose : movePose;
+    // until the in-hand set is baked, fall back to the slung look (the gada stays on his back)
+    const fb = this.canSling ? this.slung : L;
+    const want = bodyKey(Lb, pose, grown);
+    const bk = this.pick(want, bodyKey(fb, fbPose));
+    const ak = bk === want ? this.pick(armKey(Lb, pose, grown), armKey(fb, fbPose)) : armKey(fb, fbPose);
+    const shown: HeroPose = bk === want ? pose : fbPose;
     this.place(this.body, bk, 0, 0);
     this.place(this.arm, ak, 0, 0);
-    const ha = headAnchor(L, bk === bodyKey(L, pose, grown) ? pose : MOVE_POSES.includes(pose) ? pose : movePose);
+    const ha = headAnchor(L, shown);
+    // the slung gada: its own image behind the body, swaying with his movement
+    if (this.gada) {
+      const onBack = !armed || bk !== want;
+      this.gada.setVisible(onBack);
+      if (onBack) {
+        const sa = slingAnchor(this.slung, shown);
+        const sway = Math.sin(this.t * 2.3) * 0.03 + Math.max(-0.18, Math.min(0.18, h.vy * 0.012)) + this.whip * 0.12 * Math.sin(this.t * 14);
+        this.place(this.gada, gadaKey(L), sa.x * U, sa.y * U, sa.rot + sway);
+      }
+    }
     // shrunk: keep the face readable (head scales up relative to the body)
     let hs = 1 + Math.max(0, 1 - h.scale) * 0.7;
     if (expr === 'puff') hs *= 1 + Math.sin(this.t * 16) * 0.025;
@@ -426,13 +498,13 @@ export class HeroView {
     this.eyeGlow.setPosition(ex, ey + nod).setScale((U * 0.32) / 128).setAlpha(glowExpr ? 0.55 + Math.sin(this.t * 9) * 0.15 : rageEye);
     // ---- story items
     if (this.ringGlint || this.jewelGlow) {
-      const ia = itemAnchors(L, pose);
+      const ia = itemAnchors(armed ? L : this.slung, shown);
       const tw = 0.5 + 0.5 * Math.sin(this.t * 3.1);
       this.ringGlint?.setPosition(ia.hand.x * U, ia.hand.y * U).setRotation(this.t * 1.5).setScale((U / 40) * (0.18 + tw * 0.25)).setAlpha(0.3 + tw * 0.6);
       this.jewelGlow?.setPosition(ia.waist.x * U, ia.waist.y * U).setScale((U * (0.26 + tw * 0.06)) / 128).setAlpha(0.3 + tw * 0.25);
     }
     if (this.herbGlow) {
-      const m = mountainAnchor(L, pose);
+      const m = mountainAnchor(L, shown);
       this.herbGlow.setPosition(m.x * U, m.y * U).setScale((U * 1.4) / 128).setAlpha(0.45 + Math.sin(this.t * 2.3) * 0.2);
     }
     // ---- fade (dissolve / reform)
@@ -488,7 +560,7 @@ export class HeroView {
     if (this.saffronExt < 0) this.saffron.setAlpha(divine ? (0.3 + 0.08 * Math.sin(this.t * 2.2)) * vis : 0);
     else this.saffron.setAlpha(this.saffronExt);
     // ---- tail + sash
-    const back = backAnchors(L, pose);
+    const back = backAnchors(L, shown);
     const toWorld = (bx: number, by: number) => {
       const lx = bx * U * sx * sc * facing;
       const ly = by * U * sy * sc;
@@ -504,6 +576,11 @@ export class HeroView {
     this.drawSash(dt, sa.x, sa.y, sc, facing, vis);
     const ta = toWorld(back.tail.x, back.tail.y);
     this.drawTail(dt, ta.x, ta.y, sc, facing, h, vis);
+  }
+
+  private setPhase(p: ArmPhase, t = 0) {
+    this.armPhase = p;
+    this.armT = t;
   }
 
   private chain(P: Pt[], ax: number, ay: number, seg: number, dt: number, gx: number, gy: number, damp: number) {

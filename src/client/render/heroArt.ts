@@ -17,7 +17,7 @@ import { addTex, makeCanvas, mix, VERM, type Ctx } from './paint';
 const INK = '#2A1309';
 
 export type HeroForm = 'child' | 'adult' | 'mace';
-export type HeroPose = 'idle' | 'leap' | 'fall' | 'cling' | 'windup' | 'smash' | 'hurt' | 'stagger';
+export type HeroPose = 'idle' | 'leap' | 'fall' | 'cling' | 'windup' | 'smash' | 'hurt' | 'stagger' | 'draw';
 export type HeroExpr = 'determined' | 'eager' | 'awe' | 'puff' | 'bite' | 'wince' | 'joy' | 'snarl';
 export type HeroPalette = 'bright' | 'dull' | 'divine';
 /** child (Days 1–4) · lean, humbled (5–17) · heroic (18+) · ferocious battle form (Lanka, 23–27) */
@@ -45,6 +45,8 @@ export type HeroLook = {
   jewel: boolean;
   /** battle-form escalation: 0 Days 23–25 · 1 Days 26–27 · 2 Days 28–29 · 3 Day 30 */
   rage: 0 | 1 | 2 | 3;
+  /** out of combat the gada rides slung on his back (hands free); painted separately */
+  sling?: boolean;
 };
 
 /** The hero's look for a chapter. `day` 0 = unknown: derive from the level's hero form. */
@@ -68,7 +70,7 @@ export const lookFor = (form: HeroForm, day = 0): HeroLook => {
   };
 };
 
-const sig = (l: HeroLook) => `${l.build[0]}${l.rage}${l.palette[0]}${l.jaw}${l.mace ? 'g' : ''}${l.mountain ? 'm' : ''}${l.ring ? 'r' : ''}${l.jewel ? 'j' : ''}`;
+const sig = (l: HeroLook) => `${l.build[0]}${l.rage}${l.palette[0]}${l.jaw}${l.mace ? 'g' : ''}${l.mountain ? 'm' : ''}${l.ring ? 'r' : ''}${l.jewel ? 'j' : ''}${l.sling ? 's' : ''}`;
 const headSig = (l: HeroLook) => `${l.build[0]}${l.rage}${l.palette[0]}${l.jaw}`;
 
 /** muscle mass: lean 0.8 → heroic 1.15 → fierce 1.42 (+0.25 when grown colossal) */
@@ -286,6 +288,11 @@ const POSES: Record<HeroPose, PoseDef> = {
     lean: -0.2, head: 0.15, armF: [1.6, 0.4], armB: [-1.7, 0.5], legF: [0.55, -0.7], legB: [0.05, -0.15], handF: 'open', handB: 'open', pointF: 0.3, pointB: 0, pleat: -0.4,
     mace: { hand: 'B', layer: 'behind', a: -1.2 },
   },
+  draw: {
+    // reaching over the near shoulder for the slung gada (draw / sling-back in-between)
+    lean: -0.08, head: -0.16, armF: [2.8, 0.75], armB: [-0.5, 0.5], legF: [0.3, -0.12], legB: [-0.34, -0.04], handF: 'grip', handB: 'fist', pointF: 0, pointB: -0.05, pleat: 0.1,
+    mace: { hand: 'F', layer: 'behind', a: 3.75 },
+  },
 };
 
 /** Near arm raised high with the mountain (Days 29–30); the gada moves to the far hand. */
@@ -298,8 +305,9 @@ const MOUNTAIN_ARM: Record<HeroPose, [number, number]> = {
   smash: [2.6, 0.1],
   hurt: [2.9, 0.3],
   stagger: [3.0, 0.2],
+  draw: [2.95, 0.12],
 };
-const MOUNTAIN_MACE: Record<HeroPose, number> = { idle: -0.45, leap: -2.0, fall: -2.7, cling: 0.35, windup: -1.3, smash: 0.9, hurt: -0.5, stagger: -1.3 };
+const MOUNTAIN_MACE: Record<HeroPose, number> = { idle: -0.45, leap: -2.0, fall: -2.7, cling: 0.35, windup: -1.3, smash: 0.9, hurt: -0.5, stagger: -1.3, draw: -2.5 };
 
 type Skel = {
   k: Build;
@@ -334,7 +342,7 @@ const skeleton = (l: HeroLook, pose: HeroPose): Skel => {
   const humble = l.build === 'lean';
   const proud = l.palette === 'divine';
   let mace: MaceSpec | null = null;
-  if (l.mace) mace = l.mountain ? { hand: 'B', layer: 'behind', a: MOUNTAIN_MACE[pose] } : base.mace;
+  if (l.mace && !l.sling) mace = l.mountain ? { hand: 'B', layer: 'behind', a: MOUNTAIN_MACE[pose] } : base.mace;
   let p = base;
   if (pose === 'idle' && child && mace) {
     // Day 3: Kubera's gada is far too heavy — dragged behind in both hands, head on the ground
@@ -1264,7 +1272,11 @@ const drawMace = (g: Ctx, s: Skel, l: HeroLook, P: Pal) => {
   const wr = front ? s.wrF : s.wrB;
   const fa = front ? s.armFa[0] + s.armFa[1] : s.armBa[0] + s.armBa[1];
   const grip = add(wr, dir(fa, child ? 0.036 : 0.042));
-  const L = child ? 0.95 : 1;
+  drawGada(g, grip, a, child ? 0.95 : 1, P);
+};
+
+/** Kubera's gada from the grip along shaft angle `a` (dir convention), scale L. */
+const drawGada = (g: Ctx, grip: J, a: number, L: number, P: Pal) => {
   const butt = add(grip, dir(a + Math.PI, 0.1 * L));
   const neck = add(grip, dir(a, 0.5 * L));
   const head = add(grip, dir(a, 0.64 * L));
@@ -2058,12 +2070,30 @@ const drawBodyLayer = (g: Ctx, l: HeroLook, pose: HeroPose, grown: boolean) => {
   drawThighCloth(g, s, l, P, false);
   drawTorso(g, s, l, P, grown);
   drawNeck(g, s, l, P);
+  if (l.mace && l.form === 'adult') drawStrap(g, s);
   drawLeg(g, s, l, P, true, grown);
   drawWaist(g, s, l, P);
   drawThighCloth(g, s, l, P, true);
   drawPleat(g, s, l, P);
   if (l.jewel) drawChudamani(g, s, l);
   if (s.mace?.layer === 'over') drawMace(g, s, l, P);
+};
+
+/** The gada's sling: a plain dark leather strap from the near shoulder across to the far hip. */
+const drawStrap = (g: Ctx, s: Skel) => {
+  g.save();
+  g.translate(s.hip[0], s.hip[1]);
+  g.rotate(s.lean);
+  const p = new Path2D();
+  p.moveTo(0.035, -0.655);
+  p.bezierCurveTo(0.06, -0.5, -0.02, -0.28, -0.13, -0.14);
+  line(g, p, LW * 5.2, 'rgba(20,10,6,0.35)');
+  line(g, p, LW * 4.2, '#3B2417');
+  line(g, p, LW * 1.2, 'rgba(120,84,56,0.55)');
+  g.setLineDash([0.012, 0.014]);
+  line(g, p, LW * 0.35, 'rgba(160,120,80,0.45)');
+  g.setLineDash([]);
+  g.restore();
 };
 
 /** Sita's chudamani: a pearl-and-gold hair jewel tied at the sash knot. */
@@ -2228,7 +2258,7 @@ const paintTail = (g: Ctx, l: HeroLook, pose: HeroPose, px: number) => {
 
 export const previewHero = (look: HeroLook, pose: HeroPose, px: number, o: { expr?: HeroExpr; blink?: boolean; bruise?: boolean; glow?: boolean; grown?: boolean; tail?: boolean } = {}) => {
   const grown = o.grown ?? false;
-  const body = paintLayer(px, BODY_BOX, (g) => drawBodyLayer(g, look, pose, grown));
+  const body = paintLayer(px, bodyBox(pose), (g) => drawBodyLayer(g, look, pose, grown));
   const arm = paintLayer(px, ARM_BOX, (g) => drawArmLayer(g, look, pose, grown));
   const head = paintLayer(px, HEAD_BOX, (g) => drawHeadLayer(g, look, { expr: o.expr ?? 'determined', blink: o.blink ?? false, bruise: o.bruise ?? false, glow: o.glow ?? false }));
   const W = 2.8 * px;
@@ -2241,6 +2271,15 @@ export const previewHero = (look: HeroLook, pose: HeroPose, px: number, o: { exp
     g.translate(fx, fy);
     PX = 1;
     paintTail(g, look, pose, px);
+    g.restore();
+  }
+  if (look.sling && look.mace) {
+    const gd = paintLayer(px, [-0.6, -0.75, 0.6, 0.75], (q) => drawGada(q, dir(SLING_A, -0.27), SLING_A, 1, palFor(look)));
+    const sa = slingAnchor(look, pose);
+    g.save();
+    g.translate(fx + sa.x * px, fy + sa.y * px);
+    g.rotate(sa.rot);
+    g.drawImage(gd.c, -gd.ox, -gd.oy);
     g.restore();
   }
   g.drawImage(body.c, fx - body.ox, fy - body.oy);
@@ -2263,14 +2302,32 @@ export const headKey = (l: HeroLook, expr: HeroExpr, blink = false, bruise = fal
 export const MOVE_POSES: HeroPose[] = ['idle', 'leap', 'fall', 'cling'];
 export const COMBAT_POSES: HeroPose[] = ['windup', 'smash', 'hurt', 'stagger'];
 const BODY_BOX: [number, number, number, number] = [-1.3, -2.4, 1.3, 0.35];
+/** the draw pose lifts the gada high over the head */
+const bodyBox = (pose: HeroPose): Box => (pose === 'draw' ? [-1.3, -3.2, 1.3, 0.35] : BODY_BOX);
 const ARM_BOX: [number, number, number, number] = [-1.4, -3.0, 1.8, 0.35];
 const HEAD_BOX: [number, number, number, number] = [-0.34, -0.5, 0.3, 0.32];
 
 export const ensureBody = (scene: Phaser.Scene, l: HeroLook, T: number, grown = false, poses: HeroPose[] = MOVE_POSES) => {
   for (const pose of poses) {
-    bake(scene, bodyKey(l, pose, grown), T, BODY_BOX, (g) => drawBodyLayer(g, l, pose, grown));
+    bake(scene, bodyKey(l, pose, grown), T, bodyBox(pose), (g) => drawBodyLayer(g, l, pose, grown));
     bake(scene, armKey(l, pose, grown), T, ARM_BOX, (g) => drawArmLayer(g, l, pose, grown));
   }
+};
+
+/** Slung gada: shaft angle in body coords (head up behind the shoulder, handle toward the hip). */
+const SLING_A = Math.PI + 0.42;
+export const gadaKey = (l: HeroLook) => `hg_${l.palette[0]}`;
+/** The slung gada as its own texture (origin = strap point), so it can sway and be drawn. */
+export const ensureGada = (scene: Phaser.Scene, l: HeroLook, T: number) => {
+  const key = gadaKey(l);
+  bake(scene, key, T, [-0.6, -0.75, 0.6, 0.75], (g) => drawGada(g, dir(SLING_A, -0.27), SLING_A, 1, palFor(l)));
+  return key;
+};
+/** Where the slung gada's strap point sits on the back (body coords), and its rotation. */
+export const slingAnchor = (l: HeroLook, pose: HeroPose): { x: number; y: number; rot: number } => {
+  const s = skeleton(l, pose);
+  const c = s.toW([-0.19, -0.42]);
+  return { x: c[0], y: c[1], rot: s.lean };
 };
 
 export const ensureHead = (scene: Phaser.Scene, l: HeroLook, T: number, expr: HeroExpr, blink = false, bruise = false, glow = false) => {

@@ -2,7 +2,7 @@
 import * as Phaser from 'phaser';
 import { audio } from '../audio/synth';
 import type { ClimbController, ClimbHooks, ClimbStart } from '../bridge';
-import { compile, DT, formatTime, initState, makeFeed, step, VIEW_H, type Compiled, type Feed, type SimState } from '../../shared/sim/engine';
+import { compile, DT, foePos, formatTime, initState, makeFeed, step, VIEW_H, type Compiled, type Feed, type SimState } from '../../shared/sim/engine';
 import type { AmbushTrap, InputEvent, Level, StrikeEvent, Tile } from '../../shared/types';
 import { Backdrop } from '../render/backdrop';
 import { Chrome } from '../render/chrome';
@@ -682,6 +682,16 @@ export class ClimbScene extends Phaser.Scene {
     this.bd.update(this.st.cy, this.st.L.ppu * this.st.zoomMul, prog, dt, this.st.cy / lvl.height);
     this.lv.update(dt, s, tickF, x, y);
     this.combat?.update(dt, s, tickF, x, y);
+    // the gada leaves his back when a foe is in reach (visual only)
+    this.hero.setArmed(
+      duel ||
+        ses.c.enemies.some((e) => {
+          const f = s.foes[e.i];
+          if (!f || f.down) return false;
+          const fp = foePos(e, f, tickF);
+          return Math.hypot(fp.x - x, fp.y - y) < 4;
+        }),
+    );
     this.hero.update(dt, {
       x,
       y,
