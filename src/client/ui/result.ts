@@ -45,6 +45,9 @@ export type ResultActions = {
   onReplay(): void;
   onWatchBest(): void;
   onEnemy(): void;
+  /** Trials of Lanka: "Think you can build harder? Forge a Trial" */
+  onForge(): void;
+  onTrials(): void;
   loadFalls(): Promise<FallsResponse | null>;
 };
 
@@ -188,6 +191,12 @@ export const renderResult = (d: ResultData, a: ResultActions): { el: HTMLElement
     btn('↻ Replay', () => a.onReplay(), { kind: 'link', aria: 'Replay this chapter' }),
     btn("▶ Today's best", () => a.onWatchBest(), { kind: 'link', aria: "Watch today's best climb" }),
     btn(`Become ${role.name}`, () => a.onEnemy(), { kind: 'link' }),
+    btn('⚔ Trials', () => a.onTrials(), { kind: 'link', aria: 'Trials of Lanka' }),
+  );
+  const forgeCta = btn(
+    h('span', { class: 'btn-label' }, 'Think you can build harder? ', h('b', null, 'Forge a Trial ⚒')),
+    () => a.onForge(),
+    { kind: 'link', cls: 'rc-forge-cta', aria: 'Think you can build harder? Forge a Trial' },
   );
 
   const blessing = d.blessing ? h('div', { class: 'rc-blessing' }, d.blessing) : null;
@@ -197,7 +206,7 @@ export const renderResult = (d: ResultData, a: ResultActions): { el: HTMLElement
     { class: `rc paper framed medal-${d.medal}` },
     head,
     h('div', { class: 'rc-col rc-a' }, hero, blessing, jai),
-    h('div', { class: 'rc-col rc-b' }, army, actions, links),
+    h('div', { class: 'rc-col rc-b' }, army, actions, links, forgeCta),
   );
   const el = h('section', { class: 'screen result', 'aria-label': 'Result' }, h('div', { class: 'rc-glow', 'aria-hidden': 'true' }), card);
 

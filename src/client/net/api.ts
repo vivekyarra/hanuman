@@ -20,6 +20,18 @@ import type {
   SubmitRequest,
   SubmitResponse,
   TodayStats,
+  DefendResponse,
+  ForgeMeResponse,
+  ProveRequest,
+  ProveResponse,
+  PublishRequest,
+  PublishResponse,
+  TrialListResponse,
+  TrialResponse,
+  TrialStartRequest,
+  TrialStartResponse,
+  TrialSubmitResponse,
+  TrialTab,
 } from '../../shared/api';
 import { BUILT_DAYS } from '../../shared/levels/index';
 import { DEFAULT_SEASON_START, dayFor, rankTitle } from '../../shared/story';
@@ -100,6 +112,20 @@ export const api = {
   climbStrike: async (req: ClimbStrikeRequest): Promise<SimpleResponse | null> =>
     okOrErr(await raw<SimpleResponse>('POST', '/api/climb/strike', req, 3000)),
   ambush: async (req: AmbushRequest): Promise<SimpleResponse | null> => okOrErr(await raw<SimpleResponse>('POST', '/api/ambush', req)),
+
+  // ---- Trials of Lanka
+  forgeMe: async (): Promise<ForgeMeResponse | null> => okBody(await raw<ForgeMeResponse>('GET', '/api/forge/me', undefined, 6000)),
+  defend: async (): Promise<DefendResponse | null> => okBody(await raw<DefendResponse>('GET', '/api/forge/defend', undefined, 4000)),
+  prove: async (req: ProveRequest): Promise<ProveResponse | null> => okOrErr(await raw<ProveResponse>('POST', '/api/forge/prove', req, 12000)),
+  publish: async (req: PublishRequest): Promise<PublishResponse | null> => okOrErr(await raw<PublishResponse>('POST', '/api/forge/publish', req, 15000)),
+  trials: async (tab: TrialTab): Promise<TrialListResponse | null> => okBody(await raw<TrialListResponse>('GET', `/api/trials?tab=${tab}`)),
+  trial: async (id: string): Promise<TrialResponse | null> => okOrErr(await raw<TrialResponse>('GET', `/api/trials/${encodeURIComponent(id)}`)),
+  trialFalls: async (id: string): Promise<FallsResponse | null> =>
+    okBody(await raw<FallsResponse>('GET', `/api/trials/${encodeURIComponent(id)}/falls`, undefined, 5000)),
+  trialStart: async (id: string, req: TrialStartRequest): Promise<TrialStartResponse | null> =>
+    okBody(await raw<TrialStartResponse>('POST', `/api/trials/${encodeURIComponent(id)}/start`, req, 5000)),
+  trialSubmit: async (id: string, req: SubmitRequest): Promise<TrialSubmitResponse | null> =>
+    okOrErr(await raw<TrialSubmitResponse>('POST', `/api/trials/${encodeURIComponent(id)}/submit`, req, 12000)),
 };
 
 // ------------------------------------------------------------ offline support
@@ -159,5 +185,8 @@ export const offlineInit = (): InitResponse => {
     ambush: [],
     asuraPoints: 0,
     peaceMode: prefs.peace,
+    postTrial: null,
+    prasad: 0,
+    forgerRank: 'Vanara',
   };
 };

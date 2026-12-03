@@ -243,6 +243,9 @@ export class Hud {
     this.scene.tweens.add({ targets: c, alpha: 0, scale: s * 0.9, delay: 3000, duration: 400, onComplete: () => c.destroy() });
   }
 
+  /** label of the pause menu's 'map' action */
+  exitLabel = 'Story Map';
+
   /** "Watching u/name" ribbon for replays. */
   setRibbon(text: string | null) {
     this.ribbon?.destroy();
@@ -286,7 +289,7 @@ export class Hud {
     const items: [MenuAction, string, string][] = [
       ['resume', 'Resume', VERM],
       ['restart', 'Restart', '#B8742A'],
-      ['map', 'Story Map', '#1F3A6B'],
+      ['map', this.exitLabel, '#1F3A6B'],
       ['sound', this.muted ? 'Sound: off' : 'Sound: on', '#3E7D3A'],
     ];
     const kids: Phaser.GameObjects.GameObject[] = [panel, title];

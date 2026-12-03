@@ -198,6 +198,8 @@ export class ClimbScene extends Phaser.Scene {
     this.hud.setShakti(ses.s.shakti, true);
     this.chrome.raise(this.st);
     if (ses.replay && ses.opts.replay) this.hud.setRibbon(`Watching u/${ses.opts.replay.name}`);
+    else if (ses.opts.ribbon) this.hud.setRibbon(ses.opts.ribbon);
+    if (ses.opts.exitLabel) this.hud.exitLabel = ses.opts.exitLabel;
     if (ses.opts.showHints && !ses.replay) this.hud.showHands();
     this.bubbles = lvl.tiles.filter((t): t is Extract<Tile, { k: 'bubble' }> => t.k === 'bubble').map((b) => ({ y: b.y, who: b.who, text: b.text, done: false }));
     this.snapPrev();
