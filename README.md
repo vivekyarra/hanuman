@@ -30,6 +30,12 @@ npm run check-levels
 npm run dev         # devvit playtest (needs `npm run login` first)
 ```
 
+**Try multiplayer locally.** With `npm run dev:local` running:
+
+1. Open `http://localhost:5178/game.html?mode=play` in one browser and start climbing.
+2. Open `http://localhost:5178/game.html?mode=enemy&as=friend` in a second browser (or a private window).
+3. In the second browser, tap **Invade ⚡**, then tap a column to strike. The dev server relays realtime messages between the two browsers.
+
 Design spec: [`docs/SPEC.md`](docs/SPEC.md). Submission material: [`submission/`](submission/).
 
 ## Install on a subreddit

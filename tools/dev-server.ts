@@ -7,6 +7,7 @@
 // Env:  PORT (5178) · DAY (default: latest built day = "today") · SEED_PLAYERS (400)
 // Query flags (sticky via cookie, also read from the Referer so /api calls inherit the page's flag):
 //   ?anon=1        logged-out user         ?anon=0   back to the test user
+//   ?as=name       play as another local user (open a second browser as the invader)
 //   ?postDay=N     pretend the post being viewed is chapter N's post
 import { existsSync } from 'node:fs';
 import path from 'node:path';
@@ -167,13 +168,17 @@ const main = async () => {
     const pd = Number(flag(req, 'postDay'));
     const postDay = Number.isInteger(pd) && pd >= 1 && pd <= 30 ? pd : Math.min(day, BUILT_DAYS);
     const postId = redditState.posts.find((p) => p.postData.day === postDay)?.id ?? 't3_fake_unmapped';
-    return anon ? depsFor(undefined, undefined, postId) : depsFor(DEV_UID, DEV_NAME, postId);
+    if (anon) return depsFor(undefined, undefined, postId);
+    // ?as=<name>: a second local player (two browsers = climber + invader)
+    const as = flag(req, 'as');
+    if (as && /^[A-Za-z0-9_-]{3,20}$/.test(as) && as !== DEV_NAME) return depsFor(`t2_dev_${as}`, as, postId);
+    return depsFor(DEV_UID, DEV_NAME, postId);
   };
 
   const app = new Hono();
   // remember the flags in cookies so later page loads (and /api calls without a Referer) agree
   app.use('*', async (c, next) => {
-    for (const k of ['anon', 'postDay']) {
+    for (const k of ['anon', 'postDay', 'as']) {
       const q = new URL(c.req.url).searchParams.get(k);
       if (q !== null && getCookie(c, `dev_${k}`) !== q) setCookie(c, `dev_${k}`, q, { path: '/' });
     }
