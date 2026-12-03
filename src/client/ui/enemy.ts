@@ -1,10 +1,10 @@
 // "Become the Enemy" lobby (live invasion list or async ambush) and the
-// invader's small result card (SPEC §7.6).
+// invader's result card (SPEC §7.6) — the crimson side of the design system.
 import type { OpenClimb } from '../../shared/api';
 import { chapter } from '../../shared/story';
-import { backSvg, lotusCrest, mandala, roleIconSvg } from './art';
+import { roleIconSvg } from './art';
+import { button, chip, icon, iconButton, keyArt, panel, skeleton } from './ds';
 import { h, uName } from './dom';
-import { btn } from './kit';
 import { roleFor } from './roles';
 
 export type LobbyOpts = {
@@ -23,15 +23,26 @@ const ago = (startedAt: number) => {
   return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
 };
 
+const sigil = (role: ReturnType<typeof roleFor>) => h('div', { class: 'foe-sigil', 'aria-hidden': 'true' }, h('span', { class: 'foe-sigil-ring' }), h('span', { class: 'foe-sigil-ico', html: roleIconSvg(role.icon, 64) }));
+
 export const renderLobby = (o: LobbyOpts): HTMLElement => {
   const role = roleFor(o.day);
   const ch = chapter(o.day);
   const list = h('div', { class: 'lobby-list', 'aria-live': 'polite' });
-  if (o.climbs === null) list.append(h('p', { class: 'lobby-wait' }, 'Listening for climbers…'));
-  else if (!o.climbs.length) {
+  if (o.climbs === null) {
+    list.setAttribute('aria-busy', 'true');
     list.append(
-      h('p', { class: 'lobby-none' }, 'No vanara is climbing right now.'),
-      h('p', { class: 'lobby-none-sub' }, `Set an ambush instead — up to 3 traps on Day ${o.day}. You earn Asura points whenever a climber falls to one.`),
+      h('p', { class: 'lobby-wait' }, 'Listening for climbers…'),
+      ...[0, 1].map(() => h('div', { class: 'lobby-climb is-skel' }, skeleton('10px', '10px', 'round'), skeleton('60%', '16px'), skeleton('84px', '40px'))),
+    );
+  } else if (!o.climbs.length) {
+    list.append(
+      h(
+        'div',
+        { class: 'lobby-none-box' },
+        h('span', { html: icon('eye', 22) }),
+        h('div', null, h('p', { class: 'lobby-none' }, 'No vanara is climbing right now.'), h('p', { class: 'lobby-none-sub' }, `Set an ambush instead — up to 3 traps on Day ${o.day}. You earn Asura points whenever a climber falls to one.`)),
+      ),
     );
   } else {
     for (const c of o.climbs.slice(0, 4)) {
@@ -39,33 +50,32 @@ export const renderLobby = (o: LobbyOpts): HTMLElement => {
         h(
           'div',
           { class: 'lobby-climb' },
-          h('span', { class: 'lc-live', 'aria-hidden': 'true' }),
+          h('span', { class: 'ds-live-dot', 'aria-hidden': 'true' }),
           h('div', { class: 'lc-text' }, h('b', null, uName(c.name)), h('span', null, `climbing for ${ago(c.startedAt)}`)),
-          btn('Invade ⚡', () => o.onInvade(c), { kind: 'primary', size: 'sm', cls: 'lc-go', aria: `Become ${role.name} in ${uName(c.name)}'s climb` }),
+          button('Invade', () => o.onInvade(c), { kind: 'danger', size: 'sm', icon: 'bolt', cls: 'lc-go', aria: `Become ${role.name} in ${uName(c.name)}'s climb` }),
         ),
       );
     }
   }
+  const live = !!(o.climbs && o.climbs.length);
   return h(
     'section',
-    { class: 'screen lobby', 'aria-label': `Become ${role.name}` },
-    btn('', () => o.onBack(), { kind: 'icon', icon: backSvg(), cls: 'lobby-back', aria: 'Back' }),
+    { class: 'screen lobby foe', 'aria-label': `Become ${role.name}` },
+    keyArt('vigil', { embers: 10, rays: false, cls: 'foe-art' }),
+    h('header', { class: 'foe-head' }, iconButton('back', 'Back', () => o.onBack(), 'lobby-back'), chip(['Asura points ', h('b', { class: 'ds-num' }, String(o.asuraPoints))], { icon: 'bolt', tone: 'blood', cls: 'lobby-points' })),
     h(
       'div',
-      { class: 'lobby-card framed indigo' },
-      h('div', { class: 'crest', html: lotusCrest(96) }),
-      h('div', { class: 'lobby-hero' }, h('div', { class: 'lobby-mandala', html: mandala(180) }), h('div', { class: 'lobby-icon', html: roleIconSvg(role.icon, 84) })),
-      h('p', { class: 'lobby-kicker' }, `Day ${o.day} · ${ch.title}`),
-      h('h2', { class: 'lobby-title' }, `Become ${role.name}`),
-      h('p', { class: 'lobby-verb' }, role.verb, ' Every strike glows 0.8 s before it lands — be fierce, be fair.'),
+      { class: 'foe-main' },
+      sigil(role),
+      h('p', { class: 'ds-eyebrow foe-kicker' }, `Day ${o.day} · ${ch.title}`),
+      h('h2', { class: 'foe-title' }, 'Become ', h('span', null, role.name)),
+      h('p', { class: 'foe-verb' }, role.verb, ' Every strike glows 0.8 s before it lands — be fierce, be fair.'),
+    ),
+    panel(
+      { variant: ['glass', 'ornate'], class: 'foe-card' },
+      h('div', { class: 'foe-card-head' }, h('span', { class: 'ds-eyebrow' }, live ? 'Live climbs' : 'Climbers'), button('Look again', () => o.onRefresh(), { kind: 'ghost', size: 'sm', icon: 'retry' })),
       list,
-      h(
-        'div',
-        { class: 'lobby-actions' },
-        o.canAmbush ? btn('Set an Ambush', () => o.onAmbush(), { kind: o.climbs && o.climbs.length ? 'paper' : 'primary', size: 'lg' }) : null,
-        btn('↻ Look again', () => o.onRefresh(), { kind: 'link' }),
-      ),
-      h('p', { class: 'lobby-points' }, 'Your Asura points: ', h('b', null, String(o.asuraPoints))),
+      o.canAmbush ? button('Set an ambush', () => o.onAmbush(), { kind: live ? 'secondary' : 'danger', size: 'lg', icon: 'swords', block: true, cls: 'foe-ambush' }) : null,
     ),
   );
 };
@@ -73,18 +83,24 @@ export const renderLobby = (o: LobbyOpts): HTMLElement => {
 export const renderInvaderResult = (o: { day: number; climber: string; falls: number; reason: 'finished' | 'left'; onDone(): void; onAgain(): void }) => {
   const role = roleFor(o.day);
   const pts = o.falls * 10;
+  const won = o.falls > 0;
   return h(
     'section',
-    { class: 'screen lobby', 'aria-label': 'Invasion result' },
+    { class: `screen lobby foe inv-result ${won ? 'is-win' : 'is-loss'}`, 'aria-label': 'Invasion result' },
+    keyArt('vigil', { embers: won ? 16 : 4, rays: false, cls: 'foe-art' }),
     h(
       'div',
-      { class: 'lobby-card framed indigo inv-result' },
-      h('div', { class: 'crest', html: lotusCrest(96) }),
-      h('div', { class: 'lobby-hero' }, h('div', { class: 'lobby-mandala', html: mandala(180) }), h('div', { class: 'lobby-icon', html: roleIconSvg(role.icon, 84) })),
-      h('p', { class: 'lobby-kicker' }, o.reason === 'left' ? 'Hanuman left the battle' : `${uName(o.climber)} reached the top`),
-      h('h2', { class: 'lobby-title' }, o.falls ? `You caused ${o.falls} ${o.falls === 1 ? 'fall' : 'falls'}` : 'Hanuman stood firm'),
-      h('p', { class: 'inv-points' }, 'Asura points ', h('b', null, `+${pts}`)),
-      h('div', { class: 'lobby-actions' }, btn('Done', () => o.onDone(), { kind: 'primary', size: 'lg' }), btn('Find another climber', () => o.onAgain(), { kind: 'link' })),
+      { class: 'foe-main inv-main' },
+      sigil(role),
+      h('p', { class: 'ds-eyebrow foe-kicker' }, o.reason === 'left' ? 'Hanuman left the battle' : `${uName(o.climber)} reached the top`),
+      h('h2', { class: 'foe-title inv-title' }, won ? `${o.falls} ${o.falls === 1 ? 'fall' : 'falls'} caused` : 'Hanuman stood firm'),
+      h('div', { class: 'inv-points' }, h('span', { class: 'ds-eyebrow' }, 'Asura points'), h('b', { class: 'ds-num' }, `+${pts}`)),
+    ),
+    h(
+      'div',
+      { class: 'inv-actions' },
+      button('Done', () => o.onDone(), { kind: 'primary', size: 'lg', block: true }),
+      button('Find another climber', () => o.onAgain(), { kind: 'ghost', icon: 'retry' }),
     ),
   );
 };

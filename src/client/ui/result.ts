@@ -1,15 +1,16 @@
-// THE result card (SPEC §8.2 #6 + §7.1): one screen, chapter art, medal, time,
-// streak, Jai, rank, today's top 3 + neighbours, "where the army fell", actions.
+// Result screen (SPEC §8.2 #6 + §7.1), cinematic edition: a title card slams
+// in over the leap key art, stars stamp one by one, the time and rank count
+// up, then the army panel rises — leaderboard snippet, streak flame, Jai, the
+// "where the army fell" map — and the actions: Share · Try again · Next.
+// A rejected / offline run plays the sombre variant instead.
 import type { FallsResponse, LbEntry, Medal, SubmitOk } from '../../shared/api';
 import type { Level } from '../../shared/types';
 import { formatTime } from '../../shared/sim/engine';
 import { chapter } from '../../shared/story';
-import { conchSvg, flagSvg, flameSvg, joinSvg, mapSvg, medalSvg, shareSvg, swordsSvg } from './art';
-import { chapterArt, fillArt } from './chapter';
+import { button, chip, haptic, icon, keyArt, medalStars, panel, progress, stars } from './ds';
 import { h, sleep, uName } from './dom';
 import { fallMapSvg } from './fallmap';
 import { countUp, flyText, isReduced, petalBurst } from './fx';
-import { btn } from './kit';
 import { roleFor } from './roles';
 import { sfx } from './sound';
 
@@ -46,194 +47,224 @@ export type ResultActions = {
   onWatchBest(): void;
   onEnemy(): void;
   loadFalls(): Promise<FallsResponse | null>;
+  /** next chapter, when it can be played */
+  onNext?: () => void;
 };
 
 const MEDAL_LABEL: Record<Medal, string> = { gold: 'Gold', silver: 'Silver', bronze: 'Bronze' };
-const MEDAL_ICON = ['👑', '🥈', '🥉'];
 const msToTicks = (ms: number) => Math.round((ms * 60) / 1000);
-const secs = (ms: number) => `${(Math.abs(ms) / 1000).toFixed(1)} s`;
+const secs = (ms: number) => `${(Math.abs(ms) / 1000).toFixed(2)}s`;
 
-const lbRow = (e: LbEntry, i: number) =>
+const lbRow = (e: LbEntry) =>
   h(
     'li',
-    { class: `lb-row ${e.me ? 'me' : ''}` },
-    h('span', { class: 'lb-medal', 'aria-hidden': 'true' }, MEDAL_ICON[i] ?? `#${e.rank}`),
-    h('span', { class: 'lb-name' }, e.me ? 'You' : uName(e.name), e.invaded ? h('span', { class: 'lb-sword', title: 'Survived an invader' }, ' ⚔') : null),
-    h('span', { class: 'lb-time' }, formatTime(msToTicks(e.ms))),
+    { class: `lb-row ${e.me ? 'me' : ''} r${e.rank}` },
+    h('span', { class: 'lb-rank ds-num' }, e.rank <= 3 ? h('span', { class: 'lb-crown', html: icon(e.rank === 1 ? 'crown' : 'star', 14) }) : null, String(e.rank)),
+    h('span', { class: 'lb-name' }, e.me ? 'You' : uName(e.name), e.invaded ? h('span', { class: 'lb-sword', title: 'Survived an invader', html: icon('swords', 13) }) : null),
+    h('span', { class: 'lb-time ds-num' }, formatTime(msToTicks(e.ms))),
   );
 
 export const renderResult = (d: ResultData, a: ResultActions): { el: HTMLElement; play(): Promise<void> } => {
   const ch = chapter(d.day);
   const s = d.server;
   const role = roleFor(d.day);
+  const sombre = d.status === 'rejected';
+  const nStars = sombre ? 0 : medalStars(d.medal);
 
-  // ---------------- header: painted chapter art in a gold frame
-  const ribbon = d.newBest ? h('div', { class: 'rc-ribbon', 'aria-label': 'New best' }, h('span', null, 'NEW BEST')) : null;
-  const invBadge = d.invader
-    ? h('div', { class: 'rc-invaded', title: `Invaded by ${uName(d.invader)}` }, h('span', { html: swordsSvg(18) }), 'Survived an invader')
-    : null;
-  const artEl = h('div', { class: 'rc-art', html: chapterArt(d.day) });
-  fillArt(artEl);
-  const head = h(
+  // ---------------- title card
+  const titleCard = h(
     'header',
-    { class: 'rc-head' },
-    artEl,
-    h('div', { class: 'rc-art-shade' }),
-    h('div', { class: 'rc-chapter' }, h('span', { class: 'rc-day' }, `Day ${d.day} · Chapter complete`), h('h2', { class: 'rc-title' }, ch.title)),
-    ribbon,
-    invBadge,
+    { class: 'rs-titlecard' },
+    h('p', { class: 'ds-eyebrow rs-kicker' }, `Day ${d.day} · ${sombre ? 'Climb not verified' : 'Chapter complete'}`),
+    h('h1', { class: 'rs-title' }, ch.title),
+    h('div', { class: 'rs-flare', 'aria-hidden': 'true' }),
   );
 
-  // ---------------- hero: medal · time · streak
-  const medalEl = h('div', { class: `rc-medal m-${d.medal}`, html: medalSvg(d.medal, 84) });
-  const timeVal = h('div', { class: 'rc-time-val', 'aria-live': 'polite' }, '0:00.00');
+  // ---------------- stars + medal
+  const starEl = stars(nStars, 40, 'rs-stars');
+  const medalTag = sombre ? null : h('span', { class: `rs-medal m-${d.medal}` }, `${MEDAL_LABEL[d.medal]} medal`);
+  const ribbon = d.newBest && !sombre ? h('span', { class: 'rs-newbest' }, h('span', { html: icon('sparkle', 14) }), 'New best') : null;
+
+  // ---------------- time
+  const timeVal = h('div', { class: 'rc-time-val rs-time ds-num', 'aria-live': 'polite' }, '0:00.00');
   const fallsVal = h('b', null, '0');
   const motesVal = h('b', null, '0');
-  const flame = h('div', { class: `rc-streak ${d.streak > 0 ? 'lit' : ''}` }, h('div', { class: 'rc-flame', html: flameSvg(34) }), h('b', { class: 'rc-streak-n' }, String(d.streak)), h('span', null, 'day streak'));
+  const subStats = h(
+    'div',
+    { class: 'rs-chips' },
+    chip([fallsVal, d.falls === 1 ? ' fall' : ' falls'], { icon: 'fall' }),
+    chip([motesVal, ' motes'], { icon: 'mote', tone: 'gold' }),
+    d.invader ? chip(['Survived ', h('b', null, uName(d.invader))], { icon: 'swords', tone: 'blood', title: `Invaded by ${uName(d.invader)}` }) : null,
+  );
   const hero = h(
-    'div',
-    { class: 'rc-hero' },
-    h('div', { class: 'rc-medal-wrap' }, medalEl, h('span', { class: `rc-medal-label ml-${d.medal}` }, MEDAL_LABEL[d.medal])),
-    h(
-      'div',
-      { class: 'rc-time' },
-      timeVal,
-      h('div', { class: 'rc-sub' }, h('span', { class: 'chip chip-falls' }, fallsVal, d.falls === 1 ? ' fall' : ' falls'), h('span', { class: 'chip chip-motes' }, motesVal, ' motes')),
-    ),
-    flame,
+    'section',
+    { class: 'rs-hero', 'aria-label': 'Your climb' },
+    h('div', { class: 'rs-stars-row' }, starEl),
+    h('div', { class: 'rs-tags' }, medalTag, ribbon),
+    h('p', { class: 'rs-time-label ds-eyebrow' }, 'Time'),
+    timeVal,
+    subStats,
   );
 
-  // ---------------- Jai meter
-  const fill = h('div', { class: 'jai-fill' });
-  const flag = h('div', { class: 'jai-flag', html: flagSvg(24) });
-  const pctEl = h('b', { class: 'jai-pct' }, `${Math.round(d.jaiBefore)}%`);
-  const conch = h('div', { class: 'jai-conch', html: conchSvg(40) });
-  const jai = h(
+  // ---------------- rank + streak
+  const flame = h(
     'div',
-    { class: 'rc-jai', role: 'group', 'aria-label': `Community Jai meter ${Math.round(d.jaiAfter)} percent` },
-    conch,
-    h(
-      'div',
-      { class: 'jai-body' },
-      h('div', { class: 'jai-top' }, h('span', { class: 'jai-army' }, h('b', null, String(d.players)), ' vanaras today'), h('span', { class: 'jai-label' }, 'Jai ', pctEl)),
-      h('div', { class: 'jai-track' }, fill, flag, h('div', { class: 'jai-ticks' })),
-    ),
+    { class: `rs-streak ${d.streak > 0 ? 'lit' : ''}`, 'aria-label': `${d.streak} day streak` },
+    h('span', { class: 'rs-flame', html: icon('flame', 30) }),
+    h('b', { class: 'ds-num' }, String(d.streak)),
+    h('span', null, 'day streak'),
   );
-  const setJai = (pct: number) => {
-    const p = Math.max(0, Math.min(100, pct));
-    fill.style.width = `${p}%`;
-    flag.style.left = `${p}%`;
-  };
-  setJai(d.jaiBefore);
-
-  // ---------------- army: rank / top 3 / neighbours + fall map
-  let armyLeft: HTMLElement;
   let rankNum: HTMLElement | null = null;
+  let rankBlock: HTMLElement;
   if (s) {
-    rankNum = h('b', { class: 'rk-num' }, `#${s.of}`);
-    const above = s.neighbors.filter((n) => n.ms < s.ms && !n.me).sort((x, y) => y.ms - x.ms)[0];
-    const below = s.neighbors.filter((n) => n.ms > s.ms && !n.me).sort((x, y) => x.ms - y.ms)[0];
-    const neigh = h('div', { class: 'rc-neigh' });
-    if (above) neigh.append(h('p', null, h('b', null, uName(above.name)), ` beat you by ${secs(s.ms - above.ms)} — `, btn('try again?', () => a.onReplay(), { kind: 'link', cls: 'inline-link' })));
-    if (below && !above && s.rank !== 1) neigh.append(h('p', null, 'You beat ', h('b', null, uName(below.name)), ` by ${secs(below.ms - s.ms)}`));
-    if (!above && s.rank === 1) neigh.append(h('p', { class: 'rc-first' }, '👑 Fastest vanara today!'));
-    armyLeft = h(
+    rankNum = h('b', { class: 'rs-rank-num ds-num' }, `#${s.of}`);
+    rankBlock = h(
       'div',
-      { class: 'rc-rankcol' },
-      h('div', { class: 'rc-rank' }, rankNum, h('span', { class: 'rk-of' }, `of ${s.of} vanaras`)),
-      h('div', { class: 'rc-pct' }, h('span', { class: 'pct-bar' }, h('span', { class: 'pct-fill', style: `width:${Math.round(s.percentile)}%` })), `faster than ${Math.round(s.percentile)}%`),
-      h('div', { class: 'rc-sec-title' }, "Today's top vanaras"),
-      h('ol', { class: 'lb' }, ...s.top3.slice(0, 3).map(lbRow)),
-      neigh,
+      { class: 'rs-rank' },
+      h('span', { class: 'ds-eyebrow' }, 'Rank today'),
+      h('div', { class: 'rs-rank-line' }, rankNum, h('span', { class: 'rs-of ds-num' }, `of ${s.of}`)),
+      h('span', { class: 'rs-pct' }, `Faster than ${Math.round(s.percentile)}%`),
     );
   } else {
-    armyLeft = h(
+    rankBlock = h(
       'div',
-      { class: 'rc-rankcol rc-offline' },
-      h('div', { class: 'rc-offline-ico', 'aria-hidden': 'true' }, d.status === 'rejected' ? '✧' : '☁'),
-      h('p', { class: 'rc-offline-title' }, d.status === 'rejected' ? 'This climb could not be verified' : 'Time saved locally — will sync'),
+      { class: 'rs-rank rs-offline' },
+      h('span', { class: 'rs-off-ico', html: icon(sombre ? 'shield' : 'cloud', 26) }),
       h(
-        'p',
-        { class: 'rc-offline-sub' },
-        d.status === 'rejected'
-          ? 'Every time on the board is re-checked by the server. Leap again to join the ranks!'
-          : 'Your climb is safe on this device. Rank and the army appear once you are back online.',
+        'div',
+        null,
+        h('p', { class: 'rs-off-title' }, sombre ? 'This climb could not be verified' : 'Saved on this device — will sync'),
+        h('p', { class: 'rs-off-sub' }, sombre ? 'Every time on the board is re-checked by the server. Try again to join the ranks.' : 'Your rank appears once you are back online.'),
       ),
     );
   }
+  const rankRow = h('div', { class: 'rs-rankrow' }, rankBlock, flame);
+
+  // ---------------- leaderboard snippet
+  let board: HTMLElement | null = null;
+  if (s) {
+    const rows = s.top3.slice(0, 3).map(lbRow);
+    const me = s.top3.some((e) => e.me) ? null : s.neighbors.find((e) => e.me);
+    const above = s.neighbors.filter((n) => n.ms < s.ms && !n.me).sort((x, y) => y.ms - x.ms)[0];
+    const near = me ? [above && above.rank > 3 ? lbRow(above) : null, lbRow(me)] : [];
+    let note: HTMLElement | null = null;
+    if (s.rank === 1) note = h('p', { class: 'rs-note gold' }, h('span', { html: icon('crown', 15) }), 'Fastest vanara today');
+    else if (above) note = h('p', { class: 'rs-note' }, h('b', null, uName(above.name)), ` is ${secs(s.ms - above.ms)} ahead`);
+    board = h(
+      'div',
+      { class: 'rs-board' },
+      h('p', { class: 'ds-eyebrow rs-sec' }, "Today's top vanaras"),
+      h('ol', { class: 'lb' }, ...rows, near.length ? h('li', { class: 'lb-gap', 'aria-hidden': 'true' }, '···') : null, ...near),
+      note,
+    );
+  }
+
+  // ---------------- Jai meter
+  const jaiBar = progress(Math.min(d.jaiBefore, d.jaiAfter) / 100, { label: 'Community Jai meter' });
+  const pctEl = h('b', { class: 'ds-num' }, `${Math.round(Math.min(d.jaiBefore, d.jaiAfter))}%`);
+  const jaiTarget = h('span', { class: 'rs-jai-ico', html: icon('sparkle', 18) });
+  const jai = h(
+    'div',
+    { class: 'rs-jai rc-jai', role: 'group', 'aria-label': `Community Jai meter ${Math.round(d.jaiAfter)} percent` },
+    h('div', { class: 'rs-jai-top' }, jaiTarget, h('span', null, h('b', { class: 'ds-num' }, d.players.toLocaleString('en-US')), ' vanaras today'), h('span', { class: 'rs-jai-pct' }, 'Jai ', pctEl)),
+    jaiBar.el,
+  );
+
+  // ---------------- where the army fell
   const mapBox = h('div', { class: 'fallmap-box' });
   const drawMap = (f: FallsResponse | null) => {
     const r = mapBox.getBoundingClientRect();
     const w = Math.max(56, Math.round(r.width || 86));
-    const hh = Math.max(110, Math.round(r.height || 190));
+    const hh = Math.max(110, Math.round(r.height || 170));
     mapBox.innerHTML = fallMapSvg(d.level, w, hh, f?.buckets ?? [], f?.bucket ?? 2, d.fallYs);
   };
   const fallFig = h(
     'figure',
-    { class: 'rc-fallmap' },
+    { class: 'rc-fallmap rs-fallmap' },
     mapBox,
     h('figcaption', null, 'Where the army fell', h('span', { class: 'fm-legend' }, h('i', { class: 'dot red' }), 'all ', h('i', { class: 'dot gold' }), 'you')),
   );
-  const army = h('section', { class: 'rc-army', 'aria-label': "Today's vanaras" }, armyLeft, fallFig);
+
+  const blessing = d.blessing ? h('div', { class: 'rs-blessing' }, h('span', { html: icon('sparkle', 16) }), d.blessing) : null;
+
+  const army = panel(
+    { variant: ['glass', 'ornate'], class: 'rs-panel', 'aria-label': "Today's vanaras" },
+    rankRow,
+    blessing,
+    h('div', { class: 'rs-split' }, h('div', { class: 'rs-split-main' }, board, jai), fallFig),
+  );
 
   // ---------------- actions
-  const lbl = (long: string, short: string) => h('span', { class: 'btn-label' }, h('span', { class: 'lg' }, long), h('span', { class: 'st' }, short));
-  const shareBtn = btn(lbl('Share to comments', 'Share'), (_e, b) => a.onShare(b), { kind: 'primary', icon: shareSvg(), cls: 'rc-share' });
-  const mapBtn = btn(lbl('Story Map', 'Map'), () => a.onMap(), { kind: 'paper', icon: mapSvg(22) });
-  const joinBtn = d.isSubscribed ? null : btn(lbl(`Join r/${d.subredditName}`, 'Join'), (_e, b) => a.onJoin(b), { kind: 'indigo', icon: joinSvg(), cls: 'rc-join' });
-  const actions = h('div', { class: `rc-actions ${joinBtn ? 'three' : 'two'}` }, shareBtn, mapBtn, joinBtn);
+  const shareBtn = button('Share to comments', (_e, b) => a.onShare(b), { kind: 'primary', size: 'lg', icon: 'share', block: true, sheen: !sombre, cls: 'rc-share' });
+  const retry = button('Try again', () => a.onReplay(), { kind: 'secondary', icon: 'retry', cls: 'rs-retry', aria: 'Try this chapter again' });
+  const next = a.onNext ? button('Next chapter', () => a.onNext?.(), { kind: 'secondary', icon: 'next', cls: 'rs-next' }) : button('Chapters', () => a.onMap(), { kind: 'secondary', icon: 'map' });
   const links = h(
     'nav',
-    { class: 'rc-links', 'aria-label': 'More' },
-    btn('↻ Replay', () => a.onReplay(), { kind: 'link', aria: 'Replay this chapter' }),
-    btn("▶ Today's best", () => a.onWatchBest(), { kind: 'link', aria: "Watch today's best climb" }),
-    btn(`Become ${role.name}`, () => a.onEnemy(), { kind: 'link' }),
+    { class: 'rs-links rc-links', 'aria-label': 'More' },
+    a.onNext ? button('Chapters', () => a.onMap(), { kind: 'ghost', size: 'sm', icon: 'map' }) : null,
+    button("Today's best", () => a.onWatchBest(), { kind: 'ghost', size: 'sm', icon: 'eye', aria: "Watch today's best climb" }),
+    button(`Become ${role.name}`, () => a.onEnemy(), { kind: 'ghost', size: 'sm', icon: 'swords' }),
+    d.isSubscribed ? null : button(`Join r/${d.subredditName}`, (_e, b) => a.onJoin(b), { kind: 'ghost', size: 'sm', icon: 'join', cls: 'rc-join' }),
   );
+  const actions = h('div', { class: 'rs-actions' }, sombre ? null : shareBtn, h('div', { class: 'rs-pair' }, retry, next), links);
 
-  const blessing = d.blessing ? h('div', { class: 'rc-blessing' }, d.blessing) : null;
-
-  const card = h(
-    'article',
-    { class: `rc paper framed medal-${d.medal}` },
-    head,
-    h('div', { class: 'rc-col rc-a' }, hero, blessing, jai),
-    h('div', { class: 'rc-col rc-b' }, army, actions, links),
+  const content = h('div', { class: 'rs-content' }, titleCard, hero, army, actions);
+  const el = h(
+    'section',
+    { class: `screen result rs ${sombre ? 'is-sombre' : `is-victory medal-${d.medal}`}`, 'aria-label': 'Result' },
+    keyArt(sombre ? 'vigil' : 'leap', { embers: sombre ? 0 : 18, cls: 'rs-art' }),
+    h('div', { class: 'rs-glow', 'aria-hidden': 'true' }),
+    content,
   );
-  const el = h('section', { class: 'screen result', 'aria-label': 'Result' }, h('div', { class: 'rc-glow', 'aria-hidden': 'true' }), card);
 
   const play = async () => {
     drawMap(null);
     void a.loadFalls().then((f) => drawMap(f));
-    const fast = isReduced();
-    card.classList.add('in');
-    await sleep(fast ? 0 : 260);
-    medalEl.classList.add('stamp');
-    sfx.play(d.medal === 'gold' ? 'medal' : 'land');
-    await sleep(fast ? 0 : 160);
-    const t = countUp(timeVal, d.ticks, (n) => formatTime(Math.round(n)), 950);
+    const fast = isReduced() || el.classList.contains('instant');
+    const wait = (ms: number) => sleep(fast ? 0 : ms);
+    el.classList.add('in');
+    await wait(120);
+    titleCard.classList.add('in');
+    if (!fast) sfx.play(sombre ? 'sealDull' : 'shrine');
+    await wait(420);
+    hero.classList.add('in');
+    // stars stamp in one at a time
+    const starEls = Array.from(starEl.querySelectorAll('.ds-star'));
+    for (let i = 0; i < starEls.length; i++) {
+      await wait(i ? 200 : 120);
+      starEls[i]?.classList.add('stamp');
+      if (i < nStars && !fast) {
+        sfx.play(i === 2 ? 'medal' : 'land');
+        haptic(i === 2 ? 'medium' : 'light');
+      }
+    }
+    await wait(80);
+    const t = countUp(timeVal, d.ticks, (n) => formatTime(Math.round(n)), 1000);
     void countUp(fallsVal, d.falls, (n) => String(Math.round(n)), 700);
     void countUp(motesVal, d.motes, (n) => String(Math.round(n)), 800);
     await t;
     timeVal.classList.add('done');
-    if (d.medal === 'gold' || d.newBest) {
-      const r = medalEl.getBoundingClientRect();
-      petalBurst(r.left + r.width / 2, r.top + r.height / 2, d.medal === 'gold' && d.newBest ? 64 : 44);
+    if (!sombre && (d.medal === 'gold' || d.newBest)) {
+      const r = timeVal.getBoundingClientRect();
+      petalBurst(r.left + r.width / 2, r.top + r.height / 2, d.medal === 'gold' && d.newBest ? 60 : 40);
       sfx.play('finish');
+      haptic('success');
     }
-    ribbon?.classList.add('in');
+    army.classList.add('in');
+    actions.classList.add('in');
+    await wait(260);
     flame.classList.add('pop');
-    if (d.jaiAdded > 0) {
-      void flyText(`+${d.jaiAdded} Jai`, timeVal, conch);
-      await sleep(fast ? 0 : 700);
-      conch.classList.add('blow');
-      sfx.play('mote');
-    }
-    setJai(d.jaiAfter);
-    void countUp(pctEl, d.jaiAfter, (n) => `${Math.round(n)}%`, 800, d.jaiBefore);
     if (s && rankNum) {
       const rn = rankNum;
       void countUp(rn, s.rank, (n) => `#${Math.round(n)}`, 900, Math.max(s.rank, s.of));
     }
+    if (d.jaiAdded > 0) {
+      void flyText(`+${d.jaiAdded} Jai`, timeVal, jaiTarget);
+      await wait(700);
+      sfx.play('mote');
+    }
+    jaiBar.set(d.jaiAfter / 100);
+    void countUp(pctEl, d.jaiAfter, (n) => `${Math.round(n)}%`, 800, Math.min(d.jaiBefore, d.jaiAfter));
   };
 
   return { el, play };
