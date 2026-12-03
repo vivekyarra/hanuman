@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <title>Hanuman: The Leap</title>
+    <script type="module" crossorigin src="./game.js"></script>
+    <link rel="modulepreload" crossorigin href="./water.js">
+    <link rel="stylesheet" crossorigin href="./water.css">
+    <link rel="stylesheet" crossorigin href="./game.css">
+  </head>
+  <body>
+    <div id="game-container" aria-label="Game"></div>
+    <div id="ui" aria-live="polite"></div>
+    <div id="boot" role="status" aria-label="Loading">
+      <div class="boot-sun" aria-hidden="true"></div>
+      <div class="boot-title">HANUMAN</div>
+      <div class="boot-sub">The Leap</div>
+      <div class="boot-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+    </div>
+  </body>
+</html>
