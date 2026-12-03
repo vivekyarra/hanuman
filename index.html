@@ -4,20 +4,28 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
     <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#080b0d" />
     <title>Hanuman: The Leap</title>
+    <link rel="preload" href="./fonts/Cinzel-700.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./fonts/BarlowCondensed-600.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="./art/key-hero.webp" as="image" type="image/webp" />
     <script type="module" crossorigin src="./game.js"></script>
-    <link rel="modulepreload" crossorigin href="./water.js">
-    <link rel="stylesheet" crossorigin href="./water.css">
+    <link rel="modulepreload" crossorigin href="./story.js">
     <link rel="stylesheet" crossorigin href="./game.css">
   </head>
   <body>
     <div id="game-container" aria-label="Game"></div>
+    <div id="hud" aria-hidden="true"></div>
     <div id="ui" aria-live="polite"></div>
-    <div id="boot" role="status" aria-label="Loading">
-      <div class="boot-sun" aria-hidden="true"></div>
-      <div class="boot-title">HANUMAN</div>
-      <div class="boot-sub">The Leap</div>
-      <div class="boot-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div id="boot" role="status" aria-label="Loading Hanuman: The Leap">
+      <div class="boot-glow" aria-hidden="true"></div>
+      <div class="boot-lockup">
+        <p class="boot-kicker">A saga in 30 days</p>
+        <div class="boot-title">Hanuman</div>
+        <div class="boot-sub"><i></i>The Leap<i></i></div>
+      </div>
+      <div class="boot-bar" aria-hidden="true"><i></i></div>
+      <p class="boot-tip">Tap left or right to leap</p>
     </div>
   </body>
 </html>

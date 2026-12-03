@@ -1,4 +1,6 @@
 Copyright 2014 The Yatra Project Authors.
+Copyright 2020 The Cinzel Project Authors (https://github.com/NDISCOVER/Cinzel) — Cinzel-700.woff2 (Latin subset)
+Copyright 2017 The Barlow Project Authors (https://github.com/jpt/barlow) — BarlowCondensed-*.woff2 (Latin subset)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:
