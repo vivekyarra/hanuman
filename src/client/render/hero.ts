@@ -52,13 +52,17 @@ type XY = { x: number; y: number };
 /** Graphics point lists only read x/y; skip allocating Vector2s every frame. */
 const V = (a: XY[]) => a as unknown as Phaser.Math.Vector2[];
 
-const N_TAIL = 8;
+const N_TAIL = 10;
 const N_SASH = 5;
 type Pt = { x: number; y: number; px: number; py: number };
 const pt = (): Pt => ({ x: 0, y: 0, px: 0, py: 0 });
 
 /** S-curve rest bends of the tail, root → tip (radians per segment, facing right). */
-const BENDS = [-0.3, 0.05, 0.42, 0.5, 0.45, 0.38, 0.42, 0.5];
+const BENDS = [-0.3, 0.05, 0.42, 0.5, 0.45, 0.38, 0.42, 0.5, 0.45, 0.4];
+/** Standing hero: the tail rises behind him like a banner, the tip curling forward. */
+const BANNER = [-0.15, 0.4, 0.45, 0.45, 0.4, 0.25, 0.2, 0.35, 0.5, 0.5];
+/** The forgotten one (Days 4–17): a low, tired droop. */
+const DROOP = [-0.45, -0.05, 0.2, 0.3, 0.3, 0.25, 0.3, 0.35, 0.35, 0.3];
 
 export class HeroView {
   private scene: Phaser.Scene;
@@ -78,6 +82,9 @@ export class HeroView {
   private flames: Phaser.GameObjects.Graphics | null = null;
   private auraGrow: Phaser.GameObjects.Image;
   private auraShrink: Phaser.GameObjects.Image;
+  /** battle form (Days 23–30): a faint fiery aura that burns hotter each day */
+  private fire: Phaser.GameObjects.Image;
+  private rage: number;
   private rays: Phaser.GameObjects.Image;
   private petals: Phaser.GameObjects.Image[] = [];
   readonly saffron: Phaser.GameObjects.Image;
@@ -125,6 +132,8 @@ export class HeroView {
     this.rays = add('hero_rays', 0xffd070);
     this.auraGrow = add('glow', 0xffc040);
     this.auraShrink = add('glow', 0x60a0ff);
+    this.fire = add('glow', 0xff4a18);
+    this.rage = this.look.build === 'fierce' ? Math.min(1, Math.max(0.15, (this.day - 22) / 8)) : 0;
     this.tail = scene.add.graphics();
     this.body = scene.add.image(0, 0, bodyKey(this.look, 'idle'));
     this.head = scene.add.image(0, 0, headKey(this.look, 'determined'));
@@ -143,7 +152,7 @@ export class HeroView {
       this.herbGlow = add('glow', 0xb8ff70);
       this.rig.add(this.herbGlow);
     }
-    layer.add([this.saffron, this.rays, this.auraGrow, this.auraShrink, this.tail]);
+    layer.add([this.fire, this.saffron, this.rays, this.auraGrow, this.auraShrink, this.tail]);
     if (this.burning) {
       this.flames = scene.add.graphics().setBlendMode(Phaser.BlendModes.ADD);
       layer.add(this.flames);
@@ -364,6 +373,8 @@ export class HeroView {
     else if (day1 && prog > 0.86) expr = 'puff';
     else if (day1 && prog > 0.66) expr = 'awe';
     else if (pose === 'leap') expr = L.form === 'child' ? 'eager' : L.build === 'fierce' ? 'snarl' : 'determined';
+    else if (L.build === 'fierce') expr = 'snarl'; // the battle form scowls even at rest
+    else if (this.day === 3 && pose === 'idle' && L.form === 'child') expr = 'wince'; // straining under the gada
     this.blinkT -= dt;
     if (this.blinkT < -0.12) this.blinkT = 2 + Math.random() * 2.5;
     const blink = this.blinkT < 0 && (expr === 'determined' || expr === 'awe');
@@ -407,7 +418,10 @@ export class HeroView {
     const rs = Math.sin(ha.rot);
     const ex = (ha.x + (0.09 * rc + 0.175 * rs) * hs) * U;
     const ey = (ha.y + (0.09 * rs - 0.175 * rc) * hs) * U;
-    this.eyeGlow.setPosition(ex, ey + nod).setScale((U * 0.32) / 128).setAlpha(glowExpr ? 0.55 + Math.sin(this.t * 9) * 0.15 : 0);
+    // battle form: the eyes burn red
+    const rageEye = this.rage > 0 && !glowExpr && expr !== 'wince' ? 0.25 + 0.3 * this.rage + Math.sin(this.t * 7) * 0.08 : 0;
+    this.eyeGlow.setTint(glowExpr ? 0xffe080 : 0xff3818);
+    this.eyeGlow.setPosition(ex, ey + nod).setScale((U * 0.32) / 128).setAlpha(glowExpr ? 0.55 + Math.sin(this.t * 9) * 0.15 : rageEye);
     // ---- story items
     if (this.ringGlint || this.jewelGlow) {
       const ia = itemAnchors(L, pose);
@@ -434,6 +448,29 @@ export class HeroView {
     const midY = Y - U * (L.form === 'child' ? 0.6 : 0.95) * sc;
     this.auraGrow.setPosition(X, midY).setScale((U * 3.2 * sc) / 128).setAlpha(h.power === 'grow' ? 0.75 * pulse * vis : 0);
     this.auraShrink.setPosition(X, Y - U * 0.4 * sc).setScale((U * 2.2) / 128).setAlpha(h.power === 'shrink' ? 0.7 * pulse * vis : 0);
+    if (this.rage > 0) {
+      const fl = 0.8 + 0.12 * Math.sin(this.t * 11) + 0.08 * Math.sin(this.t * 17.3);
+      this.fire.setPosition(X, midY - U * 0.1 * sc).setScale((U * (2.4 + this.rage * 0.8) * sc) / 128, (U * (2.9 + this.rage * 1.0) * sc) / 128).setAlpha((0.14 + 0.3 * this.rage) * fl * vis);
+      this.emberT -= dt;
+      if (this.parts && vis > 0 && this.emberT < 0 && !this.burning) {
+        this.emberT = 0.35 - this.rage * 0.22;
+        this.parts.emit({
+          key: 'p_dot',
+          x: X + (Math.random() - 0.5) * U * 0.8 * sc,
+          y: Y - Math.random() * U * 1.8 * sc,
+          vx: (Math.random() - 0.5) * U * 0.4,
+          vy: -U * (0.6 + Math.random() * 0.8),
+          drag: 0.6,
+          life: 0.6 + Math.random() * 0.5,
+          s0: (U / 40) * 0.35,
+          s1: 0,
+          a0: 0.9,
+          a1: 0,
+          tint: Math.random() < 0.5 ? 0xff7a20 : 0xffc040,
+          add: true,
+        });
+      }
+    }
     // divine: a halo of rays (strong when colossal)
     const rayA = h.power === 'grow' ? 0.7 : divine ? 0.18 + (glow ? 0.2 : 0) : 0;
     this.rays.setPosition(X, midY).setRotation(this.t * 0.25).setScale((U * (h.power === 'grow' ? 3.6 : 2.4) * sc) / 256).setAlpha(rayA * vis * (0.85 + 0.15 * Math.sin(this.t * 2)));
@@ -552,7 +589,7 @@ export class HeroView {
     const U = this.U;
     const P = this.pts;
     const child = this.look.form === 'child';
-    const seg = U * (child ? 0.078 : 0.1) * sc;
+    const seg = U * (child ? 0.075 : 0.095) * sc;
     // physics: light gravity, heavy damping, plus an angular spring toward the S-curve
     const air = !h.grounded;
     this.chain(P, ax, ay, seg, dt, 0, U * (air ? 4 : 2), air ? 0.9 : 0.82);
@@ -564,7 +601,8 @@ export class HeroView {
       if (!a || !b) continue;
       const sway = Math.sin(this.t * 2.2 - i * 0.55) * (0.1 + i * 0.02);
       const whip = this.whip * Math.sin(this.t * 22 - i * 0.9) * 0.55;
-      ang += ((BENDS[i - 1] ?? 0.4) + sway + whip) * facing;
+      const rest = air ? BENDS : this.look.build === 'lean' ? DROOP : BANNER;
+      ang += ((rest[i - 1] ?? 0.4) + sway + whip) * facing;
       const tx = a.x + Math.cos(ang) * seg;
       const ty = a.y + Math.sin(ang) * seg;
       b.x += (tx - b.x) * k;
@@ -728,6 +766,7 @@ export class HeroView {
     this.flames?.destroy();
     this.auraGrow.destroy();
     this.auraShrink.destroy();
+    this.fire.destroy();
     this.rays.destroy();
     this.saffron.destroy();
     for (const p of this.petals) p.destroy();
